@@ -4,6 +4,7 @@
 // в браузер не попадают. Ключ Timeweb — путь относительно корня учётной записи (/v).
 
 import { supabase } from "@/integrations/supabase/client";
+import { runtimeBackendBase } from "@/lib/backendEndpoints";
 import { uploadWithProgress } from "@/lib/research/uploadToYc";
 import { uploadPoster } from "@/lib/video/posters";
 
@@ -24,7 +25,7 @@ export const VIDEO_CLOUDS: VideoCloudOption[] = [
   {
     id: "yandex",
     label: "Яндекс Облако",
-    hint: "Основное хранилище: файл грузится напрямую, ссылка выдаётся на час.",
+    hint: "Основное хранилище: постоянный адрес видео, ограничения просмотра сохраняются.",
     ready: true,
   },
   {
@@ -105,24 +106,13 @@ export async function uploadArticleVideo(params: {
   throw new Error(`${option.label}: ${option.hint}`);
 }
 
-const srcCache = new Map<string, { url: string; expiresAt: number }>();
-const CACHE_SLACK_MS = 120_000;
-
-/** Выдаёт воспроизводимый URL видео (для Яндекса — подписанная ссылка на час). */
+/** Постоянный URL плеера; подпись Яндекса остаётся на сервере. */
 export async function resolveVideoSrc(ref: VideoRef): Promise<string> {
-  const cacheKey = `${ref.cloud}:${ref.key}`;
-  const hit = srcCache.get(cacheKey);
-  if (hit && hit.expiresAt > Date.now()) return hit.url;
-
   if (ref.cloud === "yandex") {
-    const { data, error } = await supabase.functions.invoke("article-video-signurl", {
-      body: { operation: "get", objectKey: ref.key },
-    });
-    if (error) throw new Error(error.message || "Не удалось получить ссылку на видео");
-    if (!data?.url) throw new Error(data?.error || "Сервер не вернул ссылку на видео");
-    const ttl = Number(data.expiresIn || 3600) * 1000;
-    srcCache.set(cacheKey, { url: String(data.url), expiresAt: Date.now() + ttl - CACHE_SLACK_MS });
-    return String(data.url);
+    const url = new URL(`${runtimeBackendBase()}/functions/v1/article-video-signurl`);
+    url.searchParams.set("operation", "stream");
+    url.searchParams.set("objectKey", ref.key);
+    return url.toString();
   }
 
   if (ref.cloud === "timeweb") {

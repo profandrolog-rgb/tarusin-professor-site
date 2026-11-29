@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import VideoGallery from "./VideoGallery";
+import { runtimeBackendBase } from "@/lib/backendEndpoints";
 import type { VideoGalleryEntry, VideoGalleryOptions } from "@/lib/markdown/videoGalleryMarkers";
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -74,7 +75,10 @@ describe("VideoGallery — запуск ролика", () => {
     fireEvent.click(screen.getByRole("button", { name: /Открыть видео 1/i }));
     expect(await screen.findByRole("button", { name: /Закрыть/i })).toBeTruthy();
     await vi.waitFor(() => {
-      expect(document.querySelector("video")?.getAttribute("src")).toBe("https://example.test/video.mp4");
+      const url = new URL(`${runtimeBackendBase()}/functions/v1/article-video-signurl`);
+      url.searchParams.set("operation", "stream");
+      url.searchParams.set("objectKey", "article-videos/a.mp4");
+      expect(document.querySelector("video")?.getAttribute("src")).toBe(url.toString());
     });
   });
 

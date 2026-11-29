@@ -41,6 +41,39 @@ function normalizeKey(raw: string): string {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   try {
+    // Постоянный адрес плеера: подпись Яндекса создаётся заново для каждого запроса.
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      const params = new URL(req.url).searchParams;
+      if (params.get('operation') !== 'stream') return json({ error: 'invalid operation' }, 400);
+      const objectKey = normalizeKey(params.get('objectKey') || '');
+      const range = req.headers.get('Range');
+      if (range && !/^bytes=(?:\d+-\d*|-\d+)$/.test(range)) {
+        return json({ error: 'invalid range' }, 400);
+      }
+      const { bucket, accessKey, secretKey } = ycConfig();
+      const url = await presignYcUrl('GET', bucket, objectKey, accessKey, secretKey, 900);
+      const upstream = await fetch(url, {
+        headers: range ? { Range: range } : {},
+        signal: AbortSignal.timeout(15000),
+      });
+      if (![200, 206, 404, 416].includes(upstream.status)) {
+        await upstream.body?.cancel();
+        return json({ error: 'video_unavailable' }, 502);
+      }
+      const headers = new Headers(corsHeaders);
+      for (const name of ['Content-Type', 'Content-Length', 'Content-Range', 'Accept-Ranges']) {
+        const value = upstream.headers.get(name);
+        if (value) headers.set(name, value);
+      }
+      headers.set('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges');
+      headers.set('Cache-Control', 'no-store');
+      headers.set('X-Content-Type-Options', 'nosniff');
+      if (req.method === 'HEAD' || ![200, 206].includes(upstream.status)) {
+        await upstream.body?.cancel();
+        return new Response(null, { status: upstream.status, headers });
+      }
+      return new Response(upstream.body, { status: upstream.status, headers });
+    }
     const body = await req.json().catch(() => ({}));
     const operation = String(body.operation || '').toLowerCase();
     if (!['put', 'get', 'delete'].includes(operation)) {
