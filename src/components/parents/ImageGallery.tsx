@@ -198,7 +198,7 @@ const ImageGallery = ({ caption, files }: Props) => {
                 <img
                   src={publicUrl(single.filename)}
                   alt={single.caption || caption || "Фото 1"}
-                  loading="lazy"
+                  loading={locked ? "lazy" : "eager"}
                   style={imgStyle}
                   draggable={false}
                   onDragStart={noDragStart}
@@ -249,7 +249,7 @@ const ImageGallery = ({ caption, files }: Props) => {
                   <img
                     src={publicUrl(it.filename)}
                     alt={it.caption || caption || `Фото ${i + 1}`}
-                    loading="lazy"
+                    loading={locked ? "lazy" : "eager"}
                     style={crop ? { maxWidth: "100%", ...cropped.image } : {
                       maxWidth: "100%",
                       width: "100%",
@@ -277,7 +277,7 @@ const ImageGallery = ({ caption, files }: Props) => {
                   <img
                     src={publicUrl(it.filename)}
                     alt={it.caption || caption || `Фото ${i + 1}`}
-                    loading="lazy"
+                    loading={locked ? "lazy" : "eager"}
                     className={crop ? undefined : "w-full h-full object-cover"}
                     style={crop ? { maxWidth: "100%", ...cropped.image } : { maxWidth: "100%", height: "100%" }}
                     draggable={false}

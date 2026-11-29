@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Film, Play, X } from "lucide-react";
 import ClinicalCurtain, { getClinicalAcknowledgedCookie } from "@/components/gallery/ClinicalCurtain";
 import { useOptionalAuth } from "@/hooks/useAuth";
@@ -65,6 +65,37 @@ const VideoGallery = ({ caption, entries, options }: Props) => {
     setUnlocked(!options.restricted || isStaff || getClinicalAcknowledgedCookie());
   }, [options.restricted, isStaff]);
   const locked = options.restricted && !unlocked;
+  const [preloaded, setPreloaded] = useState<Record<string, string>>({});
+  const videoElements = useRef(new Map<number, HTMLVideoElement>());
+  const mediaKey = (entry: VideoGalleryEntry) => `${entry.cloud}:${entry.key}`;
+
+  // Подготовка начинается с открытия страницы, но не обходит медицинскую шторку.
+  useEffect(() => {
+    if (locked) return;
+    let alive = true;
+    for (const entry of entries) {
+      const key = mediaKey(entry);
+      const source = isDirectVideoUrl(entry.key)
+        ? Promise.resolve(entry.key)
+        : resolveVideoSrc({ cloud: entry.cloud, key: entry.key });
+      void source.then((url) => {
+        if (alive) setPreloaded((previous) => ({ ...previous, [key]: url }));
+      }).catch(() => { /* Ошибка показывается при выборе этого видео. */ });
+    }
+    return () => { alive = false; };
+  }, [entries, locked]);
+
+  // Используем тот же плеер и уже загруженный буфер, а не создаём новый при клике.
+  useEffect(() => {
+    for (const [index, video] of videoElements.current) {
+      if (!locked && player?.index === index) {
+        void video.play().catch(() => { /* Доступна обычная кнопка воспроизведения. */ });
+      } else {
+        video.pause();
+      }
+    }
+  }, [player, preloaded, locked]);
+
 
   useEffect(() => {
     if (locked && player) setPlayer(null);
@@ -153,7 +184,7 @@ const VideoGallery = ({ caption, entries, options }: Props) => {
                     <img
                       src={entry.poster}
                       alt={entry.caption || caption || `Видео ${i + 1}`}
-                      loading="lazy"
+                      loading={locked ? "lazy" : "eager"}
                       className="w-full h-full object-cover"
                       draggable={false}
                       onDragStart={noDragStart}
@@ -179,10 +210,10 @@ const VideoGallery = ({ caption, entries, options }: Props) => {
         {locked && <ClinicalCurtain onConfirm={() => setUnlocked(true)} />}
       </div>
 
-      {player && !locked && (
+      {!locked && (
         <div
           className={
-            options.mode === "overlay"
+            !player ? "hidden" : options.mode === "overlay"
               ? "fixed inset-0 z-[100] bg-black flex items-center justify-center select-none"
               : "fixed inset-0 z-[100] bg-black/90 flex items-center justify-center p-4 select-none"
           }
@@ -220,13 +251,18 @@ const VideoGallery = ({ caption, entries, options }: Props) => {
                 {error}
               </span>
             )}
-            {src && current && (
+            {entries.map((entry, index) => (
               <video
-                key={src}
-                src={src}
-                poster={current.poster || undefined}
+                key={`${mediaKey(entry)}:${index}`}
+                ref={(video) => {
+                  if (video) videoElements.current.set(index, video);
+                  else videoElements.current.delete(index);
+                }}
+                src={preloaded[mediaKey(entry)] || (player?.index === index ? src : undefined)}
+                hidden={player?.index !== index}
+                preload="auto"
+                poster={entry.poster || undefined}
                 controls
-                autoPlay
                 playsInline
                 controlsList="nodownload"
                 disablePictureInPicture
@@ -237,10 +273,10 @@ const VideoGallery = ({ caption, entries, options }: Props) => {
                 }
                 onContextMenu={noContextMenu}
                 onEnded={() => {
-                  if (player.autoCloseOnEnd) closePlayer();
+                  if (player?.index === index && player.autoCloseOnEnd) closePlayer();
                 }}
               />
-            )}
+            ))}
           </div>
 
           {(current?.caption || caption) && (

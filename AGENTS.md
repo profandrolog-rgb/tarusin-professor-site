@@ -13,3 +13,4 @@
 - Keep remote-browser readiness checks in a manual, read-only GitHub Actions workflow sharing the Minsk deployment queue, so inspection cannot install services or overlap deployment.
 - Treat prerendered disease articles as the first frame; refresh saved content on opening and tab return, skipping open editors and overlapping reads to keep published text current without losing drafts.
 - Resolve Yandex article videos to a stable streaming URL through the existing video function; keep signatures server-side and forward single byte ranges so stored gallery keys and seeking remain compatible.
+- Prebuffer article-gallery videos in persistent media elements only after the clinical curtain permits viewing; reuse those elements for playback to retain their buffers.

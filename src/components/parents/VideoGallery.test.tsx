@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import VideoGallery from "./VideoGallery";
 import { runtimeBackendBase } from "@/lib/backendEndpoints";
@@ -19,6 +19,12 @@ vi.mock("@/integrations/supabase/client", () => ({
     },
   },
 }));
+
+beforeEach(() => {
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+});
+afterEach(() => vi.restoreAllMocks());
 
 const entry = (key: string, caption = ""): VideoGalleryEntry => ({
   key,
@@ -99,5 +105,26 @@ describe("VideoGallery — запуск ролика", () => {
     await vi.waitFor(() => {
       expect(screen.queryByRole("button", { name: /Закрыть/i })).toBeNull();
     });
+  });
+});
+
+
+describe("VideoGallery — предварительная загрузка", () => {
+  it("начинает загрузку открытой галереи до нажатия и использует тот же плеер", async () => {
+    const { container } = render(
+      <VideoGallery caption="Проверка" entries={[entry("article-videos/prebuffer.mp4")]} options={options()} />,
+    );
+    await vi.waitFor(() => expect(container.querySelector("video")?.getAttribute("src")).toContain("operation=stream"));
+    const prepared = container.querySelector("video");
+    expect(prepared?.preload).toBe("auto");
+    fireEvent.click(screen.getByRole("button", { name: /Открыть видео 1/i }));
+    expect(container.querySelector("video")).toBe(prepared);
+  });
+
+  it("не подгружает закрытое медицинское видео до согласия", () => {
+    const { container } = render(
+      <VideoGallery caption="Закрытая" entries={[entry("article-videos/restricted-prebuffer.mp4")]} options={options({ restricted: true })} />,
+    );
+    expect(container.querySelector("video")).toBeNull();
   });
 });
