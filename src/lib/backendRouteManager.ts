@@ -9,10 +9,8 @@
 //     либо при явном сетевом отказе активного маршрута.
 //
 // Ограничение Realtime/WebSocket: supabase-js фиксирует WS-адрес при создании
-// клиента, и перехват window.fetch на него не влияет. Поэтому Realtime всегда
-// продолжает работать через адрес из VITE_SUPABASE_PROXY_URL (api2). Смена
-// маршрута касается REST/auth/storage/functions; для Realtime потребуется
-// пересоздание клиента — сознательно вне этой задачи.
+// клиента, и перехват window.fetch на него не влияет. Поэтому смену маршрута
+// для Realtime применяет src/lib/realtimeFailover.ts через onChange.
 
 import { rawFetch } from "@/lib/rawFetch";
 import { ALT_BASES, PRIMARY_BASE, ROUTE_BASES } from "./backendEndpoints";
@@ -20,6 +18,10 @@ import { ALT_BASES, PRIMARY_BASE, ROUTE_BASES } from "./backendEndpoints";
 export const PROBE_TIMEOUT_MS = 2500;
 export const PROBE_INTERVAL_MS = 5 * 60 * 1000;
 export const SWITCH_CONFIRMATIONS = 2;
+/** Проверка здоровья, пока работаем через резерв или Realtime оборван. */
+export const RECOVERY_PROBE_INTERVAL_MS = 30 * 1000;
+/** Возврат с резерва на основной маршрут — после стольких успешных проверок подряд. */
+export const RECOVERY_CONFIRMATIONS = 3;
 /** Кандидат должен быть заметно лучше активного, иначе не дёргаем маршрут. */
 export const HYSTERESIS_RATIO = 1.3;
 /** Сглаживание задержки (EWMA): новое измерение весит 30%. */
@@ -55,6 +57,10 @@ export interface RouteManager {
   score(base: string): number;
   /** Запустить цикл измерений (не чаще PROBE_INTERVAL_MS). */
   maybeProbe(): Promise<void>;
+  /** Немедленный цикл измерений (для автоматической проверки на резерве). */
+  probeNow(): Promise<void>;
+  /** Подписка на смену активного маршрута. */
+  onChange(listener: (base: string) => void): () => void;
   /** Явный сетевой отказ активного маршрута — уходим на альтернативу сразу. */
   reportFailure(base: string): void;
   /** Успешный запрос через маршрут — делаем его активным для следующих. */
@@ -82,6 +88,8 @@ export function createRouteManager(deps: RouteManagerDeps): RouteManager {
   let inFlight: Promise<void> | null = null;
   let confirmFor: string | null = null;
   let confirmCount = 0;
+  let recoveryCount = 0;
+  const listeners = new Set<(base: string) => void>();
 
   const persist = () => {
     try {
@@ -96,7 +104,11 @@ export function createRouteManager(deps: RouteManagerDeps): RouteManager {
     active = base;
     confirmFor = null;
     confirmCount = 0;
+    recoveryCount = 0;
     persist();
+    listeners.forEach((l) => {
+      try { l(base); } catch { /* ignore */ }
+    });
   };
 
   const score = (base: string): number => {
@@ -121,6 +133,26 @@ export function createRouteManager(deps: RouteManagerDeps): RouteManager {
   };
 
   const evaluate = () => {
+    // На резерве: к основному возвращаемся только после RECOVERY_CONFIRMATIONS
+    // успешных проверок подряд; задержка роли не играет.
+    if (active !== primary && stats.has(primary)) {
+      if (stats.get(primary)!.ok) {
+        recoveryCount += 1;
+        if (recoveryCount >= RECOVERY_CONFIRMATIONS) {
+          setActive(primary);
+          return;
+        }
+      } else {
+        recoveryCount = 0;
+      }
+    }
+    // Активный не прошёл проверку, а альтернатива доступна — уходим сразу.
+    if (score(active) === Number.POSITIVE_INFINITY) {
+      const alt = bestAlternative();
+      if (alt && score(alt) !== Number.POSITIVE_INFINITY) setActive(alt);
+      return;
+    }
+    if (active !== primary) return;
     const candidate = bestAlternative();
     if (!candidate) return;
     const activeScore = score(active);
@@ -163,12 +195,19 @@ export function createRouteManager(deps: RouteManagerDeps): RouteManager {
       }
       setActive(base);
     },
+    onChange(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
     maybeProbe() {
-      if (bases.length < 2) return Promise.resolve();
-      if (inFlight) return inFlight;
       const t = now();
       if (lastProbeAt !== null && t - lastProbeAt < PROBE_INTERVAL_MS) return Promise.resolve();
-      lastProbeAt = t;
+      return this.probeNow();
+    },
+    probeNow() {
+      if (bases.length < 2) return Promise.resolve();
+      if (inFlight) return inFlight;
+      lastProbeAt = now();
       inFlight = Promise.all(
         bases.map(async (base) => {
           try {

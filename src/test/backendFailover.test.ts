@@ -119,7 +119,7 @@ describe("backend failover fetch", () => {
     expect(rm.getActive()).toBe(A2);
   });
 
-  it("чтение по таймауту api2 повторяется через резерв", async () => {
+  it("чтение по таймауту 8 с api2 повторяется через резерв", async () => {
     vi.useFakeTimers();
     const calls: string[] = [];
     window.fetch = vi.fn((input: any, init?: any) => {
@@ -135,7 +135,7 @@ describe("backend failover fetch", () => {
     }) as any;
     const rm = await installWithEnv();
     const p = window.fetch(`${A2}/rest/v1/videos`);
-    await vi.advanceTimersByTimeAsync(20000);
+    await vi.advanceTimersByTimeAsync(8000);
     const r = await p;
     vi.useRealTimers();
     expect(r.status).toBe(200);

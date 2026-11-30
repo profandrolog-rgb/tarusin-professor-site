@@ -95,3 +95,52 @@ describe("route manager", () => {
     expect(m.getActive()).toBe(A2);
   });
 });
+
+describe("возврат с резерва и Realtime", () => {
+  it("возвращается на api2 только после трёх успешных проверок подряд", async () => {
+    const nowRef = { t: 0 };
+    let a2ok = false;
+    const m = make(async (b) => ({ ok: b === A2 ? a2ok : true, ms: 10 }), nowRef);
+    m.reportFailure(A2);
+    expect(m.getActive()).toBe(A3);
+    a2ok = true;
+    await m.probeNow();
+    await m.probeNow();
+    expect(m.getActive()).toBe(A3);
+    await m.probeNow();
+    expect(m.getActive()).toBe(A2);
+  });
+
+  it("неудачная проверка сбрасывает счёт возврата", async () => {
+    let a2ok = true;
+    const m = make(async (b) => ({ ok: b === A2 ? a2ok : true, ms: 10 }));
+    m.reportFailure(A2);
+    await m.probeNow();
+    await m.probeNow();
+    a2ok = false;
+    await m.probeNow();
+    a2ok = true;
+    await m.probeNow();
+    await m.probeNow();
+    expect(m.getActive()).toBe(A3);
+    await m.probeNow();
+    expect(m.getActive()).toBe(A2);
+  });
+
+  it("проверка, не прошедшая на api2, сразу переводит на резерв", async () => {
+    const m = make(async (b) => ({ ok: b !== A2, ms: 10 }));
+    await m.probeNow();
+    expect(m.getActive()).toBe(A3);
+  });
+
+  it("Realtime переподключается на адрес резерва", async () => {
+    const { applyRealtimeRoute } = await import("@/lib/realtimeFailover");
+    const close = vi.fn();
+    const rt = { endPoint: "wss://api2.tarusin.pro/realtime/v1/websocket", conn: { close }, channels: [], isConnected: () => true };
+    applyRealtimeRoute(rt, "https://api-reserve.tarusin.pro");
+    expect(rt.endPoint).toBe("wss://api-reserve.tarusin.pro/realtime/v1/websocket");
+    expect(close).toHaveBeenCalledTimes(1);
+    applyRealtimeRoute(rt, "https://api-reserve.tarusin.pro");
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+});

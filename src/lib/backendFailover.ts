@@ -13,14 +13,14 @@
 //  • 401/403 — это ответ приложения, а не отказ маршрута;
 //  • после успешного GET/HEAD через запасной маршрут он становится активным.
 //
-// Realtime/WebSocket остаётся на адресе, с которым создан supabase-клиент
-// (VITE_SUPABASE_PROXY_URL): перехват fetch на WS не действует.
+// Realtime/WebSocket переключается отдельно: src/lib/realtimeFailover.ts.
 
 import { PRIMARY_BASE, ROUTE_BASES, rebaseUrl } from "./backendEndpoints";
-import { routeManager, hasAlternativeRoutes } from "./backendRouteManager";
+import { routeManager, hasAlternativeRoutes, RECOVERY_PROBE_INTERVAL_MS } from "./backendRouteManager";
+import { installRealtimeFailover, isRealtimeHealthy } from "./realtimeFailover";
 
 const RETRYABLE_STATUS = new Set([502, 503, 504]);
-const READ_TIMEOUT_MS = 20000;
+const READ_TIMEOUT_MS = 8000;
 
 /** Таймаут чтения до получения заголовков ответа; сигнал вызывающего кода сохраняется. */
 async function fetchWithTimeout(f: typeof fetch, input: any, init: RequestInit | undefined, ms: number) {
@@ -68,6 +68,15 @@ export function installBackendFailover() {
   if (!PRIMARY_BASE) return;
 
   const originalFetch = window.fetch.bind(window);
+
+  if (hasAlternativeRoutes) {
+    // Автоматическая проверка: на резерве или при оборванном Realtime —
+    // каждые 30 с; возврат на api2 после трёх успешных проверок подряд.
+    window.setInterval(() => {
+      if (routeManager.getActive() !== PRIMARY_BASE || !isRealtimeHealthy()) void routeManager.probeNow();
+    }, RECOVERY_PROBE_INTERVAL_MS);
+    installRealtimeFailover();
+  }
 
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const method = requestMethod(input, init);

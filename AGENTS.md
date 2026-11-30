@@ -14,4 +14,4 @@
 - Treat prerendered disease articles as the first frame; refresh saved content on opening and tab return, skipping open editors and overlapping reads to keep published text current without losing drafts.
 - Resolve Yandex article videos to a stable streaming URL through the existing video function; keep signatures server-side and forward single byte ranges so stored gallery keys and seeking remain compatible.
 - Prebuffer article-gallery videos in persistent media elements only after the clinical curtain permits viewing; reuse those elements for playback to retain their buffers.
-- Use api-reserve as the app-level alternative route: reads retry once on network error, 20 s timeout or 502–504; writes follow the active route and are never retried, so an api2 outage cannot duplicate records.
+- Use api-reserve as the app-level alternative route: reads retry once on network error, 8 s timeout or 502–504; writes follow the active route and are never retried; return to api2 after 3 consecutive 30 s health checks; Realtime follows the active route via realtimeFailover.ts, so outages neither stop service nor duplicate records.
