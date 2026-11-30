@@ -2,7 +2,9 @@
 //
 // Правила (сознательно консервативные):
 //  • GET/HEAD переписываются на АКТИВНЫЙ read-маршрут (по умолчанию — api2);
-//  • POST/PUT/PATCH/DELETE переписываются на прямой WRITE_BASE (api3);
+//  • запросы /auth/v1/* идут через PRIMARY_BASE (api2 → основной Минск),
+//    чтобы вход и обновление сессии не зависели от прямой доступности api3;
+//  • остальные POST/PUT/PATCH/DELETE переписываются на прямой WRITE_BASE (api3);
 //  • рабочие запросы НЕ обрываются таймаутами — таймаут есть только у probe
 //    в src/lib/backendRouteManager.ts;
 //  • ровно один повтор — только для GET/HEAD и только при сетевой ошибке
@@ -55,11 +57,16 @@ export function installBackendFailover() {
     const isRead = method === "GET" || method === "HEAD";
     const active = routeManager.getActive();
     const raw = requestUrl(input);
+    const isAuthRequest = raw.includes("/auth/v1/");
     // Любой известный backend-host приводим к маршруту нужного типа. Это
     // критично для supabase-js: клиент создаётся с api2, но изменяющие запросы
     // должны уйти напрямую на api3, минуя Cloudflare.
     const explicit = ROUTE_BASES.find((base) => raw === base || raw.startsWith(`${base}/`));
-    const target = isRead ? active : WRITE_BASE || active;
+    const target = isAuthRequest
+      ? PRIMARY_BASE
+      : isRead
+        ? active
+        : WRITE_BASE || active;
     const url = rebaseUrl(raw, target);
     const isBackend = Boolean(explicit) || url !== raw || url.startsWith(target);
 

@@ -84,6 +84,24 @@ describe("backend failover fetch", () => {
     expect(calls).toEqual([`${A3}/rest/v1/patient_visits`]);
   });
 
+  it("направляет авторизацию через api2, а не напрямую на api3", async () => {
+    const calls: string[] = [];
+    window.fetch = vi.fn(async (input: any) => {
+      const url = typeof input === "string" ? input : input.url;
+      if (!url.includes("/auth/v1/health")) calls.push(url);
+      return res(400, '{"error_code":"invalid_credentials"}');
+    }) as any;
+
+    await installWithEnv();
+    const r = await window.fetch(`${A2}/auth/v1/token?grant_type=password`, {
+      method: "POST",
+      body: "{}",
+    });
+
+    expect(r.status).toBe(400);
+    expect(calls).toEqual([`${A2}/auth/v1/token?grant_type=password`]);
+  });
+
   it("401 не считается отказом маршрута и не вызывает повтор", async () => {
     const calls: string[] = [];
     window.fetch = vi.fn(async (input: any) => {
