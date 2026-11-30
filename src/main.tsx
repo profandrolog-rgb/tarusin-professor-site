@@ -8,6 +8,16 @@ import "./i18n";
 import "./index.css";
 
 if (typeof window !== "undefined") {
+  // Some nested SSG pages currently contain the index route's HTML and router
+  // hydration payload. The build removes the SSR marker; also discard that
+  // stale payload and markup before React Router creates the client router.
+  // Otherwise React still attempts to recover the mismatched route and emits
+  // minified React #418/#422 errors before replacing it.
+  delete (
+    window as Window & { __staticRouterHydrationData?: unknown }
+  ).__staticRouterHydrationData;
+  document.querySelector("#root")?.replaceChildren();
+
   // Keep stale-chunk recovery completely outside the development module graph.
   // Importing it statically made Vite invalidate the preview entry during HMR,
   // even though its listeners were only installed in production.
