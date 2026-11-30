@@ -20,6 +20,23 @@ import { PRIMARY_BASE, ROUTE_BASES, rebaseUrl } from "./backendEndpoints";
 import { routeManager, hasAlternativeRoutes } from "./backendRouteManager";
 
 const RETRYABLE_STATUS = new Set([502, 503, 504]);
+const READ_TIMEOUT_MS = 20000;
+
+/** Таймаут чтения до получения заголовков ответа; сигнал вызывающего кода сохраняется. */
+async function fetchWithTimeout(f: typeof fetch, input: any, init: RequestInit | undefined, ms: number) {
+  const ctrl = new AbortController();
+  const outer = (init?.signal ?? (typeof Request !== "undefined" && input instanceof Request ? input.signal : undefined)) as AbortSignal | undefined;
+  const onAbort = () => ctrl.abort();
+  if (outer?.aborted) ctrl.abort();
+  outer?.addEventListener("abort", onAbort, { once: true });
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    return await f(input, { ...init, signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+    outer?.removeEventListener("abort", onAbort);
+  }
+}
 
 function requestUrl(input: RequestInfo | URL): string {
   if (typeof input === "string") return input;
@@ -61,7 +78,9 @@ export function installBackendFailover() {
     // критично для supabase-js: клиент создаётся с api2, но изменяющие запросы
     // должны уйти напрямую на api3, минуя Cloudflare.
     const explicit = ROUTE_BASES.find((base) => raw === base || raw.startsWith(`${base}/`));
-    const target = isRead ? active : PRIMARY_BASE;
+    // Запись идёт на активный маршрут: api2, пока он не отказал; после сетевого
+    // отказа api2 — на резерв. Сама запись НИКОГДА не повторяется (нет дублей).
+    const target = isRead ? active : (hasAlternativeRoutes ? active : PRIMARY_BASE);
     const url = rebaseUrl(raw, target);
     const isBackend = Boolean(explicit) || url !== raw || url.startsWith(target);
 
@@ -78,7 +97,9 @@ export function installBackendFailover() {
     const alt = retryable ? routeManager.getAlternatives()[0] || null : null;
 
     try {
-      const resp = await originalFetch(withUrl(input, url) as any, init);
+      const resp = retryable
+        ? await fetchWithTimeout(originalFetch, withUrl(input, url), init, READ_TIMEOUT_MS)
+        : await originalFetch(withUrl(input, url) as any, init);
       if (retryable && RETRYABLE_STATUS.has(resp.status)) {
         if (alt) {
           const retried = await originalFetch(withUrl(input, rebaseUrl(url, alt)) as any, init);
@@ -92,7 +113,7 @@ export function installBackendFailover() {
       // — не сбой маршрута: не помечаем адрес нерабочим и не повторяем запрос
       // с уже отменённым signal (иначе браузер бросает «signal is aborted without reason»).
       if ((init?.signal as AbortSignal | undefined)?.aborted) throw e;
-      if (isBackend) routeManager.reportFailure(explicit || active);
+      if (isBackend) routeManager.reportFailure(target);
       if (retryable) {
         if (alt) {
           const retried = await originalFetch(withUrl(input, rebaseUrl(url, alt)) as any, init);

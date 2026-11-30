@@ -84,6 +84,65 @@ describe("backend failover fetch", () => {
     expect(calls).toEqual([`${A2}/rest/v1/patient_visits`]);
   });
 
+  it("после сетевого отказа api2 следующая запись идёт на резерв, без повтора и дублей", async () => {
+    const calls: string[] = [];
+    window.fetch = vi.fn(async (input: any, init?: any) => {
+      const url = typeof input === "string" ? input : input.url;
+      if (url.includes('/auth/v1/health')) return res(200);
+      calls.push(`${init?.method || "GET"} ${url}`);
+      if (url.startsWith(A2)) throw new TypeError("Failed to fetch");
+      return res(201);
+    }) as any;
+
+    const rm = await installWithEnv();
+    await expect(window.fetch(`${A2}/rest/v1/patient_visits`, { method: "POST", body: "{}" })).rejects.toThrow();
+    expect(rm.getActive()).toBe(A3);
+    const r = await window.fetch(`${A2}/storage/v1/object/disease-media/x.jpg`, { method: "POST", body: "img" });
+    expect(r.status).toBe(201);
+    expect(calls).toEqual([
+      `POST ${A2}/rest/v1/patient_visits`,
+      `POST ${A3}/storage/v1/object/disease-media/x.jpg`,
+    ]);
+  });
+
+  it("4xx на чтении не переключает на резерв", async () => {
+    const calls: string[] = [];
+    window.fetch = vi.fn(async (input: any) => {
+      const url = typeof input === "string" ? input : input.url;
+      if (!url.includes('/auth/v1/health')) calls.push(url);
+      return res(404);
+    }) as any;
+    const rm = await installWithEnv();
+    const r = await window.fetch(`${A2}/storage/v1/object/public/disease-media/a.jpg`);
+    expect(r.status).toBe(404);
+    expect(calls).toHaveLength(1);
+    expect(rm.getActive()).toBe(A2);
+  });
+
+  it("чтение по таймауту api2 повторяется через резерв", async () => {
+    vi.useFakeTimers();
+    const calls: string[] = [];
+    window.fetch = vi.fn((input: any, init?: any) => {
+      const url = typeof input === "string" ? input : input.url;
+      if (url.includes('/auth/v1/health')) return Promise.resolve(res(200));
+      calls.push(url);
+      if (url.startsWith(A2)) {
+        return new Promise((_, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new DOMException("timeout", "AbortError")));
+        });
+      }
+      return Promise.resolve(res(200, "[]"));
+    }) as any;
+    const rm = await installWithEnv();
+    const p = window.fetch(`${A2}/rest/v1/videos`);
+    await vi.advanceTimersByTimeAsync(20000);
+    const r = await p;
+    vi.useRealTimers();
+    expect(r.status).toBe(200);
+    expect(calls).toEqual([`${A2}/rest/v1/videos`, `${A3}/rest/v1/videos`]);
+    expect(rm.getActive()).toBe(A3);
+  });
+
   it("направляет вызов Edge Function через api2", async () => {
     const calls: string[] = [];
     window.fetch = vi.fn(async (input: any) => {
