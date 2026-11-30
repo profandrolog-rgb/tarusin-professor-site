@@ -8,15 +8,6 @@ import "./i18n";
 import "./index.css";
 
 if (typeof window !== "undefined") {
-  // The current SSG output can contain markup for the index route on nested
-  // public URLs (for example /for-parents). Hydrating that markup necessarily
-  // produces React #418/#422 and then React discards it anyway. Force a clean
-  // client render until the upstream SSG route renderer is corrected; the
-  // pre-rendered HTML remains available to crawlers and no-JS clients.
-  document
-    .querySelector("[data-server-rendered=true]")
-    ?.removeAttribute("data-server-rendered");
-
   // Keep stale-chunk recovery completely outside the development module graph.
   // Importing it statically made Vite invalidate the preview entry during HMR,
   // even though its listeners were only installed in production.
