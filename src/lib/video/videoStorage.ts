@@ -117,7 +117,7 @@ export async function resolveVideoSrc(ref: VideoRef): Promise<string> {
   }
 
   if (ref.cloud === "timeweb") {
-    const url = new URL(FILEBROWSER_FN);
+    const url = new URL(filebrowserFunctionUrl());
     url.searchParams.set("operation", "raw");
     url.searchParams.set("path", ref.key);
     return url.toString();
