@@ -9,6 +9,7 @@
 //   VITE_SUPABASE_URL           — основной адрес (например, https://api.tarusin.pro)
 //   VITE_SUPABASE_PROXY_URL     — явный production override для управляемого Lovable URL;
 //                                 при наличии предпочитается перед VITE_SUPABASE_URL
+//   VITE_BACKEND_WRITE_URL      — прямой адрес для POST/PUT/PATCH/DELETE и загрузок
 //   VITE_BACKEND_FALLBACK_URL   — резервный прокси (можно перечислить несколько через запятую)
 //   VITE_SUPABASE_BUILD_URL     — адрес, используемый при SSG-сборке (Node на сервере сборки)
 //   VITE_SUPABASE_PROJECT_ID    — из него собирается прямой адрес Supabase (последний кандидат)
@@ -31,6 +32,15 @@ export const ALLOW_DIRECT = String(env.VITE_ALLOW_DIRECT_SUPABASE ?? "").toLower
 
 /** Основной адрес, которым пользуется supabase-js (прокси, предпочитая VITE_SUPABASE_PROXY_URL). */
 export const PRIMARY_BASE = stripSlash(env.VITE_SUPABASE_PROXY_URL || env.VITE_SUPABASE_URL || "");
+
+/**
+ * Прямой маршрут для изменяющих запросов. Чтение идёт через PRIMARY_BASE
+ * (api2 с upstream failover), а тела записей и загрузки не проходят через
+ * Cloudflare Worker.
+ */
+export const WRITE_BASE = stripSlash(
+  env.VITE_BACKEND_WRITE_URL || env.VITE_SUPABASE_URL || PRIMARY_BASE,
+);
 
 /**
  * Lovable embeds the application in a separate preview hostname.  The
@@ -73,7 +83,9 @@ const LEGACY_BASES = Array.from(new Set([
 ].filter(Boolean))).filter((base) => base !== PRIMARY_BASE);
 
 /** Все известные базы бэкенда (рабочие маршруты + устаревшие/прямые). */
-const KNOWN_BASES = Array.from(new Set([...ROUTE_BASES, ...LEGACY_BASES].filter(Boolean)));
+const KNOWN_BASES = Array.from(
+  new Set([...ROUTE_BASES, WRITE_BASE, ...LEGACY_BASES].filter(Boolean)),
+);
 
 /** Переписать URL любого известного адреса бэкенда на указанный маршрут. */
 export const rebaseUrl = (url: string, target: string): string => {

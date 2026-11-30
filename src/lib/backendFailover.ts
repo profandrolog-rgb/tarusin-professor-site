@@ -1,7 +1,8 @@
 // Маршрутизация запросов к бэкенду через активный прокси.
 //
 // Правила (сознательно консервативные):
-//  • любой запрос переписывается на АКТИВНЫЙ маршрут (по умолчанию — api2);
+//  • GET/HEAD переписываются на АКТИВНЫЙ read-маршрут (по умолчанию — api2);
+//  • POST/PUT/PATCH/DELETE переписываются на прямой WRITE_BASE (api3);
 //  • рабочие запросы НЕ обрываются таймаутами — таймаут есть только у probe
 //    в src/lib/backendRouteManager.ts;
 //  • ровно один повтор — только для GET/HEAD и только при сетевой ошибке
@@ -13,7 +14,7 @@
 // Realtime/WebSocket остаётся на адресе, с которым создан supabase-клиент
 // (VITE_SUPABASE_PROXY_URL): перехват fetch на WS не действует.
 
-import { PRIMARY_BASE, ROUTE_BASES, rebaseUrl } from "./backendEndpoints";
+import { PRIMARY_BASE, ROUTE_BASES, WRITE_BASE, rebaseUrl } from "./backendEndpoints";
 import { routeManager, hasAlternativeRoutes } from "./backendRouteManager";
 
 const RETRYABLE_STATUS = new Set([502, 503, 504]);
@@ -50,13 +51,17 @@ export function installBackendFailover() {
   const originalFetch = window.fetch.bind(window);
 
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const method = requestMethod(input, init);
+    const isRead = method === "GET" || method === "HEAD";
     const active = routeManager.getActive();
     const raw = requestUrl(input);
-    // Явно указанный рабочий маршрут (api2/api3) не переписываем: иначе
-    // параллельная гонка маршрутов в useAuth схлопывается в один адрес.
+    // Любой известный backend-host приводим к маршруту нужного типа. Это
+    // критично для supabase-js: клиент создаётся с api2, но изменяющие запросы
+    // должны уйти напрямую на api3, минуя Cloudflare.
     const explicit = ROUTE_BASES.find((base) => raw === base || raw.startsWith(`${base}/`));
-    const url = explicit ? raw : rebaseUrl(raw, active);
-    const isBackend = explicit ? true : url.startsWith(active);
+    const target = isRead ? active : WRITE_BASE || active;
+    const url = rebaseUrl(raw, target);
+    const isBackend = Boolean(explicit) || url !== raw || url.startsWith(target);
 
 
     if (isBackend && hasAlternativeRoutes) {
@@ -64,8 +69,7 @@ export function installBackendFailover() {
       void routeManager.maybeProbe();
     }
 
-    const method = requestMethod(input, init);
-    const retryable = isBackend && hasAlternativeRoutes && (method === "GET" || method === "HEAD");
+    const retryable = isBackend && hasAlternativeRoutes && isRead;
 
     // Кандидата фиксируем ДО возможного reportFailure, иначе после смены
     // активного маршрута «альтернативой» станет только что отказавший адрес.

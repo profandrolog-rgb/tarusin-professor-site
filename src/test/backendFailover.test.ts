@@ -10,7 +10,8 @@ const A3 = "https://api3.tarusin.pro";
 async function installWithEnv() {
   vi.resetModules();
   vi.stubEnv("VITE_SUPABASE_PROXY_URL", A2);
-  vi.stubEnv("VITE_SUPABASE_URL", A2);
+  vi.stubEnv("VITE_SUPABASE_URL", A3);
+  vi.stubEnv("VITE_BACKEND_WRITE_URL", A3);
   vi.stubEnv("VITE_BACKEND_ALT_URL", A3);
   vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "anon-key");
   delete (window as any).__backendFailoverInstalled;
@@ -68,7 +69,7 @@ describe("backend failover fetch", () => {
     expect(calls).toHaveLength(2);
   });
 
-  it("НЕ повторяет запись (POST) на другом маршруте", async () => {
+  it("направляет запись (POST) напрямую на api3 и не повторяет её", async () => {
     const calls: string[] = [];
     window.fetch = vi.fn(async (input: any) => {
       const url = typeof input === "string" ? input : input.url;
@@ -80,7 +81,7 @@ describe("backend failover fetch", () => {
     await expect(
       window.fetch(`${A2}/rest/v1/patient_visits`, { method: "POST", body: "{}" }),
     ).rejects.toThrow();
-    expect(calls).toEqual([`${A2}/rest/v1/patient_visits`]);
+    expect(calls).toEqual([`${A3}/rest/v1/patient_visits`]);
   });
 
   it("401 не считается отказом маршрута и не вызывает повтор", async () => {
