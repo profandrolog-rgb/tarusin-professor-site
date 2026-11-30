@@ -36,5 +36,18 @@ jobs:
             git fetch origin main
             git reset --hard origin/main
             npm ci
+            old_assets_dir=$(mktemp -d /tmp/tarusin-assets.XXXXXX)
+            trap 'rm -rf "$old_assets_dir"' EXIT
+            if [ -d dist/assets ]; then
+              cp -a dist/assets/. "$old_assets_dir"/
+            fi
             NODE_OPTIONS=--max-old-space-size=3072 npm run build
+            # Keep hashed chunks from recent releases so tabs that were open
+            # during deployment do not start receiving 404 responses. Files
+            # older than three days are pruned to keep storage bounded.
+            if [ -d "$old_assets_dir" ]; then
+              mkdir -p dist/assets
+              cp -an "$old_assets_dir"/. dist/assets/
+            fi
+            find dist/assets -type f -mtime +3 -delete
             systemctl restart tarusin
