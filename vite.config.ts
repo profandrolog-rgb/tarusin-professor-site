@@ -60,7 +60,10 @@ export default defineConfig(({ mode }) => ({
     entry: "src/main.tsx",
     formatting: "none",
     dirStyle: "nested",
-    script: "async",
+    // Execute the client entry only after the generated HTML and its inline
+    // router payload have been parsed. With `async`, the entry could win the
+    // race and clean the SSG payload before the parser recreated it.
+    script: "defer",
     concurrency: 5,
     mock: true,
     includedRoutes(paths: string[]) {
