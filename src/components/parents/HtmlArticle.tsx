@@ -7,6 +7,7 @@ import {
   ProfessorNoteBlock,
   type ProfessorNoteIconKey,
 } from "@/lib/professorNote";
+import { proxyPublicStorageReferences } from "@/lib/installStoragePublicUrlProxy";
 
 interface Props {
   content: string;
@@ -178,7 +179,9 @@ const ARTICLE_CLASS =
 
 const HtmlArticle = ({ content, articleId, articleSlug, isAdmin, title, onContentChange }: Props) => {
   const segments = useMemo(() => {
-    const normalized = applyArticleStyles(normalizeHr(stripDuplicateTitle(content, title)));
+    const normalized = applyArticleStyles(
+      normalizeHr(stripDuplicateTitle(proxyPublicStorageReferences(content), title)),
+    );
     return splitOnGalleryMarkers(normalized);
   }, [content, title]);
 

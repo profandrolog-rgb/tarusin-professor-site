@@ -19,6 +19,7 @@ import {
   ProfessorNoteBlock,
   type ProfessorNoteIconKey,
 } from "@/lib/professorNote";
+import { proxyPublicStorageReferences } from "@/lib/installStoragePublicUrlProxy";
 
 interface ParsedGallery {
   marker: string; // оригинальная строка маркера
@@ -59,7 +60,9 @@ function parseGalleryFiles(rest: string): string[] {
 export function parseArticleContent(content: string, title?: string): Segment[] {
   const prepared = unescapeVideoGalleryMarkers(
     unescapeGalleryMarkers(
-      normalizeHorizontalRules(stripDuplicateTitle(content, title)),
+      normalizeHorizontalRules(
+        stripDuplicateTitle(proxyPublicStorageReferences(content), title),
+      ),
     ),
   );
   const segments: Segment[] = [];

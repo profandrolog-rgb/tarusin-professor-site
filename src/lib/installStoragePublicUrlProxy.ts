@@ -9,18 +9,40 @@
 // (34+ мест) получал ссылку через рабочий прокси.
 
 import { supabase } from "@/integrations/supabase/client";
-import { DIRECT_BASE } from "./backendEndpoints";
 
 /** Рабочий прокси для публичных файлов (Cloudflare Worker вне РФ). */
 export const PUBLIC_STORAGE_PROXY =
   (import.meta.env.VITE_PUBLIC_STORAGE_PROXY as string | undefined)?.replace(/\/$/, "") ||
   "https://api3.tarusin.pro";
 
-/** Перевести публичную ссылку Storage на прокси (если она указывает на прямой домен). */
+const PUBLIC_STORAGE_PATH_RE = /^\/storage\/v1\/(?:object|render)\/public\//i;
+const PUBLIC_STORAGE_URL_RE = /https?:\/\/[^\s"'<>]+\/storage\/v1\/(?:object|render)\/public\/[^\s"'<>]*/gi;
+
+/**
+ * Перевести только публичное чтение Storage на CDN-прокси.
+ *
+ * Upload/auth/rest/functions намеренно остаются на PRIMARY_BASE (api3): крупные
+ * тела запросов не должны проходить через Cloudflare Worker. Ссылки в старом
+ * контенте могут указывать как на api3, так и прямо на Supabase, поэтому здесь
+ * проверяется путь, а не только исходный hostname.
+ */
 export function proxyPublicStorageUrl(url: string): string {
-  if (!url || !DIRECT_BASE || !PUBLIC_STORAGE_PROXY) return url;
-  if (PUBLIC_STORAGE_PROXY === DIRECT_BASE) return url;
-  return url.startsWith(DIRECT_BASE) ? PUBLIC_STORAGE_PROXY + url.slice(DIRECT_BASE.length) : url;
+  if (!url || !PUBLIC_STORAGE_PROXY) return url;
+  try {
+    const parsed = new URL(url);
+    if (!PUBLIC_STORAGE_PATH_RE.test(parsed.pathname)) return url;
+    const proxy = new URL(PUBLIC_STORAGE_PROXY);
+    if (parsed.origin === proxy.origin) return url;
+    return `${proxy.origin}${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return url;
+  }
+}
+
+/** Переписать публичные Storage-ссылки внутри HTML или Markdown статьи. */
+export function proxyPublicStorageReferences(content: string): string {
+  if (!content || !PUBLIC_STORAGE_PROXY) return content;
+  return content.replace(PUBLIC_STORAGE_URL_RE, (url) => proxyPublicStorageUrl(url));
 }
 
 let installed = false;

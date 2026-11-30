@@ -11,6 +11,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import RichTextEditor from "@/components/blog/RichTextEditor";
 import BentoImageCell, { type BentoImageData } from "./BentoImageCell";
+import { proxyPublicStorageReferences } from "@/lib/installStoragePublicUrlProxy";
 
 interface DiseaseArticle {
   id: string;
@@ -295,7 +296,11 @@ const DiseaseArticleCard = ({ article, isAdmin, onArticleUpdated }: DiseaseArtic
                         ) : (
                           <div
                             className="prose prose-sm max-w-none text-foreground bg-secondary/30 rounded-lg p-4 [&_img]:rounded-lg [&_img]:mx-auto [&_img]:max-w-full [&_table]:w-full [&_table]:border-collapse [&_th]:bg-muted [&_th]:p-2 [&_th]:border [&_th]:border-border [&_td]:p-2 [&_td]:border [&_td]:border-border"
-                            dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(fullContent || "") }}
+                            dangerouslySetInnerHTML={{
+                              __html: DOMPurify.sanitize(
+                                proxyPublicStorageReferences(fullContent || ""),
+                              ),
+                            }}
                             onCopy={(e) => e.preventDefault()}
                           />
                         )}
