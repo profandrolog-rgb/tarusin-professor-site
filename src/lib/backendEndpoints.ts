@@ -34,9 +34,9 @@ export const ALLOW_DIRECT = String(env.VITE_ALLOW_DIRECT_SUPABASE ?? "").toLower
 export const PRIMARY_BASE = stripSlash(env.VITE_SUPABASE_PROXY_URL || env.VITE_SUPABASE_URL || "");
 
 /**
- * Прямой маршрут для изменяющих запросов. Чтение идёт через PRIMARY_BASE
- * (api2 с upstream failover), а тела записей и загрузки не проходят через
- * Cloudflare Worker.
+ * Маршрут для изменяющих запросов. В production это тот же PRIMARY_BASE:
+ * Cloudflare Worker отправляет изменения только на основной Минск и никогда
+ * не передаёт их read-only резервам.
  */
 export const WRITE_BASE = stripSlash(
   env.VITE_BACKEND_WRITE_URL || env.VITE_SUPABASE_URL || PRIMARY_BASE,

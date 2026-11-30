@@ -2,10 +2,9 @@
 //
 // Правила (сознательно консервативные):
 //  • GET/HEAD переписываются на АКТИВНЫЙ read-маршрут (по умолчанию — api2);
-//  • запросы /auth/v1/* и /storage/v1/* идут через PRIMARY_BASE
-//    (api2 → основной Минск), чтобы вход, сессия и загрузка файлов не
-//    зависели от прямой доступности api3;
-//  • остальные POST/PUT/PATCH/DELETE переписываются на прямой WRITE_BASE (api3);
+//  • все POST/PUT/PATCH/DELETE идут через PRIMARY_BASE (api2 → основной
+//    Минск). Worker не отправляет изменяющие запросы на read-only резервы;
+//  • браузер никогда не зависит от прямой доступности api3;
 //  • рабочие запросы НЕ обрываются таймаутами — таймаут есть только у probe
 //    в src/lib/backendRouteManager.ts;
 //  • ровно один повтор — только для GET/HEAD и только при сетевой ошибке
@@ -17,7 +16,7 @@
 // Realtime/WebSocket остаётся на адресе, с которым создан supabase-клиент
 // (VITE_SUPABASE_PROXY_URL): перехват fetch на WS не действует.
 
-import { PRIMARY_BASE, ROUTE_BASES, WRITE_BASE, rebaseUrl } from "./backendEndpoints";
+import { PRIMARY_BASE, ROUTE_BASES, rebaseUrl } from "./backendEndpoints";
 import { routeManager, hasAlternativeRoutes } from "./backendRouteManager";
 
 const RETRYABLE_STATUS = new Set([502, 503, 504]);
@@ -58,17 +57,11 @@ export function installBackendFailover() {
     const isRead = method === "GET" || method === "HEAD";
     const active = routeManager.getActive();
     const raw = requestUrl(input);
-    const isAuthRequest = raw.includes("/auth/v1/");
-    const isStorageRequest = raw.includes("/storage/v1/");
     // Любой известный backend-host приводим к маршруту нужного типа. Это
     // критично для supabase-js: клиент создаётся с api2, но изменяющие запросы
     // должны уйти напрямую на api3, минуя Cloudflare.
     const explicit = ROUTE_BASES.find((base) => raw === base || raw.startsWith(`${base}/`));
-    const target = isAuthRequest || isStorageRequest
-      ? PRIMARY_BASE
-      : isRead
-        ? active
-        : WRITE_BASE || active;
+    const target = isRead ? active : PRIMARY_BASE;
     const url = rebaseUrl(raw, target);
     const isBackend = Boolean(explicit) || url !== raw || url.startsWith(target);
 

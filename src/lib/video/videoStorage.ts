@@ -8,8 +8,9 @@ import { runtimeBackendBase } from "@/lib/backendEndpoints";
 import { uploadWithProgress } from "@/lib/research/uploadToYc";
 import { uploadPoster } from "@/lib/video/posters";
 
-const FILEBROWSER_FN = "https://bpbwkizvvythqotcyfii.functions.supabase.co/article-video-filebrowser";
-const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJwYndraXp2dnl0aHFvdGN5ZmlpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk1Njc2MTQsImV4cCI6MjA4NTE0MzYxNH0.iv_pLSj27wOMUmfY0HOJ91bPm1u-b4wjiScYrP03bww";
+const filebrowserFunctionUrl = () =>
+  `${runtimeBackendBase()}/functions/v1/article-video-filebrowser`;
+const SUPABASE_ANON = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
 export type VideoCloud = "yandex" | "timeweb";
 
@@ -78,7 +79,7 @@ export async function uploadArticleVideo(params: {
     const { data: sess } = await supabase.auth.getSession();
     const token = sess.session?.access_token;
     if (!token) throw new Error("Войдите как администратор, чтобы загрузить видео");
-    const url = new URL(FILEBROWSER_FN);
+    const url = new URL(filebrowserFunctionUrl());
     url.searchParams.set("operation", "put");
     url.searchParams.set("filename", videoFileName(file.name));
     url.searchParams.set("contentType", file.type || "video/mp4");

@@ -13,7 +13,7 @@ import { supabase } from "@/integrations/supabase/client";
 /** Рабочий прокси для публичных файлов (Cloudflare Worker вне РФ). */
 export const PUBLIC_STORAGE_PROXY =
   (import.meta.env.VITE_PUBLIC_STORAGE_PROXY as string | undefined)?.replace(/\/$/, "") ||
-  "https://api3.tarusin.pro";
+  "https://api2.tarusin.pro";
 
 const PUBLIC_STORAGE_PATH_RE = /^\/storage\/v1\/(?:object|render)\/public\//i;
 const PUBLIC_STORAGE_URL_RE = /https?:\/\/[^\s"'<>]+\/storage\/v1\/(?:object|render)\/public\/[^\s"'<>]*/gi;
@@ -21,8 +21,8 @@ const PUBLIC_STORAGE_URL_RE = /https?:\/\/[^\s"'<>]+\/storage\/v1\/(?:object|ren
 /**
  * Перевести только публичное чтение Storage на CDN-прокси.
  *
- * Upload/auth/rest/functions намеренно остаются на PRIMARY_BASE (api3): крупные
- * тела запросов не должны проходить через Cloudflare Worker. Ссылки в старом
+ * Upload/auth/rest/functions также идут через PRIMARY_BASE (api2), а Worker
+ * направляет изменяющие запросы только на основной Минск. Ссылки в старом
  * контенте могут указывать как на api3, так и прямо на Supabase, поэтому здесь
  * проверяется путь, а не только исходный hostname.
  */

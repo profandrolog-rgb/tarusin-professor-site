@@ -11,7 +11,7 @@ async function installWithEnv() {
   vi.resetModules();
   vi.stubEnv("VITE_SUPABASE_PROXY_URL", A2);
   vi.stubEnv("VITE_SUPABASE_URL", A3);
-  vi.stubEnv("VITE_BACKEND_WRITE_URL", A3);
+  vi.stubEnv("VITE_BACKEND_WRITE_URL", A2);
   vi.stubEnv("VITE_BACKEND_ALT_URL", A3);
   vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "anon-key");
   delete (window as any).__backendFailoverInstalled;
@@ -69,7 +69,7 @@ describe("backend failover fetch", () => {
     expect(calls).toHaveLength(2);
   });
 
-  it("направляет запись (POST) напрямую на api3 и не повторяет её", async () => {
+  it("направляет запись (POST) через api2 и не повторяет её", async () => {
     const calls: string[] = [];
     window.fetch = vi.fn(async (input: any) => {
       const url = typeof input === "string" ? input : input.url;
@@ -79,9 +79,27 @@ describe("backend failover fetch", () => {
 
     await installWithEnv();
     await expect(
-      window.fetch(`${A2}/rest/v1/patient_visits`, { method: "POST", body: "{}" }),
+      window.fetch(`${A3}/rest/v1/patient_visits`, { method: "POST", body: "{}" }),
     ).rejects.toThrow();
-    expect(calls).toEqual([`${A3}/rest/v1/patient_visits`]);
+    expect(calls).toEqual([`${A2}/rest/v1/patient_visits`]);
+  });
+
+  it("направляет вызов Edge Function через api2", async () => {
+    const calls: string[] = [];
+    window.fetch = vi.fn(async (input: any) => {
+      const url = typeof input === "string" ? input : input.url;
+      if (!url.includes("/auth/v1/health")) calls.push(url);
+      return res(200, '{"ok":true}');
+    }) as any;
+
+    await installWithEnv();
+    const r = await window.fetch(`${A3}/functions/v1/ai-chat`, {
+      method: "POST",
+      body: "{}",
+    });
+
+    expect(r.status).toBe(200);
+    expect(calls).toEqual([`${A2}/functions/v1/ai-chat`]);
   });
 
   it("направляет авторизацию через api2, а не напрямую на api3", async () => {
@@ -93,7 +111,7 @@ describe("backend failover fetch", () => {
     }) as any;
 
     await installWithEnv();
-    const r = await window.fetch(`${A2}/auth/v1/token?grant_type=password`, {
+    const r = await window.fetch(`${A3}/auth/v1/token?grant_type=password`, {
       method: "POST",
       body: "{}",
     });
@@ -111,7 +129,7 @@ describe("backend failover fetch", () => {
     }) as any;
 
     await installWithEnv();
-    const r = await window.fetch(`${A2}/storage/v1/object/team-photos/photo.jpg`, {
+    const r = await window.fetch(`${A3}/storage/v1/object/team-photos/photo.jpg`, {
       method: "POST",
       body: new Blob(["image"]),
     });
