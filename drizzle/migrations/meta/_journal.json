@@ -92,6 +92,13 @@
       "when": 1795422357337,
       "tag": "0012_restrict_clinical_case_images_select",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796111173742,
+      "tag": "0013_refresh_plans_search_on_change",
+      "breakpoints": true
     }
   ]
 }
