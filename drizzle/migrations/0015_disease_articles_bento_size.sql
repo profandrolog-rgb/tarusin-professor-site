@@ -1,0 +1,2 @@
+ALTER TABLE public.disease_articles ADD COLUMN IF NOT EXISTS bento_size text;
+ALTER TABLE public.disease_articles ADD CONSTRAINT disease_articles_bento_size_check CHECK (bento_size IS NULL OR bento_size IN ('1x1','2x1','1x2','2x2'));

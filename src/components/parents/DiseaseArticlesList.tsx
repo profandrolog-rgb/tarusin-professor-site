@@ -1,5 +1,10 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
-import { Search, Filter, LayoutGrid, List } from "lucide-react";
+import { Search, Filter, LayoutGrid, List, GripVertical, Move, Check } from "lucide-react";
+import { DndContext, closestCenter, PointerSensor, KeyboardSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { SortableContext, rectSortingStrategy, useSortable, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { toast } from "sonner";
+import { BENTO_SIZES, bentoSizeClass, reorderSortOrders } from "@/lib/bentoLayout";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,9 +29,57 @@ const isFeatured = (a: { title: string; slug: string }) => {
 // вычисляемый признак has_article_content. Полный текст догружается
 // в карточке по требованию.
 const LIST_COLUMNS =
-  "id,slug,title,description,category,sort_order,age_group,keywords,video_path,audio_path,thumbnail_path,card_annotation,card_background_path,bento_image_1,bento_image_2,bento_image_3,has_article_content";
+  "id,slug,title,description,category,sort_order,age_group,keywords,video_path,audio_path,thumbnail_path,card_annotation,card_background_path,bento_image_1,bento_image_2,bento_image_3,bento_size,has_article_content";
 
 
+
+const SortableBento = ({
+  article,
+  featured,
+  children,
+  onSize,
+}: {
+  article: any;
+  featured: boolean;
+  children: React.ReactNode;
+  onSize: (size: string) => void;
+}) => {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: article.id });
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition, zIndex: isDragging ? 20 : undefined }}
+      className={`relative ${bentoSizeClass(article.bento_size, featured)} ${isDragging ? "opacity-70" : ""}`}
+    >
+      {children}
+      <div className="absolute top-2 right-2 z-10 flex items-center gap-1 rounded-lg bg-background/90 p-1 shadow">
+        {BENTO_SIZES.map((s) => {
+          const active = (article.bento_size ?? (featured ? "2x2" : "1x1")) === s.value;
+          return (
+            <button
+              key={s.value}
+              type="button"
+              title={s.label}
+              onClick={() => onSize(s.value)}
+              className={`rounded px-1.5 py-0.5 text-[11px] ${active ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}
+            >
+              {s.label}
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          aria-label="Перетащить"
+          className="cursor-grab touch-none rounded p-1 hover:bg-muted active:cursor-grabbing"
+          {...attributes}
+          {...listeners}
+        >
+          <GripVertical className="h-4 w-4" />
+        </button>
+      </div>
+    </div>
+  );
+};
 
 const DiseaseArticlesList = ({ ageGroup, initialArticles }: DiseaseArticlesListProps) => {
   const { isAdmin } = useAuth();
@@ -37,6 +90,11 @@ const DiseaseArticlesList = ({ ageGroup, initialArticles }: DiseaseArticlesListP
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"list" | "bento">("bento");
+  const [arranging, setArranging] = useState(false);
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
 
   const fetchArticles = useCallback(async () => {
     setLoading(true);
@@ -61,9 +119,54 @@ const DiseaseArticlesList = ({ ageGroup, initialArticles }: DiseaseArticlesListP
     // Данные уже пришли из route loader. Не запускаем второй одинаковый
     // запрос после асинхронного определения роли: раньше переход isAdmin
     // false → true включал loading и заменял готовые 35 карточек скелетоном.
-    if (seeded.length > 0) return;
+    if (seeded.length > 0) {
+      // Предзагруженный список не содержит размеров плиток — догружаем только их.
+      if (seeded.some((a) => !("bento_size" in a))) {
+        supabase
+          .from("disease_articles")
+          .select("id,bento_size")
+          .eq("age_group", ageGroup)
+          .not("bento_size", "is", null)
+          .then(({ data }) => {
+            if (!data?.length) return;
+            const map = new Map(data.map((r: any) => [r.id, r.bento_size]));
+            setArticles((prev) => prev.map((a) => (map.has(a.id) ? { ...a, bento_size: map.get(a.id) } : a)));
+          });
+      }
+      return;
+    }
     fetchArticles();
   }, [fetchArticles, seeded.length]);
+
+  const handleDragEnd = async ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return;
+    const updates = reorderSortOrders(filtered, String(active.id), String(over.id));
+    if (!updates.length) return;
+    const prev = articles;
+    const map = new Map(updates.map((u) => [u.id, u.sort_order]));
+    setArticles(
+      [...articles]
+        .map((a) => (map.has(a.id) ? { ...a, sort_order: map.get(a.id) } : a))
+        .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)),
+    );
+    const results = await Promise.all(
+      updates.map((u) => supabase.from("disease_articles").update({ sort_order: u.sort_order }).eq("id", u.id)),
+    );
+    if (results.some((r) => r.error)) {
+      setArticles(prev);
+      toast.error("Не удалось сохранить порядок");
+    }
+  };
+
+  const handleSize = async (id: string, size: string) => {
+    const prev = articles;
+    setArticles(articles.map((a) => (a.id === id ? { ...a, bento_size: size } : a)));
+    const { error } = await supabase.from("disease_articles").update({ bento_size: size }).eq("id", id);
+    if (error) {
+      setArticles(prev);
+      toast.error("Не удалось сохранить размер");
+    }
+  };
 
   const categories = useMemo(() => {
     const cats = new Set(articles.map((a) => a.category));
@@ -179,6 +282,18 @@ const DiseaseArticlesList = ({ ageGroup, initialArticles }: DiseaseArticlesListP
 
           {/* View mode toggle */}
           <div className="flex items-center justify-end gap-1">
+            {isAdmin && viewMode === "bento" && (
+              <Button
+                type="button"
+                size="sm"
+                variant={arranging ? "default" : "outline"}
+                onClick={() => setArranging((v) => !v)}
+                className="h-8 mr-2"
+              >
+                {arranging ? <Check className="w-4 h-4 mr-1" /> : <Move className="w-4 h-4 mr-1" />}
+                {arranging ? "Готово" : "Упорядочить"}
+              </Button>
+            )}
             <span className="text-xs text-muted-foreground mr-2">Вид:</span>
             <Button
               type="button"
@@ -228,6 +343,28 @@ const DiseaseArticlesList = ({ ageGroup, initialArticles }: DiseaseArticlesListP
               primaryLabel="Полезные материалы"
             />
           )
+        ) : viewMode === "bento" && arranging && isAdmin ? (
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+            <SortableContext items={filtered.map((a) => a.id)} strategy={rectSortingStrategy}>
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 auto-rows-[minmax(140px,auto)]">
+                {filtered.map((article) => (
+                  <SortableBento
+                    key={article.id}
+                    article={article}
+                    featured={isFeatured(article)}
+                    onSize={(size) => handleSize(article.id, size)}
+                  >
+                    <DiseaseBentoCard
+                      article={article}
+                      featured={isFeatured(article)}
+                      categoryLabel={categoryLabels[article.category] || article.category}
+                      arranging
+                    />
+                  </SortableBento>
+                ))}
+              </div>
+            </SortableContext>
+          </DndContext>
         ) : viewMode === "bento" ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 auto-rows-[minmax(140px,auto)]">
             {filtered.map((article) => (

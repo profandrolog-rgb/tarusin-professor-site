@@ -1576,6 +1576,7 @@ export type Database = {
           bento_image_1: Json | null
           bento_image_2: Json | null
           bento_image_3: Json | null
+          bento_size: string | null
           card_annotation: string | null
           card_background_path: string | null
           category: string
@@ -1601,6 +1602,7 @@ export type Database = {
           bento_image_1?: Json | null
           bento_image_2?: Json | null
           bento_image_3?: Json | null
+          bento_size?: string | null
           card_annotation?: string | null
           card_background_path?: string | null
           category?: string
@@ -1625,6 +1627,7 @@ export type Database = {
           bento_image_1?: Json | null
           bento_image_2?: Json | null
           bento_image_3?: Json | null
+          bento_size?: string | null
           card_annotation?: string | null
           card_background_path?: string | null
           category?: string
