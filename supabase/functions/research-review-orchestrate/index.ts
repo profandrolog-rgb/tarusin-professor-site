@@ -354,6 +354,23 @@ Deno.serve(async (req) => {
       ? voiceModeIn as VoiceMode
       : 'impersonal';
 
+    // Существующий обзор может перезапустить только его автор или администратор.
+    if (review_id) {
+      const { data: owner } = await admin.from('research_reviews').select('author_id').eq('id', review_id).maybeSingle();
+      if (!owner) {
+        return new Response(JSON.stringify({ error: 'not found' }), {
+          status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+      const { data: adminRole } = await admin.from('user_roles').select('role')
+        .eq('user_id', authorId ?? '').eq('role', 'admin').maybeSingle();
+      if (!adminRole && (owner as any).author_id !== authorId) {
+        return new Response(JSON.stringify({ error: 'Forbidden' }), {
+          status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+    }
+
     // Отметим статус сразу, чтобы клиент увидел «запущено»
     if (review_id) {
       // Подхватываем voice_mode из БД, если не передан явно.

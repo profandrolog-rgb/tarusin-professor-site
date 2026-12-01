@@ -1,3 +1,4 @@
+import { neutralizeCsvCell } from "@/lib/csvSafe";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
@@ -54,7 +55,7 @@ const fmtCost = (n: number | null) => n == null ? "—" : new Intl.NumberFormat(
 
 function escapeCsv(v: any): string {
   if (v == null) return "";
-  const s = String(v);
+  const s = neutralizeCsvCell(String(v));
   return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

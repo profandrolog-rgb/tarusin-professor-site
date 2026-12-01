@@ -1,3 +1,4 @@
+import { neutralizeCsvCell } from "@/lib/csvSafe";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Loader2, RefreshCw, ExternalLink, CheckCircle2, AlertTriangle, Download, Rocket, GitCommit, Activity, PlayCircle } from "lucide-react";
@@ -17,7 +18,7 @@ function toCsv(rows: any[]): string {
   const headers = Object.keys(rows[0]);
   const esc = (v: any) => {
     if (v === null || v === undefined) return "";
-    const s = typeof v === "object" ? JSON.stringify(v) : String(v);
+    const s = neutralizeCsvCell(typeof v === "object" ? JSON.stringify(v) : String(v));
     if (/[",\n;\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
     return s;
   };
