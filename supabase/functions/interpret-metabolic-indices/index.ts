@@ -22,6 +22,27 @@ async function sha256Hex(s: string) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
+    const auth = req.headers.get("Authorization");
+    if (!auth?.startsWith("Bearer ")) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+    const url = Deno.env.get("SUPABASE_URL");
+    const anon = Deno.env.get("SUPABASE_ANON_KEY");
+    if (!url || !anon) {
+      return new Response(JSON.stringify({ error: "Internal error" }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+    const authed = createClient(url, anon, { global: { headers: { Authorization: auth } } });
+    const { data: claims, error: claimsError } = await authed.auth.getClaims(auth.slice(7));
+    if (claimsError || !claims?.claims?.sub) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+    const { data: isAdmin, error: roleError } = await authed.rpc("has_role", {
+      _user_id: claims.claims.sub,
+      _role: "admin",
+    });
+    if (roleError || isAdmin !== true) {
+      return new Response(JSON.stringify({ error: "Forbidden" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
     const { patient_id, indices, patient_sex, force } = await req.json();
     if (!patient_id || !Array.isArray(indices)) {
       return new Response(JSON.stringify({ error: "patient_id and indices[] required" }), {
