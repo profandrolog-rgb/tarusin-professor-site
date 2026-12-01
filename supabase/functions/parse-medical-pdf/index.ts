@@ -278,6 +278,19 @@ Deno.serve(async (req) => {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
+    if (patient_id) {
+      const { data: visiblePatient } = await authed
+        .from("patients")
+        .select("id")
+        .eq("id", patient_id)
+        .maybeSingle();
+      if (!visiblePatient) {
+        return new Response(JSON.stringify({ error: 'Пациент недоступен для этой учётной записи' }), {
+          status: 403,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+    }
     if (!LOVABLE_API_KEY) {
       return new Response(JSON.stringify({ error: 'AI not configured' }), {
         status: 500,
@@ -286,6 +299,21 @@ Deno.serve(async (req) => {
     }
 
     const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
+
+    if (patient_id && visit_id) {
+      const { data: ownVisit } = await supabase
+        .from("patient_visits")
+        .select("id")
+        .eq("id", visit_id)
+        .eq("patient_id", patient_id)
+        .maybeSingle();
+      if (!ownVisit) {
+        return new Response(JSON.stringify({ error: 'visit_id не относится к указанному пациенту' }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+    }
 
     let sourceData = file_data || '';
     let sourceBytes: Uint8Array | null = null;

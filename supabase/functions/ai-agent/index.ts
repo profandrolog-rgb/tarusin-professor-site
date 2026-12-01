@@ -180,7 +180,7 @@ const TOOLS = [
 const APPROVAL_REQUIRED = new Set(["draft_assignment", "draft_prescription"]);
 
 // ============ TOOL EXECUTORS ============
-async function runTool(name: string, args: any, sb: any, jwt?: string): Promise<any> {
+async function runTool(name: string, args: any, sb: any, jwt?: string, canReadPatients = false): Promise<any> {
   try {
     switch (name) {
       case "perplexity_search": {
@@ -239,6 +239,7 @@ async function runTool(name: string, args: any, sb: any, jwt?: string): Promise<
         return { items: data ?? [] };
       }
       case "patient_lookup": {
+        if (!canReadPatients) return { error: "нет доступа к данным пациентов" };
         const { data } = await sb
           .from("patients")
           .select("id, full_name, date_of_birth, diagnosis")
@@ -247,6 +248,7 @@ async function runTool(name: string, args: any, sb: any, jwt?: string): Promise<
         return { patients: data ?? [] };
       }
       case "patient_protocols": {
+        if (!canReadPatients) return { error: "нет доступа к данным пациентов" };
         const { data: visits } = await sb
           .from("patient_visits")
           .select("id, visit_date, visit_type, protocol_data")
@@ -303,6 +305,10 @@ Deno.serve(async (req) => {
       const { data: { user } } = await sbUser.auth.getUser();
       if (!user) { await send("error", { message: "Не авторизован" }); return writer.close(); }
 
+      const { data: roleRows } = await sbUser.from("user_roles").select("role").eq("user_id", user.id);
+      const callerRoles = new Set((roleRows ?? []).map((r: { role: string }) => r.role));
+      const canReadPatients = callerRoles.has("admin") || callerRoles.has("surgeon");
+
       const sbSvc = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
       const body = await req.json();
       const { task, runId: existingRunId, model = "openai/gpt-5.4", patient_id, approval } = body;
@@ -314,21 +320,27 @@ Deno.serve(async (req) => {
 
       if (runId) {
         const { data: run } = await sbSvc.from("agent_runs").select("*").eq("id", runId).single();
-        if (run) {
-          messages = run.steps?.find((s: any) => s.type === "messages")?.messages ?? messages;
-          steps = run.steps ?? [];
-          if (approval && run.pending_approval) {
-            // Inject approval result back as tool_result
-            messages.push({
-              role: "tool",
-              tool_call_id: run.pending_approval.tool_call_id,
-              content: JSON.stringify(approval.approved
-                ? { status: "approved", saved: true, ...run.pending_approval.args }
-                : { status: "rejected", reason: approval.reason ?? "врач отклонил" }),
-            });
-            steps.push({ type: "approval_result", approved: approval.approved, at: new Date().toISOString() });
-            await sbSvc.from("agent_runs").update({ status: "running", pending_approval: null, steps }).eq("id", runId);
-          }
+        if (!run) {
+          await send("error", { message: "Сессия не найдена" });
+          return;
+        }
+        if (run.user_id !== user.id) {
+          await send("error", { message: "Нет доступа к этой сессии" });
+          return;
+        }
+        messages = run.steps?.find((s: any) => s.type === "messages")?.messages ?? messages;
+        steps = run.steps ?? [];
+        if (approval && run.pending_approval) {
+          // Inject approval result back as tool_result
+          messages.push({
+            role: "tool",
+            tool_call_id: run.pending_approval.tool_call_id,
+            content: JSON.stringify(approval.approved
+              ? { status: "approved", saved: true, ...run.pending_approval.args }
+              : { status: "rejected", reason: approval.reason ?? "врач отклонил" }),
+          });
+          steps.push({ type: "approval_result", approved: approval.approved, at: new Date().toISOString() });
+          await sbSvc.from("agent_runs").update({ status: "running", pending_approval: null, steps }).eq("id", runId);
         }
       } else {
         const { data: newRun, error } = await sbSvc.from("agent_runs").insert({
@@ -407,7 +419,7 @@ Deno.serve(async (req) => {
             break;
           }
 
-          const result = await runTool(name, args, sbSvc, jwt);
+          const result = await runTool(name, args, sbSvc, jwt, canReadPatients);
           messages.push({
             role: "tool",
             tool_call_id: tc.id,
