@@ -3,6 +3,7 @@
 // Только мультимодальный Gemini умеет одновременно аудио/изображения/PDF/видео.
 // Материалы: файлы в YC Object Storage (PDF/image/audio/docx/pptx), YouTube, PubMed, URL, свободный текст.
 
+import { requireRole } from "../_shared/requireRole.ts";
 import { corsHeaders } from '../_shared/cors.ts';
 import mammoth from 'npm:mammoth@1.9.0';
 import JSZip from 'npm:jszip@3.10.1';
@@ -206,6 +207,8 @@ async function buildBlockForMaterial(m: Material): Promise<any[]> {
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  const roleDenied = await requireRole(req, ["admin", "editor"], corsHeaders);
+  if (roleDenied) return roleDenied;
   try {
     const auth = req.headers.get('Authorization');
     if (!auth?.startsWith('Bearer ')) {

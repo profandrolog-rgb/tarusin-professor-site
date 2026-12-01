@@ -99,6 +99,13 @@
       "when": 1796111173742,
       "tag": "0013_refresh_plans_search_on_change",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796124869654,
+      "tag": "0014_migration",
+      "breakpoints": true
     }
   ]
 }

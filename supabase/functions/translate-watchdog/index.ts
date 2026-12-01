@@ -1,5 +1,6 @@
 // Watchdog: detects stuck translation batches and resumes them. Also kicks
 // the queue runner if no batch is currently active. Designed for hourly cron.
+import { requireRole } from "../_shared/requireRole.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const corsHeaders = {
@@ -43,6 +44,8 @@ async function callRunner() {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const roleDenied = await requireRole(req, ["admin"], corsHeaders);
+  if (roleDenied) return roleDenied;
   const sb = admin();
   const cutoff = new Date(Date.now() - STUCK_AFTER_MINUTES * 60_000).toISOString();
   const actions: any[] = [];

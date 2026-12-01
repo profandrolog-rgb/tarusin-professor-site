@@ -1,4 +1,5 @@
 // Черновик описаний/SEO для видео. Пишет ТОЛЬКО в videos.ai_draft.
+import { requireRole } from "../_shared/requireRole.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "../_shared/cors.ts";
 import { callWithFallback } from "../_shared/aiCallWithFallback.ts";
@@ -48,6 +49,8 @@ function extractJson(text: string): any {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  const roleDenied = await requireRole(req, ["admin"], corsHeaders);
+  if (roleDenied) return roleDenied;
   try {
     const { video_id } = await req.json().catch(() => ({}));
     if (!video_id) {

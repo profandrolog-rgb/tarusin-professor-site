@@ -7149,6 +7149,10 @@ export type Database = {
           updated_at: string
         }[]
       }
+      analytics_assert_admin: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       analytics_avg_cost_by_tag: {
         Args: { _doctor: string; _from: string; _status: string; _to: string }
         Returns: Json

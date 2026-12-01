@@ -1,5 +1,6 @@
 // Транскрипция видео раздела «Видео» через OpenAI Whisper.
 // Вход: { video_id }. Пишет transcript, duration_sec и чанки в video_chunks.
+import { requireRole } from "../_shared/requireRole.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "../_shared/cors.ts";
 
@@ -11,6 +12,8 @@ const MAX_BYTES = 25 * 1024 * 1024;
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  const roleDenied = await requireRole(req, ["admin"], corsHeaders);
+  if (roleDenied) return roleDenied;
 
   const sb = createClient(SUPABASE_URL, SVC);
   let videoId: string | null = null;

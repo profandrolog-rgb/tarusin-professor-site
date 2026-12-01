@@ -2,6 +2,7 @@
 // Вынесено из research-materials-analyze, чтобы не упираться в лимит 2000 мс CPU при массовом анализе.
 // Клиент вызывает эту функцию сразу после загрузки файла в YC и сохраняет полученный текст в source_materials[i].text.
 
+import { requireRole } from "../_shared/requireRole.ts";
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import mammoth from 'npm:mammoth@1.9.0';
 import JSZip from 'npm:jszip@3.10.1';
@@ -42,6 +43,8 @@ function detectKind(mime: string, name: string): 'docx' | 'pptx' | 'unsupported'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  const roleDenied = await requireRole(req, ["admin", "editor"], corsHeaders);
+  if (roleDenied) return roleDenied;
   try {
     const auth = req.headers.get('Authorization');
     if (!auth?.startsWith('Bearer ')) {

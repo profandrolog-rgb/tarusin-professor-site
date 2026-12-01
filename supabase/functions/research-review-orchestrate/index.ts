@@ -5,6 +5,7 @@
 // Работает в фоне через EdgeRuntime.waitUntil, чтобы обойти 150-секундный idle-timeout.
 // Клиент получает мгновенный ответ { queued: true } и опрашивает research_reviews по review_id.
 
+import { requireRole } from "../_shared/requireRole.ts";
 import { corsHeaders } from '../_shared/cors.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { RESEARCH_MODE_SYSTEM_PROMPT } from '../_shared/researchModePrompt.ts';
@@ -319,6 +320,8 @@ ${content.slice(0, 20000)}`;
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  const roleDenied = await requireRole(req, ["admin", "editor"], corsHeaders);
+  if (roleDenied) return roleDenied;
   try {
     const authHeader = req.headers.get('Authorization');
     if (!authHeader?.startsWith('Bearer ')) {

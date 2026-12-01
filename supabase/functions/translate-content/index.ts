@@ -1,6 +1,7 @@
 // Translate Russian content into English using Lovable AI Gateway (Gemini 3 Flash).
 // Accepts either { entity_type, entity_id } (loads from DB and upserts result),
 // or { text, title, description } for one-shot translation without persistence.
+import { requireRole } from "../_shared/requireRole.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { z } from "npm:zod";
@@ -176,6 +177,8 @@ async function loadSource(
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const roleDenied = await requireRole(req, ["admin", "editor"], corsHeaders);
+  if (roleDenied) return roleDenied;
   try {
     const body = await req.json();
     const parsed = BodySchema.safeParse(body);

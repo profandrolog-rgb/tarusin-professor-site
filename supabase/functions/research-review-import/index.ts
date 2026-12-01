@@ -2,6 +2,7 @@
 // Принимает {topic, raw_text}, прогоняет через Claude Sonnet по научному
 // промпту, сохраняет черновик в research_reviews (status='draft').
 
+import { requireRole } from "../_shared/requireRole.ts";
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { RESEARCH_MODE_SYSTEM_PROMPT } from '../_shared/researchModePrompt.ts';
@@ -57,6 +58,8 @@ async function callModel(model: string, topic: string, rawText: string, apiKey: 
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  const roleDenied = await requireRole(req, ["admin", "editor"], corsHeaders);
+  if (roleDenied) return roleDenied;
   try {
     const authHeader = req.headers.get('Authorization');
     if (!authHeader?.startsWith('Bearer ')) {

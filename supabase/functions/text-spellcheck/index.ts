@@ -2,6 +2,7 @@
 // Не считает ошибкой специализированную терминологию (анатомия, эмбриология, эндокринология, лат./англ.).
 // Модель: SPELLCHECK_MODEL → RESEARCH_AI_MODEL → default.
 
+import { requireRole } from "../_shared/requireRole.ts";
 import { corsHeaders } from "../_shared/cors.ts";
 import { callWithFallback, extractCompletion } from "../_shared/aiCallWithFallback.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
@@ -65,6 +66,8 @@ async function loadRelevantDictionary(textWords: Set<string>): Promise<string[]>
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const roleDenied = await requireRole(req, ["admin", "editor", "surgeon"], corsHeaders);
+  if (roleDenied) return roleDenied;
   try {
     const { text, html } = await req.json();
     const raw = String(text || (html ? stripHtml(html) : "") || "").trim();
