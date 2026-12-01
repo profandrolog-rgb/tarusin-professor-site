@@ -34,6 +34,32 @@ function keyboard(hash: string) {
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
 
+  // Разовая перерегистрация вебхука с секретом — только администратор сайта.
+  if (new URL(req.url).searchParams.get("action") === "register_webhook") {
+    const jwt = req.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
+    if (!jwt) return new Response("Unauthorized", { status: 401 });
+    const svc = createClient(SUPABASE_URL, SERVICE_ROLE);
+    const { data: u } = await svc.auth.getUser(jwt);
+    if (!u?.user) return new Response("Unauthorized", { status: 401 });
+    const { data: roles } = await svc.from("user_roles").select("role").eq("user_id", u.user.id);
+    if (!roles?.some((r: any) => r.role === "admin")) return new Response("Forbidden", { status: 403 });
+    if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_WEBHOOK_SECRET) return new Response("Not configured", { status: 500 });
+    const api = (m: string, b: unknown) => fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/${m}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b),
+    }).then((r) => r.json());
+    const info = await api("getWebhookInfo", {});
+    const url = info?.result?.url || `${SUPABASE_URL}/functions/v1/surgery-referral-bot`;
+    const set = await api("setWebhook", {
+      url, secret_token: TELEGRAM_WEBHOOK_SECRET,
+      allowed_updates: info?.result?.allowed_updates ?? ["message", "callback_query"],
+    });
+    const after = await api("getWebhookInfo", {});
+    return new Response(JSON.stringify({
+      ok: !!set?.ok, url: after?.result?.url, pending: after?.result?.pending_update_count,
+      last_error: after?.result?.last_error_message ?? null,
+    }), { headers: { "Content-Type": "application/json" } });
+  }
+
   if (TELEGRAM_WEBHOOK_SECRET && req.headers.get("X-Telegram-Bot-Api-Secret-Token") !== TELEGRAM_WEBHOOK_SECRET) {
     return new Response("Forbidden", { status: 403 });
   }
