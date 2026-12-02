@@ -1,0 +1,76 @@
+import { describe, it, expect, vi } from "vitest";
+import {
+  API2, API3, YANDEX1, YANDEX2, YANDEX1_HOST, YANDEX2_HOST, createCascade, cascadeFetch,
+  productionBases, productionSupports, isCascadeHost, isPreviewCascadeHost,
+} from "@/lib/cascadeRoutes";
+
+const ok = (s = 200) => new Response("{}", { status: s });
+const prod = (host = "tarusin.pro", probe: (b: string) => Promise<boolean> = async () => true) =>
+  createCascade({ bases: [...productionBases(host), API3], supports: productionSupports, probe });
+
+describe("боевой каскад Яндекс → Яндекс → api2", () => {
+  it("порядок: tarusin.pro и шлюз 1 — Яндекс 1 первым; шлюз 2 — Яндекс 2 первым", () => {
+    expect(productionBases("tarusin.pro")).toEqual([YANDEX1, YANDEX2, API2]);
+    expect(productionBases("www.tarusin.pro")).toEqual([YANDEX1, YANDEX2, API2]);
+    expect(productionBases(YANDEX1_HOST)).toEqual([YANDEX1, YANDEX2, API2]);
+    expect(productionBases(YANDEX2_HOST)).toEqual([YANDEX2, YANDEX1, API2]);
+  });
+
+  it("оба шлюза — боевые хосты без тестового режима", () => {
+    for (const h of [YANDEX1_HOST, YANDEX2_HOST, "tarusin.pro", "www.tarusin.pro"]) {
+      expect(isCascadeHost({ hostname: h, port: "" })).toBe(true);
+      expect(isPreviewCascadeHost({ hostname: h, port: "" })).toBe(false);
+    }
+  });
+
+  it("клинические записи и RPC идут через Яндекс 1", async () => {
+    const ops: [string, string][] = [
+      ["POST", "/rest/v1/patient_visits?select=*"], ["PATCH", "/rest/v1/patient_visits?id=eq.x"],
+      ["POST", "/rest/v1/prescriptions?select=*"], ["POST", "/rest/v1/prescription_items"],
+      ["POST", "/rest/v1/extemporaneous_ingredients"], ["POST", "/rest/v1/rpc/remember_assignments"],
+      ["POST", "/functions/v1/parse-visit-protocol"],
+    ];
+    for (const [m, p] of ops) {
+      const f = vi.fn(async (_u: string) => ok(201));
+      await cascadeFetch(prod(), f as any, p, { method: m, body: "{}" });
+      expect(f).toHaveBeenCalledTimes(1);
+      expect(f.mock.calls[0][0]).toBe(YANDEX1 + p);
+    }
+  });
+
+  it("запись после неизвестного результата не повторяется", async () => {
+    for (const m of ["POST", "PATCH", "DELETE"]) {
+      const f = vi.fn(async () => { throw new TypeError("Failed to fetch"); });
+      const c = prod();
+      await expect(cascadeFetch(c, f as any, "/rest/v1/patient_visits", { method: m, body: "{}" })).rejects.toThrow();
+      expect(f).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("health перед отправкой: упавший Яндекс 1 пропускается до отправки", async () => {
+    const f = vi.fn(async (_u: string) => ok(201));
+    await cascadeFetch(prod("tarusin.pro", async (b) => b !== YANDEX1), f as any, "/rest/v1/prescriptions", { method: "POST", body: "{}" });
+    expect(f.mock.calls.map((x) => x[0])).toEqual([`${YANDEX2}/rest/v1/prescriptions`]);
+  });
+
+  it("на шлюзе 2 запись идёт сначала в Яндекс 2", async () => {
+    const f = vi.fn(async (_u: string) => ok(201));
+    await cascadeFetch(prod(YANDEX2_HOST), f as any, "/rest/v1/patient_visits", { method: "POST", body: "{}" });
+    expect(f.mock.calls[0][0]).toBe(`${YANDEX2}/rest/v1/patient_visits`);
+  });
+
+  it("хранилище, тела > 2,5 МБ и FormData — не через Яндекс, а api3 → api2", () => {
+    const c = prod();
+    expect(c.candidates("POST", "/storage/v1/object/b/x", 10)).toEqual([API2, API3]);
+    expect(c.candidates("POST", "/rest/v1/patient_documents", 3 * 1024 * 1024)).toEqual([API2, API3]);
+    expect(c.candidates("POST", "/functions/v1/parse-medical-pdf", Number.POSITIVE_INFINITY)).toEqual([API2, API3]);
+    expect(c.candidates("GET", "/rest/v1/medications?limit=1", 0)).toEqual([YANDEX1, YANDEX2, API2]);
+  });
+
+  it("4xx Яндекса — ответ приложения, без обхода", async () => {
+    const f = vi.fn(async () => ok(403));
+    const r = await cascadeFetch(prod(), f as any, "/rest/v1/patient_visits", { method: "GET" });
+    expect(r.status).toBe(403);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+});

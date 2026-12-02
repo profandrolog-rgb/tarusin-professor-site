@@ -1,4 +1,7 @@
-// Последовательный каскад маршрутов к ОДНОМУ проекту бэкенда — только preview.
+// Каскад маршрутов к ОДНОМУ проекту бэкенда.
+// Бой (tarusin.pro, www, оба шлюза): Яндекс 1 → Яндекс 2 → api2 (на шлюзе 2 — он первым);
+// auth/REST/RPC/функции ≤ 2,5 МБ через Яндекс; хранилище, большие тела и Realtime — api3 → api2.
+// Preview (ниже):
 //
 //   api2.tarusin.pro → Яндекс-шлюз 1 → Яндекс-шлюз 2
 //
@@ -24,12 +27,16 @@
 export const API2 = "https://api2.tarusin.pro";
 export const YANDEX1 = "https://d5drtco5eisaooth8hcj.ql6wied2.apigw.yandexcloud.net";
 export const YANDEX2 = "https://d5d084paseorkfneq44h.7qsg961h.apigw.yandexcloud.net";
+export const API3 = "https://api3.tarusin.pro";
 export const CASCADE_BASES = [API2, YANDEX1, YANDEX2];
 export const CASCADE_LABELS: Record<string, string> = {
   [API2]: "api2",
   [YANDEX1]: "Яндекс 1",
   [YANDEX2]: "Яндекс 2",
+  [API3]: "api3",
 };
+export const YANDEX1_HOST = new URL(YANDEX1).hostname;
+export const YANDEX2_HOST = new URL(YANDEX2).hostname;
 
 export const YANDEX_MAX_BODY = 2.5 * 1024 * 1024;
 export const CASCADE_READ_TIMEOUT_MS = 8000;
@@ -76,6 +83,31 @@ export function yandexSupports(method: string, path: string, bodySize: number): 
   return false;
 }
 
+/**
+ * Боевой режим: шлюзы Яндекса прозрачно проксируют auth, REST (чтение, запись,
+ * RPC) и Edge Functions. Хранилище, Realtime и тела > 2,5 МБ / неизвестного
+ * размера (FormData, поток) — не через Яндекс.
+ */
+export function yandexTransparentSupports(method: string, path: string, bodySize: number): boolean {
+  if (bodySize > YANDEX_MAX_BODY) return false;
+  if (!["GET", "HEAD", "OPTIONS", "POST", "PATCH", "PUT", "DELETE"].includes(method)) return false;
+  const p = path.split("?")[0];
+  return /^\/(auth|rest|functions)\/v1\//.test(p);
+}
+
+/** Порядок маршрутов в бою: текущий шлюз первым, затем второй, затем api2. */
+export function productionBases(hostname: string): string[] {
+  return hostname.toLowerCase() === YANDEX2_HOST ? [YANDEX2, YANDEX1, API2] : [YANDEX1, YANDEX2, API2];
+}
+
+/** Кто может обслужить запрос в боевом режиме. api3 — только для того, что Яндекс не берёт. */
+export function productionSupports(base: string, method: string, path: string, bodySize: number): boolean {
+  const ya = yandexTransparentSupports(method, path, bodySize);
+  if (base === YANDEX1 || base === YANDEX2) return ya;
+  if (base === API3) return !ya;
+  return base === API2;
+}
+
 export function bodySizeOf(body: unknown): number {
   if (body == null) return 0;
   if (typeof body === "string") return new Blob([body]).size;
@@ -92,6 +124,8 @@ export interface CascadeDeps {
   probe: (base: string) => Promise<boolean>;
   now?: () => number;
   disabled?: () => Set<string>;
+  /** Может ли маршрут обслужить запрос. По умолчанию — правила preview. */
+  supports?: (base: string, method: string, path: string, bodySize: number) => boolean;
 }
 
 /**
@@ -136,7 +170,8 @@ export function createCascade(deps: CascadeDeps) {
     /** Кандидаты по порядку для этого запроса (без отключённых тестом). */
     candidates(method: string, path: string, bodySize: number): string[] {
       const off = disabled();
-      return bases.filter((b) => !off.has(b) && (b === bases[0] || yandexSupports(method, path, bodySize)));
+      const sup = deps.supports ?? ((b: string, m: string, p: string, n: number) => b === bases[0] || yandexSupports(m, p, n));
+      return bases.filter((b) => !off.has(b) && sup(b, method, path, bodySize));
     },
     /** Первый кандидат, не помеченный недоступным (если все — первый по порядку). */
     pick(cands: string[], kind: RouteKind = "send"): string | null {
@@ -356,7 +391,7 @@ export async function cascadeFetch(
 // ---------- Подключение в браузере (только официальные preview-хосты) ----------
 
 /** Боевые адреса: каскад без тестового режима и без плашки. */
-export const PRODUCTION_CASCADE_HOSTS = new Set(["tarusin.pro", "www.tarusin.pro"]);
+export const PRODUCTION_CASCADE_HOSTS = new Set(["tarusin.pro", "www.tarusin.pro", YANDEX1_HOST, YANDEX2_HOST]);
 
 export function isCascadeHost(loc: Pick<Location, "hostname" | "port"> = window.location): boolean {
   return PRODUCTION_CASCADE_HOSTS.has(loc.hostname.toLowerCase()) || isPreviewCascadeHost(loc);
@@ -405,7 +440,10 @@ export function installCascade(knownBases: string[], anonKey: string): boolean {
   const mode: RouteTest = preview ? readRouteTest() : "";
   const off = disabledByTest(mode);
   const originalFetch = window.fetch.bind(window);
+  // Preview: прежний каскад api2 → Яндекс 1 → Яндекс 2 с тестовыми режимами.
+  // Бой: Яндекс (текущий шлюз первым) → второй → api2; api3 — для хранилища и больших тел.
   const c = createCascade({
+    ...(preview ? {} : { bases: [...productionBases(window.location.hostname), API3], supports: productionSupports }),
     disabled: () => off,
     probe: async (b) => {
       if (off.has(b)) return false;
@@ -439,5 +477,17 @@ export function installCascade(knownBases: string[], anonKey: string): boolean {
   };
   (window as any).__backendCascade = { current: () => CASCADE_LABELS[c.current()], mode };
   if (preview) showBadge(c, mode);
+  else void moveRealtimeToApi3(originalFetch, anonKey);
   return true;
+}
+
+/** Бой: Realtime (WebSocket) переходит на прямой api3, если он отвечает; ключ сессии не меняется. */
+async function moveRealtimeToApi3(f: typeof fetch, anonKey: string) {
+  try {
+    const r = await withTimeout(f, `${API3}/auth/v1/health`, { headers: { apikey: anonKey }, cache: "no-store" }, CASCADE_PROBE_TIMEOUT_MS);
+    if (!r.ok) return;
+    const [{ supabase }, { applyRealtimeRoute }] = await Promise.all([import("@/integrations/supabase/client"), import("./realtimeFailover")]);
+    const rt = (supabase as any)?.realtime;
+    if (rt) applyRealtimeRoute(rt, API3);
+  } catch { /* Realtime остаётся на api2 */ }
 }
