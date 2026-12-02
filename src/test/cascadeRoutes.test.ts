@@ -67,6 +67,24 @@ describe("каскад api2 → Яндекс 1 → Яндекс 2", () => {
     expect(f).not.toHaveBeenCalled();
   });
 
+  it("из REST-записей на Яндекс идут только три операции Кабинета ИИ", () => {
+    expect(yandexSupports("POST", "/rest/v1/ai_conversations?select=id", 500)).toBe(true);
+    expect(yandexSupports("POST", "/rest/v1/ai_messages", 500)).toBe(true);
+    expect(yandexSupports("PATCH", "/rest/v1/ai_conversations?id=eq.1", 200)).toBe(true);
+    expect(yandexSupports("DELETE", "/rest/v1/ai_conversations?id=eq.1", 0)).toBe(false);
+    expect(yandexSupports("PATCH", "/rest/v1/ai_messages?id=eq.1", 200)).toBe(false);
+    expect(yandexSupports("POST", "/rest/v1/ai_conversations_x", 200)).toBe(false);
+    expect(yandexSupports("POST", "/rest/v1/visits", 200)).toBe(false);
+    expect(yandexSupports("PUT", "/rest/v1/ai_conversations", 200)).toBe(false);
+    expect(yandexSupports("POST", "/rest/v1/ai_messages", 3 * 1024 * 1024)).toBe(false);
+  });
+
+  it("отправленная запись ai_messages не повторяется на другом шлюзе", async () => {
+    const f = vi.fn(async (_u: string) => { throw new TypeError("Failed to fetch"); });
+    await expect(cascadeFetch(mk([API2]), f as any, "/rest/v1/ai_messages", { method: "POST", body: "{}" })).rejects.toThrow();
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
   it("тестовые режимы отключают нужные уровни", () => {
     expect([...disabledByTest("no-api2")]).toEqual([API2]);
     expect([...disabledByTest("no-api2-ya1")]).toEqual([API2, YANDEX1]);

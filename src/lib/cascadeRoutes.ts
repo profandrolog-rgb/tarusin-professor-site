@@ -59,6 +59,9 @@ export function yandexSupports(method: string, path: string, bodySize: number): 
     return /grant_type=(password|refresh_token)/.test(q);
   }
   if ((method === "GET" || method === "HEAD") && p.startsWith("/rest/v1/")) return true;
+  // Единственные разрешённые записи REST (Кабинет ИИ: новый чат). Без DELETE.
+  if (method === "POST" && (p === "/rest/v1/ai_conversations" || p === "/rest/v1/ai_messages")) return true;
+  if (method === "PATCH" && p === "/rest/v1/ai_conversations") return true;
   const fn = p.match(/^\/functions\/v1\/([a-z0-9-]+)\/?$/);
   if (method === "POST" && fn && YANDEX_FUNCTIONS.has(fn[1])) return true;
   return false;

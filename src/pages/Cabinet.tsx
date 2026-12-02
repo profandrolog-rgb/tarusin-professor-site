@@ -1846,7 +1846,7 @@ export default function Cabinet() {
           .select("id, title, model, updated_at, folder_id, patient_id, patient_name")
           .single();
         if (error || !data) {
-          toast.error("Не удалось создать диалог");
+          toast.error(`Не удалось создать диалог: ${error?.message || "нет ответа сервера"}`);
           setStreaming(false);
           return;
         }
@@ -1867,7 +1867,7 @@ export default function Cabinet() {
       a.path ? { name: a.name, type: a.type, size: a.size, path: a.path } : { name: a.name, type: a.type, size: a.size },
     );
     if (!priv) {
-      await supabase.from("ai_messages").insert({
+      const { error: saveErr } = await supabase.from("ai_messages").insert({
         conversation_id: convId,
         user_id: user.id,
         role: "user",
@@ -1875,6 +1875,8 @@ export default function Cabinet() {
         attachments: persistedAtts as any,
         model,
       });
+      // Не повторяем: запись могла уже выполниться. Показываем фактическую ошибку один раз.
+      if (saveErr) toast.error(`Сообщение не сохранено в истории: ${saveErr.message}`, { id: "ai-msg-save-error" });
     }
 
     // Build request messages (full history)
