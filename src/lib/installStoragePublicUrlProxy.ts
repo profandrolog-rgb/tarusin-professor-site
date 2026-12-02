@@ -16,8 +16,8 @@ export const PUBLIC_STORAGE_PROXY =
   (import.meta.env.VITE_PUBLIC_STORAGE_PROXY as string | undefined)?.replace(/\/$/, "") ||
   "https://api2.tarusin.pro";
 
-const PUBLIC_STORAGE_PATH_RE = /^\/storage\/v1\/(?:object|render)\/public\//i;
-const PUBLIC_STORAGE_URL_RE = /https?:\/\/[^\s"'<>]+\/storage\/v1\/(?:object|render)\/public\/[^\s"'<>]*/gi;
+const PUBLIC_STORAGE_PATH_RE = /^\/storage\/v1\/(?:object|render\/image|render)\/public\//i;
+const PUBLIC_STORAGE_URL_RE = /https?:\/\/[^\s"'<>]+\/storage\/v1\/(?:object|render\/image|render)\/public\/[^\s"'<>]*/gi;
 
 /**
  * Перевести только публичное чтение Storage на CDN-прокси.
@@ -46,7 +46,7 @@ export function proxySignedStorageUrl(url: string): string {
   if (!url || !isProductionCascade()) return url;
   try {
     const parsed = new URL(url);
-    if (!/^\/storage\/v1\/(?:object|render)\/sign\//i.test(parsed.pathname)) return url;
+    if (!/^\/storage\/v1\/(?:object|render\/image|render)\/sign\//i.test(parsed.pathname)) return url;
     const base = new URL(directMediaBase(""));
     return `${base.origin}${parsed.pathname}${parsed.search}${parsed.hash}`;
   } catch {
