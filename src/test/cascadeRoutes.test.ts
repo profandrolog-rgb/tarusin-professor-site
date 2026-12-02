@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { API2, YANDEX1, YANDEX2, createCascade, cascadeFetch, yandexSupports, disabledByTest, isCascadeHost } from "@/lib/cascadeRoutes";
 
 const ok = (s = 200) => new Response("{}", { status: s });
-const mk = (off: string[] = [], probe = async () => true) => createCascade({ probe, disabled: () => new Set(off) });
+const mk = (off: string[] = [], probe: (b: string) => Promise<boolean> = async () => true) => createCascade({ probe, disabled: () => new Set(off) });
 
 describe("каскад api2 → Яндекс 1 → Яндекс 2", () => {
   it("чтение уходит на Яндекс 1 при сетевом отказе api2, затем на Яндекс 2", async () => {
@@ -43,7 +43,7 @@ describe("каскад api2 → Яндекс 1 → Яндекс 2", () => {
 
   it("POST выбирает маршрут до отправки: непроверенный api2 без ответа пропускается", async () => {
     const probe = vi.fn(async (b: string) => b !== API2);
-    const f = vi.fn(async () => ok());
+    const f = vi.fn(async (_u: string) => ok());
     await cascadeFetch(mk([], probe), f as any, "/functions/v1/ai-chat", { method: "POST", body: "{}" });
     expect(f.mock.calls[0][0]).toBe(`${YANDEX1}/functions/v1/ai-chat`);
   });
