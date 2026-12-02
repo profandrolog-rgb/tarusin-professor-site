@@ -515,19 +515,40 @@ export function directMediaBase(fallback: string): string {
   return isProductionCascade() ? API3 : fallback;
 }
 
-/** Запасной адрес для ссылки на api3: тот же путь, подпись и параметры на api2. */
-export function mediaFallbackUrl(url: string): string | null {
-  return url.startsWith(`${API3}/`) ? API2 + url.slice(API3.length) : null;
+const PUBLIC_IMAGE_RE = /^\/storage\/v1\/(?:object|render\/image)\/public\/[^?#]+\.(?:jpe?g|png|webp|avif|gif|svg)$/i;
+
+/** Публичная картинка Storage (object/public или render/image/public) по расширению. */
+export function isPublicStorageImagePath(pathname: string): boolean {
+  return PUBLIC_IMAGE_RE.test(pathname);
 }
 
-/** Бой: <img>/<video>/<source> с api3, не загрузившиеся, один раз переходят на api2. */
+/**
+ * Цепочка адресов для прямой ссылки на файл. Бой, публичная картинка: текущий
+ * Яндекс-шлюз, второй шлюз, api3, api2. Всё остальное (видео, подписанные, прочие файлы): api3, api2.
+ */
+export function mediaChain(pathname: string, hostname: string): string[] {
+  if (isPublicStorageImagePath(pathname)) return [...productionBases(hostname).filter((b) => b !== API2), API3, API2];
+  return [API3, API2];
+}
+
+/** Следующий адрес той же ссылки (путь, query, подпись сохраняются); null — цепочка исчерпана. */
+export function mediaFallbackUrl(url: string, hostname: string = typeof window !== "undefined" ? window.location.hostname : "tarusin.pro"): string | null {
+  let u: URL;
+  try { u = new URL(url); } catch { return null; }
+  const chain = mediaChain(u.pathname, hostname);
+  const i = chain.indexOf(u.origin);
+  if (i < 0 || i >= chain.length - 1) return null;
+  return chain[i + 1] + url.slice(u.origin.length);
+}
+
+/** Бой: <img>/<video>/<source>, не загрузившиеся, переходят на следующий адрес своей цепочки. */
 export function installMediaFallback(doc: Document = document): void {
   doc.addEventListener("error", (ev) => {
     const el = ev.target as (HTMLImageElement | HTMLMediaElement | HTMLSourceElement) | null;
-    if (!el || !("src" in el) || (el as HTMLElement).dataset?.api2Fallback) return;
+    if (!el || !("src" in el)) return;
+    // Цепочка строго вперёд: каждый адрес пробуется не больше одного раза, без циклов.
     const next = mediaFallbackUrl(el.src || "");
     if (!next) return;
-    (el as HTMLElement).dataset.api2Fallback = "1";
     if (el instanceof HTMLImageElement && el.srcset) el.srcset = "";
     el.src = next;
     const media = el instanceof HTMLSourceElement ? (el.parentElement as HTMLMediaElement | null) : el instanceof HTMLMediaElement ? el : null;

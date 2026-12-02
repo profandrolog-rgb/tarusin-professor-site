@@ -10,11 +10,18 @@ const setHost = (hostname: string) => {
 describe("публичные файлы по хосту", () => {
   afterEach(() => Object.defineProperty(window, "location", { configurable: true, value: realLocation }));
 
-  it("боевой tarusin.pro → api3, путь render/image/public и параметры сохраняются", async () => {
+  it("боевой tarusin.pro: картинка → Яндекс 1, прочий публичный файл → api3", async () => {
+    setHost("tarusin.pro");
+    const { proxyPublicStorageUrl } = await import("@/lib/installStoragePublicUrlProxy");
+    expect(proxyPublicStorageUrl("https://api2.tarusin.pro/storage/v1/render/image/public/m/p.png?width=480"))
+      .toBe("https://d5drtco5eisaooth8hcj.ql6wied2.apigw.yandexcloud.net/storage/v1/render/image/public/m/p.png?width=480");
+    expect(proxyPublicStorageUrl("https://api2.tarusin.pro/storage/v1/object/public/m/doc.pdf"))
+      .toBe("https://api3.tarusin.pro/storage/v1/object/public/m/doc.pdf");
+  });
+
+  it("боевой tarusin.pro → подпись и приватные ссылки", async () => {
     setHost("tarusin.pro");
     const { proxyPublicStorageUrl, proxySignedStorageUrl } = await import("@/lib/installStoragePublicUrlProxy");
-    expect(proxyPublicStorageUrl("https://example.supabase.co/storage/v1/render/image/public/media/p.png?width=480"))
-      .toBe("https://api3.tarusin.pro/storage/v1/render/image/public/media/p.png?width=480");
     expect(proxySignedStorageUrl("https://api2.tarusin.pro/storage/v1/object/sign/b/x.pdf?token=t"))
       .toBe("https://api3.tarusin.pro/storage/v1/object/sign/b/x.pdf?token=t");
     expect(proxyPublicStorageUrl("https://api2.tarusin.pro/storage/v1/object/media/private.zip"))

@@ -86,13 +86,30 @@ describe("боевой каскад Яндекс → Яндекс → api2", () 
   });
 });
 
-import { mediaFallbackUrl, directMediaBase } from "@/lib/cascadeRoutes";
+import { mediaFallbackUrl, directMediaBase, mediaChain } from "@/lib/cascadeRoutes";
 describe("прямые ссылки на файлы", () => {
   it("запасной адрес сохраняет путь, подпись и параметры", () => {
     const u = `${API3}/functions/v1/article-video-signurl?operation=stream&objectKey=a%2Fb.mp4`;
     expect(mediaFallbackUrl(u)).toBe(`${API2}/functions/v1/article-video-signurl?operation=stream&objectKey=a%2Fb.mp4`);
     expect(mediaFallbackUrl(`${API3}/storage/v1/object/sign/b/x.jpg?token=t`)).toBe(`${API2}/storage/v1/object/sign/b/x.jpg?token=t`);
     expect(mediaFallbackUrl(`${API2}/storage/v1/object/public/b/x.jpg`)).toBeNull();
+  });
+  it("публичная картинка: шлюз → второй шлюз → api3 → api2, query сохраняется, без циклов", () => {
+    const p = "/storage/v1/render/image/public/m/a.webp?width=480&q=1";
+    const seen = [YANDEX1 + p];
+    let cur: string | null = seen[0];
+    while ((cur = mediaFallbackUrl(cur!, "tarusin.pro"))) seen.push(cur);
+    expect(seen).toEqual([YANDEX1 + p, YANDEX2 + p, API3 + p, API2 + p]);
+    expect(mediaFallbackUrl(YANDEX2 + "/storage/v1/object/public/m/a.png", YANDEX2_HOST)).toBe(YANDEX1 + "/storage/v1/object/public/m/a.png");
+  });
+  it("правила: картинки по расширению; видео, pdf и подписанные — api3 → api2", () => {
+    expect(mediaChain("/storage/v1/object/public/m/a.JPEG", "tarusin.pro")[0]).toBe(YANDEX1);
+    expect(mediaChain("/storage/v1/object/public/m/a.svg", YANDEX2_HOST)[0]).toBe(YANDEX2);
+    for (const x of ["/storage/v1/object/public/m/a.mp4", "/storage/v1/object/public/m/a.pdf", "/storage/v1/object/sign/m/a.png", "/functions/v1/article-video-signurl"])
+      expect(mediaChain(x, "tarusin.pro")).toEqual([API3, API2]);
+    const signed = `${API3}/storage/v1/object/sign/m/a.png?token=abc.def`;
+    expect(mediaFallbackUrl(signed, "tarusin.pro")).toBe(`${API2}/storage/v1/object/sign/m/a.png?token=abc.def`);
+    expect(mediaFallbackUrl(`${API2}/storage/v1/object/sign/m/a.png?token=abc.def`, "tarusin.pro")).toBeNull();
   });
   it("вне боевого хоста адрес файлов прежний", () => {
     expect(directMediaBase(API2)).toBe(API2);

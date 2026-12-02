@@ -9,7 +9,7 @@
 // (34+ мест) получал ссылку через рабочий прокси.
 
 import { supabase } from "@/integrations/supabase/client";
-import { directMediaBase, installMediaFallback, isProductionCascade } from "@/lib/cascadeRoutes";
+import { directMediaBase, installMediaFallback, isProductionCascade, mediaChain } from "@/lib/cascadeRoutes";
 
 /** Рабочий прокси для публичных файлов (Cloudflare Worker вне РФ). */
 export const PUBLIC_STORAGE_PROXY =
@@ -33,7 +33,8 @@ export function proxyPublicStorageUrl(url: string): string {
     const parsed = new URL(url);
     if (!PUBLIC_STORAGE_PATH_RE.test(parsed.pathname)) return url;
     // Бой: публичные файлы — прямой api3 (запасной api2 — installMediaFallback).
-    const proxy = new URL(directMediaBase(PUBLIC_STORAGE_PROXY));
+    // Публичные картинки — первым текущий Яндекс-шлюз, прочие файлы — api3.
+    const proxy = new URL(isProductionCascade() ? mediaChain(parsed.pathname, window.location.hostname)[0] : directMediaBase(PUBLIC_STORAGE_PROXY));
     if (parsed.origin === proxy.origin) return url;
     return `${proxy.origin}${parsed.pathname}${parsed.search}${parsed.hash}`;
   } catch {
