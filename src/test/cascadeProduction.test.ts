@@ -85,3 +85,16 @@ describe("боевой каскад Яндекс → Яндекс → api2", () 
     expect(f).toHaveBeenCalledTimes(1);
   });
 });
+
+import { mediaFallbackUrl, directMediaBase } from "@/lib/cascadeRoutes";
+describe("прямые ссылки на файлы", () => {
+  it("запасной адрес сохраняет путь, подпись и параметры", () => {
+    const u = `${API3}/functions/v1/article-video-signurl?operation=stream&objectKey=a%2Fb.mp4`;
+    expect(mediaFallbackUrl(u)).toBe(`${API2}/functions/v1/article-video-signurl?operation=stream&objectKey=a%2Fb.mp4`);
+    expect(mediaFallbackUrl(`${API3}/storage/v1/object/sign/b/x.jpg?token=t`)).toBe(`${API2}/storage/v1/object/sign/b/x.jpg?token=t`);
+    expect(mediaFallbackUrl(`${API2}/storage/v1/object/public/b/x.jpg`)).toBeNull();
+  });
+  it("вне боевого хоста адрес файлов прежний", () => {
+    expect(directMediaBase(API2)).toBe(API2);
+  });
+});

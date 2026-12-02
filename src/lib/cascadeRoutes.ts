@@ -495,16 +495,42 @@ export function installCascade(knownBases: string[], anonKey: string): boolean {
   return true;
 }
 
-/** Бой: Realtime (WebSocket) переходит на прямой api3, только если api2 не отвечает, а api3 отвечает; ключ сессии не меняется. */
+/** Бой: Realtime (WebSocket) переходит на прямой api3, если он прошёл проверку; ключ сессии не меняется. */
 async function moveRealtimeToApi3(f: typeof fetch, anonKey: string) {
   try {
-    // api3 — только запасной путь: если api2 отвечает, Realtime остаётся на нём.
-    const p2 = await withTimeout(f, `${API2}/auth/v1/health`, { headers: { apikey: anonKey }, cache: "no-store" }, CASCADE_PROBE_TIMEOUT_MS).then((x) => x.ok, () => false);
-    if (p2) return;
+    // Realtime: api3 первым после собственной проверки; иначе остаётся api2.
     const r = await withTimeout(f, `${API3}/auth/v1/health`, { headers: { apikey: anonKey }, cache: "no-store" }, CASCADE_PROBE_TIMEOUT_MS);
     if (!r.ok) return;
     const [{ supabase }, { applyRealtimeRoute }] = await Promise.all([import("@/integrations/supabase/client"), import("./realtimeFailover")]);
     const rt = (supabase as any)?.realtime;
     if (rt) applyRealtimeRoute(rt, API3);
   } catch { /* Realtime остаётся на api2 */ }
+}
+
+/**
+ * Боевой режим: базовый адрес для прямых байтовых ссылок (<img>/<video>,
+ * подписанные URL, большие файлы) — api3; иначе прежний адрес.
+ */
+export function directMediaBase(fallback: string): string {
+  return isProductionCascade() ? API3 : fallback;
+}
+
+/** Запасной адрес для ссылки на api3: тот же путь, подпись и параметры на api2. */
+export function mediaFallbackUrl(url: string): string | null {
+  return url.startsWith(`${API3}/`) ? API2 + url.slice(API3.length) : null;
+}
+
+/** Бой: <img>/<video>/<source> с api3, не загрузившиеся, один раз переходят на api2. */
+export function installMediaFallback(doc: Document = document): void {
+  doc.addEventListener("error", (ev) => {
+    const el = ev.target as (HTMLImageElement | HTMLMediaElement | HTMLSourceElement) | null;
+    if (!el || !("src" in el) || (el as HTMLElement).dataset?.api2Fallback) return;
+    const next = mediaFallbackUrl(el.src || "");
+    if (!next) return;
+    (el as HTMLElement).dataset.api2Fallback = "1";
+    if (el instanceof HTMLImageElement && el.srcset) el.srcset = "";
+    el.src = next;
+    const media = el instanceof HTMLSourceElement ? (el.parentElement as HTMLMediaElement | null) : el instanceof HTMLMediaElement ? el : null;
+    media?.load?.();
+  }, true);
 }

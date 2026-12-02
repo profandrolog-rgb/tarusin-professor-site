@@ -5,11 +5,12 @@
 
 import { supabase } from "@/integrations/supabase/client";
 import { runtimeBackendBase } from "@/lib/backendEndpoints";
+import { directMediaBase } from "@/lib/cascadeRoutes";
 import { uploadWithProgress } from "@/lib/research/uploadToYc";
 import { uploadPoster } from "@/lib/video/posters";
 
 const filebrowserFunctionUrl = () =>
-  `${runtimeBackendBase()}/functions/v1/article-video-filebrowser`;
+  `${directMediaBase(runtimeBackendBase())}/functions/v1/article-video-filebrowser`;
 const SUPABASE_ANON = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
 export type VideoCloud = "yandex" | "timeweb";
@@ -110,7 +111,7 @@ export async function uploadArticleVideo(params: {
 /** Постоянный URL плеера; подпись Яндекса остаётся на сервере. */
 export async function resolveVideoSrc(ref: VideoRef): Promise<string> {
   if (ref.cloud === "yandex") {
-    const url = new URL(`${runtimeBackendBase()}/functions/v1/article-video-signurl`);
+    const url = new URL(`${directMediaBase(runtimeBackendBase())}/functions/v1/article-video-signurl`);
     url.searchParams.set("operation", "stream");
     url.searchParams.set("objectKey", ref.key);
     return url.toString();
