@@ -18,6 +18,7 @@
 import { PRIMARY_BASE, ROUTE_BASES, rebaseUrl } from "./backendEndpoints";
 import { routeManager, hasAlternativeRoutes, RECOVERY_PROBE_INTERVAL_MS } from "./backendRouteManager";
 import { installRealtimeFailover, isRealtimeHealthy } from "./realtimeFailover";
+import { installCascade } from "./cascadeRoutes";
 
 const RETRYABLE_STATUS = new Set([502, 503, 504]);
 const READ_TIMEOUT_MS = 8000;
@@ -66,6 +67,12 @@ export function installBackendFailover() {
   if ((window as any).__backendFailoverInstalled) return;
   (window as any).__backendFailoverInstalled = true;
   if (!PRIMARY_BASE) return;
+
+  // Только официальный preview: последовательный каскад api2 → Яндекс 1 → Яндекс 2.
+  if (installCascade(
+    [PRIMARY_BASE, ...ROUTE_BASES, import.meta.env.VITE_SUPABASE_URL as string, import.meta.env.VITE_SUPABASE_PROJECT_ID ? `https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co` : "", "https://api3.tarusin.pro", "https://api-reserve.tarusin.pro"],
+    (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string) ?? "",
+  )) return;
 
   const originalFetch = window.fetch.bind(window);
 
