@@ -59,9 +59,17 @@ describe("боевой каскад Яндекс → Яндекс → api2", () 
     expect(f.mock.calls[0][0]).toBe(`${YANDEX2}/rest/v1/patient_visits`);
   });
 
-  it("хранилище, тела > 2,5 МБ и FormData — не через Яндекс, а api3 → api2", () => {
+  it("хранилище ≤ 2,5 МБ через Яндекс; функции только POST, RPC без PATCH", () => {
     const c = prod();
-    expect(c.candidates("POST", "/storage/v1/object/b/x", 10)).toEqual([API2, API3]);
+    expect(c.candidates("POST", "/storage/v1/object/b/x", 10)).toEqual([YANDEX1, YANDEX2, API2]);
+    expect(c.candidates("GET", "/functions/v1/ai-chat", 0)).toEqual([API2, API3]);
+    expect(c.candidates("PATCH", "/rest/v1/rpc/x", 10)).toEqual([API2, API3]);
+    expect(c.candidates("GET", "/rest/v1/rpc/x?a=1", 0)).toEqual([YANDEX1, YANDEX2, API2]);
+  });
+
+  it("тела > 2,5 МБ и FormData — не через Яндекс, а api2/api3", () => {
+    const c = prod();
+    expect(c.candidates("POST", "/storage/v1/object/b/x", 3 * 1024 * 1024)).toEqual([API2, API3]);
     expect(c.candidates("POST", "/rest/v1/patient_documents", 3 * 1024 * 1024)).toEqual([API2, API3]);
     expect(c.candidates("POST", "/functions/v1/parse-medical-pdf", Number.POSITIVE_INFINITY)).toEqual([API2, API3]);
     expect(c.candidates("GET", "/rest/v1/medications?limit=1", 0)).toEqual([YANDEX1, YANDEX2, API2]);

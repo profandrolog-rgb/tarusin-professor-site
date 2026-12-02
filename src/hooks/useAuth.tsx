@@ -1,4 +1,5 @@
 import { useState, useEffect, createContext, useContext, ReactNode, useRef } from "react";
+import { isProductionCascade } from "@/lib/cascadeRoutes";
 import { User, Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -240,11 +241,15 @@ const signInWithTimeout = async (email: string, password: string): Promise<{ err
     return { error: new Error("Ошибка настройки авторизации") };
   }
 
+  // Боевой каскад сам выбирает здоровый маршрут до отправки: ровно один
+  // password grant на один адрес, без гонки адресов и без повтора.
+  const single = isProductionCascade();
+  const urls = single ? authUrls.slice(0, 1) : authUrls;
   let lastError: Error | null = null;
-  for (const delay of [0, 700]) {
+  for (const delay of single ? [0] : [0, 700]) {
     if (delay) await sleep(delay);
     try {
-      const payload = await runAuthRace(authUrls, headers, email, password, 6500);
+      const payload = await runAuthRace(urls, headers, email, password, single ? 30000 : 6500);
       if (!payload?.access_token || !payload?.refresh_token) {
         return { error: new Error("Сервер авторизации вернул неполный ответ") };
       }

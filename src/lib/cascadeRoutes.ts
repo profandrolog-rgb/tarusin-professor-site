@@ -1,6 +1,6 @@
 // Каскад маршрутов к ОДНОМУ проекту бэкенда.
 // Бой (tarusin.pro, www, оба шлюза): Яндекс 1 → Яндекс 2 → api2 (на шлюзе 2 — он первым);
-// auth/REST/RPC/функции ≤ 2,5 МБ через Яндекс; хранилище, большие тела и Realtime — api3 → api2.
+// auth/REST/RPC/функции/хранилище ≤ 2,5 МБ через Яндекс; большие тела и Realtime — api3 → api2.
 // Preview (ниже):
 //
 //   api2.tarusin.pro → Яндекс-шлюз 1 → Яндекс-шлюз 2
@@ -85,14 +85,22 @@ export function yandexSupports(method: string, path: string, bodySize: number): 
 
 /**
  * Боевой режим: шлюзы Яндекса прозрачно проксируют auth, REST (чтение, запись,
- * RPC) и Edge Functions. Хранилище, Realtime и тела > 2,5 МБ / неизвестного
+ * RPC), Edge Functions и хранилище. Realtime и тела > 2,5 МБ / неизвестного
  * размера (FormData, поток) — не через Яндекс.
  */
 export function yandexTransparentSupports(method: string, path: string, bodySize: number): boolean {
   if (bodySize > YANDEX_MAX_BODY) return false;
   if (!["GET", "HEAD", "OPTIONS", "POST", "PATCH", "PUT", "DELETE"].includes(method)) return false;
   const p = path.split("?")[0];
-  return /^\/(auth|rest|functions)\/v1\//.test(p);
+  // Как настроено на шлюзах: функции — только POST/OPTIONS, RPC — без PATCH/PUT/DELETE.
+  if (/^\/functions\/v1\/[^/]+\/?$/.test(p)) return method === "POST" || method === "OPTIONS";
+  if (/^\/rest\/v1\/rpc\/[^/]+$/.test(p)) return ["GET", "HEAD", "POST", "OPTIONS"].includes(method);
+  return /^\/(auth|rest|storage)\/v1\//.test(p);
+}
+
+/** Боевой каскад (не preview): в нём один вход = один POST через каскад. */
+export function isProductionCascade(): boolean {
+  return typeof window !== "undefined" && isCascadeHost() && !isPreviewCascadeHost();
 }
 
 /** Порядок маршрутов в бою: текущий шлюз первым, затем второй, затем api2. */
@@ -481,9 +489,12 @@ export function installCascade(knownBases: string[], anonKey: string): boolean {
   return true;
 }
 
-/** Бой: Realtime (WebSocket) переходит на прямой api3, если он отвечает; ключ сессии не меняется. */
+/** Бой: Realtime (WebSocket) переходит на прямой api3, только если api2 не отвечает, а api3 отвечает; ключ сессии не меняется. */
 async function moveRealtimeToApi3(f: typeof fetch, anonKey: string) {
   try {
+    // api3 — только запасной путь: если api2 отвечает, Realtime остаётся на нём.
+    const p2 = await withTimeout(f, `${API2}/auth/v1/health`, { headers: { apikey: anonKey }, cache: "no-store" }, CASCADE_PROBE_TIMEOUT_MS).then((x) => x.ok, () => false);
+    if (p2) return;
     const r = await withTimeout(f, `${API3}/auth/v1/health`, { headers: { apikey: anonKey }, cache: "no-store" }, CASCADE_PROBE_TIMEOUT_MS);
     if (!r.ok) return;
     const [{ supabase }, { applyRealtimeRoute }] = await Promise.all([import("@/integrations/supabase/client"), import("./realtimeFailover")]);
