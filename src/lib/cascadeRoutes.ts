@@ -1,6 +1,6 @@
 // Каскад маршрутов к ОДНОМУ проекту бэкенда.
 // Бой (tarusin.pro, www, оба шлюза): Яндекс 1 → Яндекс 2 → api2 (на шлюзе 2 — он первым);
-// auth/REST/RPC/функции/хранилище ≤ 2,5 МБ через Яндекс; большие тела и Realtime — api3 → api2.
+// auth/REST/RPC/функции(POST)/хранилище ≤ 2,5 МБ через Яндекс; прочее (большие тела, GET функций) — api3 → api2.
 // Preview (ниже):
 //
 //   api2.tarusin.pro → Яндекс-шлюз 1 → Яндекс-шлюз 2
@@ -106,6 +106,12 @@ export function isProductionCascade(): boolean {
 /** Порядок маршрутов в бою: текущий шлюз первым, затем второй, затем api2. */
 export function productionBases(hostname: string): string[] {
   return hostname.toLowerCase() === YANDEX2_HOST ? [YANDEX2, YANDEX1, API2] : [YANDEX1, YANDEX2, API2];
+}
+
+/** Боевые базы с прямым api3 перед api2: для неподдерживаемых Яндексом запросов api3 первым. */
+export function productionBasesWithDirect(hostname: string): string[] {
+  const b = productionBases(hostname);
+  return [...b.slice(0, -1), API3, API2];
 }
 
 /** Кто может обслужить запрос в боевом режиме. api3 — только для того, что Яндекс не берёт. */
@@ -451,7 +457,7 @@ export function installCascade(knownBases: string[], anonKey: string): boolean {
   // Preview: прежний каскад api2 → Яндекс 1 → Яндекс 2 с тестовыми режимами.
   // Бой: Яндекс (текущий шлюз первым) → второй → api2; api3 — для хранилища и больших тел.
   const c = createCascade({
-    ...(preview ? {} : { bases: [...productionBases(window.location.hostname), API3], supports: productionSupports }),
+    ...(preview ? {} : { bases: productionBasesWithDirect(window.location.hostname), supports: productionSupports }),
     disabled: () => off,
     probe: async (b) => {
       if (off.has(b)) return false;

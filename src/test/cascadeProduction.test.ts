@@ -1,12 +1,12 @@
 import { describe, it, expect, vi } from "vitest";
 import {
   API2, API3, YANDEX1, YANDEX2, YANDEX1_HOST, YANDEX2_HOST, createCascade, cascadeFetch,
-  productionBases, productionSupports, isCascadeHost, isPreviewCascadeHost,
+  productionBases, productionBasesWithDirect, productionSupports, isCascadeHost, isPreviewCascadeHost,
 } from "@/lib/cascadeRoutes";
 
 const ok = (s = 200) => new Response("{}", { status: s });
 const prod = (host = "tarusin.pro", probe: (b: string) => Promise<boolean> = async () => true) =>
-  createCascade({ bases: [...productionBases(host), API3], supports: productionSupports, probe });
+  createCascade({ bases: productionBasesWithDirect(host), supports: productionSupports, probe });
 
 describe("боевой каскад Яндекс → Яндекс → api2", () => {
   it("порядок: tarusin.pro и шлюз 1 — Яндекс 1 первым; шлюз 2 — Яндекс 2 первым", () => {
@@ -62,16 +62,19 @@ describe("боевой каскад Яндекс → Яндекс → api2", () 
   it("хранилище ≤ 2,5 МБ через Яндекс; функции только POST, RPC без PATCH", () => {
     const c = prod();
     expect(c.candidates("POST", "/storage/v1/object/b/x", 10)).toEqual([YANDEX1, YANDEX2, API2]);
-    expect(c.candidates("GET", "/functions/v1/ai-chat", 0)).toEqual([API2, API3]);
-    expect(c.candidates("PATCH", "/rest/v1/rpc/x", 10)).toEqual([API2, API3]);
+    expect(c.candidates("GET", "/functions/v1/ai-chat", 0)).toEqual([API3, API2]);
+    expect(c.candidates("PATCH", "/rest/v1/rpc/x", 10)).toEqual([API3, API2]);
+    expect(c.candidates("GET", "/functions/v1/resolve-yandex-video?key=a", 0)).toEqual([API3, API2]);
+    expect(c.candidates("HEAD", "/functions/v1/resolve-yandex-video", 0)).toEqual([API3, API2]);
+    expect(c.candidates("PUT", "/functions/v1/ai-chat", 10)).toEqual([API3, API2]);
     expect(c.candidates("GET", "/rest/v1/rpc/x?a=1", 0)).toEqual([YANDEX1, YANDEX2, API2]);
   });
 
   it("тела > 2,5 МБ и FormData — не через Яндекс, а api2/api3", () => {
     const c = prod();
-    expect(c.candidates("POST", "/storage/v1/object/b/x", 3 * 1024 * 1024)).toEqual([API2, API3]);
-    expect(c.candidates("POST", "/rest/v1/patient_documents", 3 * 1024 * 1024)).toEqual([API2, API3]);
-    expect(c.candidates("POST", "/functions/v1/parse-medical-pdf", Number.POSITIVE_INFINITY)).toEqual([API2, API3]);
+    expect(c.candidates("POST", "/storage/v1/object/b/x", 3 * 1024 * 1024)).toEqual([API3, API2]);
+    expect(c.candidates("POST", "/rest/v1/patient_documents", 3 * 1024 * 1024)).toEqual([API3, API2]);
+    expect(c.candidates("POST", "/functions/v1/parse-medical-pdf", Number.POSITIVE_INFINITY)).toEqual([API3, API2]);
     expect(c.candidates("GET", "/rest/v1/medications?limit=1", 0)).toEqual([YANDEX1, YANDEX2, API2]);
   });
 
