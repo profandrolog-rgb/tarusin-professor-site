@@ -5,11 +5,16 @@
 // Правила:
 //  • Маршрут выбирается ДО отправки: первый по порядку, который не помечен
 //    недоступным, не отключён тестовым режимом и умеет этот тип запроса.
-//  • GET/HEAD: при сетевой ошибке, таймауте (8 с до заголовков) или 502–504 —
-//    маршрут помечается недоступным, запрос повторяется на следующем.
+//  • GET/HEAD: api2 стартует сразу; если за 800 мс нет ответа — параллельно
+//    Яндекс 1, ещё через 800 мс — Яндекс 2 (при сетевой ошибке, таймауте 8 с
+//    или 502–504 следующий стартует сразу). Первый подходящий ответ, включая
+//    4xx, побеждает, остальные отменяются; отмена — не отказ маршрута.
+//  • Здоровье чтения и отправки учитывается раздельно; свидетельство от
+//    запроса, начатого раньше уже учтённого, не меняет выбор.
 //  • POST (вход, refresh, функции): перед отправкой маршрут, не проверенный
 //    за последние 30 с, проходит health-проверку (2,5 с). Уже отправленный
-//    POST НИКОГДА не повторяется: результат мог быть исполнен.
+//    POST НИКОГДА не повторяется: результат мог быть исполнен. Если ни одна
+//    проверка не прошла — одна отправка на первый по приоритету маршрут.
 //  • 4xx (в т.ч. auth 400/401/403) — ответ приложения, не сбой маршрута.
 //  • Яндекс получает только то, что шлюзы поддерживают (YANDEX_ALLOWED), и
 //    тела не больше 2,5 МБ. Хранилище, видео, загрузки, запись в REST,
@@ -31,6 +36,10 @@ export const CASCADE_READ_TIMEOUT_MS = 8000;
 export const CASCADE_WRITE_HEADERS_TIMEOUT_MS = 30000;
 export const CASCADE_PROBE_TIMEOUT_MS = 2500;
 export const CASCADE_DOWN_MS = 30000;
+/** Задержка перед резервной попыткой чтения, пока предыдущий маршрут молчит. */
+export const CASCADE_HEDGE_DELAY_MS = 800;
+/** Столько проигрышей по скорости подряд — и чтение 30 с начинается с резерва. */
+export const CASCADE_SLOW_LOSSES = 3;
 export const CASCADE_VERIFIED_MS = 30000;
 /** Функции, которые добавлены в оба Яндекс-шлюза (POST + OPTIONS). */
 export const YANDEX_FUNCTIONS = new Set([
@@ -85,43 +94,89 @@ export interface CascadeDeps {
   disabled?: () => Set<string>;
 }
 
+/**
+ * Класс здоровья маршрута. Чтение (GET/HEAD/OPTIONS) и отправка (POST/PATCH/…)
+ * учитываются раздельно: сбой одного типа не ухудшает выбор для другого.
+ */
+export type RouteKind = "read" | "send";
+
 export function createCascade(deps: CascadeDeps) {
   const bases = deps.bases ?? CASCADE_BASES;
   const now = deps.now ?? (() => Date.now());
   const downUntil = new Map<string, number>();
+  /** Время СТАРТА запроса, давшего последнее учтённое свидетельство. */
+  const evidenceAt = new Map<string, number>();
+  const slowLosses = new Map<string, number>();
   const verifiedAt = new Map<string, number>();
+  const probing = new Map<string, Promise<boolean>>();
   const listeners = new Set<(base: string) => void>();
   let last = bases[0];
 
-  const isDown = (b: string) => (downUntil.get(b) ?? 0) > now();
+  const key = (b: string, kind: RouteKind) => `${kind}|${b}`;
+  const isDown = (b: string, kind: RouteKind = "send") => (downUntil.get(key(b, kind)) ?? 0) > now();
   const disabled = () => deps.disabled?.() ?? new Set<string>();
+  /** Свидетельство от запроса, начатого раньше уже учтённого, игнорируется. */
+  const fresh = (k: string, startedAt: number) => {
+    if (startedAt < (evidenceAt.get(k) ?? -Infinity)) return false;
+    evidenceAt.set(k, startedAt);
+    return true;
+  };
+
+  const markDown = (b: string, kind: RouteKind = "send", startedAt: number = now()) => {
+    const k = key(b, kind);
+    if (!fresh(k, startedAt)) return;
+    downUntil.set(k, now() + CASCADE_DOWN_MS);
+    slowLosses.delete(k);
+    if (kind === "send") verifiedAt.delete(b);
+  };
 
   return {
     bases,
+    now,
     /** Кандидаты по порядку для этого запроса (без отключённых тестом). */
     candidates(method: string, path: string, bodySize: number): string[] {
       const off = disabled();
       return bases.filter((b) => !off.has(b) && (b === bases[0] || yandexSupports(method, path, bodySize)));
     },
     /** Первый кандидат, не помеченный недоступным (если все — первый по порядку). */
-    pick(cands: string[]): string | null {
-      return cands.find((b) => !isDown(b)) ?? cands[0] ?? null;
+    pick(cands: string[], kind: RouteKind = "send"): string | null {
+      return cands.find((b) => !isDown(b, kind)) ?? cands[0] ?? null;
     },
-    markDown(b: string) {
-      downUntil.set(b, now() + CASCADE_DOWN_MS);
-      verifiedAt.delete(b);
-    },
-    markUp(b: string) {
-      downUntil.delete(b);
+    markDown,
+    markUp(b: string, kind: RouteKind = "send", startedAt: number = now()) {
+      const k = key(b, kind);
+      if (!fresh(k, startedAt)) return;
+      downUntil.delete(k);
+      slowLosses.delete(k);
+      // Любой полученный ответ подтверждает доступность хоста для отправки.
       verifiedAt.set(b, now());
       if (last !== b) {
         last = b;
         listeners.forEach((l) => l(b));
       }
     },
+    /**
+     * Маршрут не ответил, пока резервный уже вернул ответ. Это не отказ:
+     * только после CASCADE_SLOW_LOSSES проигрышей подряд чтение временно
+     * начинается с резерва.
+     */
+    noteSlow(b: string, startedAt: number) {
+      const k = key(b, "read");
+      if (startedAt < (evidenceAt.get(k) ?? -Infinity)) return;
+      const n = (slowLosses.get(k) ?? 0) + 1;
+      if (n >= CASCADE_SLOW_LOSSES) markDown(b, "read", startedAt);
+      else slowLosses.set(k, n);
+    },
     isVerified: (b: string) => now() - (verifiedAt.get(b) ?? -Infinity) < CASCADE_VERIFIED_MS,
     isDown,
-    probe: deps.probe,
+    /** Одна health-проверка на маршрут одновременно. */
+    probe(b: string): Promise<boolean> {
+      const p = probing.get(b);
+      if (p) return p;
+      const run = deps.probe(b).finally(() => probing.delete(b));
+      probing.set(b, run);
+      return run;
+    },
     current: () => last,
     onChange(l: (base: string) => void) {
       listeners.add(l);
@@ -133,19 +188,126 @@ export type Cascade = ReturnType<typeof createCascade>;
 
 const RETRYABLE = new Set([502, 503, 504]);
 
+/** Связать сигнал вызывающего кода с собственным контроллером на всё время ответа (включая чтение тела/SSE). */
+function linkAbort(outer: AbortSignal | null | undefined, ctrl: AbortController) {
+  if (!outer) return;
+  if (outer.aborted) ctrl.abort();
+  else outer.addEventListener("abort", () => ctrl.abort(), { once: true });
+}
+
 async function withTimeout(f: typeof fetch, url: string, init: RequestInit, ms: number) {
   const ctrl = new AbortController();
-  const outer = init.signal as AbortSignal | undefined;
-  const onAbort = () => ctrl.abort();
-  if (outer?.aborted) ctrl.abort();
-  outer?.addEventListener("abort", onAbort, { once: true });
+  linkAbort(init.signal, ctrl);
   const t = setTimeout(() => ctrl.abort(), ms);
   try {
     return await f(url, { ...init, signal: ctrl.signal });
   } finally {
     clearTimeout(t);
-    outer?.removeEventListener("abort", onAbort);
   }
+}
+
+function abortError(signal?: AbortSignal | null): unknown {
+  return (signal as any)?.reason ?? new DOMException("The operation was aborted.", "AbortError");
+}
+
+/**
+ * Чтение с отложенной резервной попыткой: api2 стартует сразу; если за
+ * CASCADE_HEDGE_DELAY_MS ответа нет — стартует следующий маршрут, ещё через
+ * столько же — следующий. Транспортный сбой/таймаут/502–504 запускают
+ * следующий маршрут сразу. Первый подходящий ответ (включая 4xx) побеждает,
+ * остальные попытки отменяются; отмена не считается отказом.
+ */
+function hedgedRead(c: Cascade, f: typeof fetch, path: string, init: RequestInit, cands: string[]): Promise<Response> {
+  const outer = init.signal as AbortSignal | undefined;
+  if (outer?.aborted) return Promise.reject(abortError(outer));
+  const ordered = [...cands.filter((b) => !c.isDown(b, "read")), ...cands.filter((b) => c.isDown(b, "read"))];
+
+  return new Promise<Response>((resolve, reject) => {
+    let settled = false;
+    let next = 0;
+    let pending = 0;
+    let hedgeTimer: ReturnType<typeof setTimeout> | null = null;
+    let lastErr: unknown = null;
+    let lastBad: Response | null = null;
+    const attempts: { base: string; ctrl: AbortController; startedAt: number; done: boolean }[] = [];
+
+    const clearHedge = () => { if (hedgeTimer) clearTimeout(hedgeTimer); hedgeTimer = null; };
+    const settle = () => {
+      settled = true;
+      clearHedge();
+      outer?.removeEventListener("abort", onOuter);
+    };
+    const cancelOthers = (winner: number) => {
+      attempts.forEach((a, i) => { if (i !== winner && !a.done) a.ctrl.abort(); });
+    };
+    const onOuter = () => {
+      if (settled) return;
+      settle();
+      reject(abortError(outer));
+    };
+    outer?.addEventListener("abort", onOuter, { once: true });
+
+    const finishIfExhausted = () => {
+      if (settled || pending > 0 || next < ordered.length) return;
+      settle();
+      if (lastBad) resolve(lastBad);
+      else reject(lastErr ?? new TypeError("Failed to fetch"));
+    };
+
+    const launch = () => {
+      if (settled || next >= ordered.length) return;
+      const i = next++;
+      const base = ordered[i];
+      const ctrl = new AbortController();
+      linkAbort(outer, ctrl);
+      const startedAt = c.now();
+      const a = { base, ctrl, startedAt, done: false };
+      attempts.push(a);
+      pending++;
+      let timedOut = false;
+      const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, CASCADE_READ_TIMEOUT_MS);
+      clearHedge();
+      if (next < ordered.length) hedgeTimer = setTimeout(launch, CASCADE_HEDGE_DELAY_MS);
+
+      f(base + path, { ...init, signal: ctrl.signal }).then(
+        (r) => {
+          clearTimeout(timer);
+          a.done = true;
+          pending--;
+          if (settled) { void r.body?.cancel().catch(() => {}); return; }
+          if (RETRYABLE.has(r.status)) {
+            c.markDown(base, "read", startedAt);
+            if (lastBad) void lastBad.body?.cancel().catch(() => {});
+            lastBad = r;
+            launch();
+            finishIfExhausted();
+            return;
+          }
+          settle();
+          cancelOthers(i);
+          if (lastBad) void lastBad.body?.cancel().catch(() => {});
+          c.markUp(base, "read", startedAt);
+          // Маршруты выше по приоритету, которые ещё не ответили, проиграли по скорости.
+          attempts.forEach((o, j) => { if (j < i && !o.done) c.noteSlow(o.base, o.startedAt); });
+          resolve(r);
+        },
+        (e) => {
+          clearTimeout(timer);
+          a.done = true;
+          pending--;
+          if (settled) return;
+          // Отмена вызывающим кодом — не сбой маршрута (onOuter уже отклонил промис).
+          if (outer?.aborted) return;
+          if (!ctrl.signal.aborted || timedOut) c.markDown(base, "read", startedAt);
+          lastErr = e;
+          launch();
+          finishIfExhausted();
+        },
+      );
+    };
+
+    launch();
+  });
 }
 
 /**
@@ -164,45 +326,29 @@ export async function cascadeFetch(
   if (!cands.length) throw new TypeError("Failed to fetch (тестовый режим: маршрут отключён)");
   const callerAborted = () => (init.signal as AbortSignal | undefined)?.aborted;
 
-  if (isRead) {
-    let lastErr: unknown = null;
-    const ordered = [...cands.filter((b) => !c.isDown(b)), ...cands.filter((b) => c.isDown(b))];
-    for (let i = 0; i < ordered.length; i++) {
-      const b = ordered[i];
-      try {
-        const r = await withTimeout(f, b + path, init, CASCADE_READ_TIMEOUT_MS);
-        if (RETRYABLE.has(r.status) && i < ordered.length - 1) {
-          c.markDown(b);
-          continue;
-        }
-        if (!RETRYABLE.has(r.status)) c.markUp(b);
-        return r;
-      } catch (e) {
-        if (callerAborted()) throw e;
-        c.markDown(b);
-        lastErr = e;
-      }
-    }
-    throw lastErr ?? new TypeError("Failed to fetch");
-  }
+  if (isRead) return hedgedRead(c, f, path, init, cands);
 
   // Запись/POST: выбираем проверенный маршрут ДО отправки, затем одна попытка.
   let chosen: string | null = null;
   for (const b of cands) {
-    if (c.isDown(b)) continue;
+    if (c.isDown(b, "send")) continue;
     if (c.isVerified(b) || (await c.probe(b))) {
       chosen = b;
-      c.markUp(b);
       break;
     }
-    c.markDown(b);
+    c.markDown(b, "send");
   }
-  if (!chosen) throw new TypeError("Failed to fetch (нет доступного маршрута для отправки)");
+  // Ни одна проверка не прошла (например, медленный TLS): одна отправка на
+  // первый по приоритету маршрут вместо немедленного отказа. Повтора нет.
+  if (!chosen) chosen = cands[0];
+  const startedAt = c.now();
   try {
-    return await withTimeout(f, chosen + path, init, CASCADE_WRITE_HEADERS_TIMEOUT_MS);
+    const r = await withTimeout(f, chosen + path, init, CASCADE_WRITE_HEADERS_TIMEOUT_MS);
+    if (!RETRYABLE.has(r.status)) c.markUp(chosen, "send", startedAt);
+    return r;
   } catch (e) {
     // Результат неизвестен — НЕ повторяем; следующий запрос выберет другой маршрут.
-    if (!callerAborted()) c.markDown(chosen);
+    if (!callerAborted()) c.markDown(chosen, "send", startedAt);
     throw e;
   }
 }

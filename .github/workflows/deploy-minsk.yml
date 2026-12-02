@@ -36,18 +36,25 @@ jobs:
             git fetch origin main
             git reset --hard origin/main
             npm ci
-            old_assets_dir=$(mktemp -d /tmp/tarusin-assets.XXXXXX)
-            trap 'rm -rf "$old_assets_dir"' EXIT
-            if [ -d dist/assets ]; then
-              cp -a dist/assets/. "$old_assets_dir"/
-            fi
-            NODE_OPTIONS=--max-old-space-size=3072 npm run build
+            # Атомарная выкладка: сборка идёт в отдельном каталоге, рабочий
+            # dist/ (старые index.html и assets) продолжает обслуживаться до
+            # мгновенной замены. Ранее vite очищал dist/ на всё время сборки,
+            # и открытые вкладки получали 404 на lazy-чанки.
+            build_dir=$(mktemp -d /opt/tarusin/.build-XXXXXX)
+            trap 'rm -rf "$build_dir" /opt/tarusin/dist.prev' EXIT
+            tar --exclude=./dist --exclude=./dist.prev --exclude=./.git --exclude=./node_modules --exclude='./.build-*' -cf - . | tar -xf - -C "$build_dir"
+            ln -s /opt/tarusin/node_modules "$build_dir/node_modules"
+            (cd "$build_dir" && NODE_OPTIONS=--max-old-space-size=3072 npm run build)
+            test -f "$build_dir/dist/index.html"
             # Keep hashed chunks from recent releases so tabs that were open
             # during deployment do not start receiving 404 responses. Files
             # older than three days are pruned to keep storage bounded.
-            if [ -d "$old_assets_dir" ]; then
-              mkdir -p dist/assets
-              cp -an "$old_assets_dir"/. dist/assets/
+            if [ -d dist/assets ]; then
+              mkdir -p "$build_dir/dist/assets"
+              cp -an dist/assets/. "$build_dir/dist/assets/"
             fi
-            find dist/assets -type f -mtime +3 -delete
+            find "$build_dir/dist/assets" -type f -mtime +3 -delete
+            rm -rf dist.prev
+            if [ -d dist ]; then mv dist dist.prev; fi
+            mv "$build_dir/dist" dist
             systemctl restart tarusin

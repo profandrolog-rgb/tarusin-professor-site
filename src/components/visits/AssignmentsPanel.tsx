@@ -130,7 +130,7 @@ function ItemPicker({ title, categories, onAdd }: PickerProps) {
   const [group, setGroup] = useState<string>("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
-  const { data: items = [] } = useQuery({
+  const { data: items = [], isLoading: itemsLoading, error: itemsError, refetch: refetchItems } = useQuery({
     queryKey: ["diagnosis_recommendations", "all"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -145,7 +145,7 @@ function ItemPicker({ title, categories, onAdd }: PickerProps) {
 
   const includesMeds = categories.includes("медикамент");
 
-  const { data: meds = [] } = useQuery({
+  const { data: meds = [], isLoading: medsLoading, error: medsError, refetch: refetchMeds } = useQuery({
     queryKey: ["medications", "all-alpha"],
     enabled: includesMeds,
     queryFn: async () => {
@@ -242,8 +242,18 @@ function ItemPicker({ title, categories, onAdd }: PickerProps) {
           </Select>
         </div>
         <ScrollArea className="flex-1 pr-3 -mr-3">
-          {filtered.length === 0 ? (
-            <p className="text-sm text-muted-foreground py-8 text-center">Ничего не найдено</p>
+          {(itemsError || medsError) && (
+            <div role="alert" className="text-sm text-destructive py-3 text-center space-y-2">
+              <p>
+                Список загрузился не полностью: {((itemsError || medsError) as any)?.message || String(itemsError || medsError)}
+              </p>
+              <Button type="button" variant="outline" size="sm" onClick={() => { if (itemsError) refetchItems(); if (medsError) refetchMeds(); }}>Повторить</Button>
+            </div>
+          )}
+          {filtered.length === 0 && (itemsLoading || (includesMeds && medsLoading)) ? (
+            <p className="text-sm text-muted-foreground py-8 text-center">Загрузка…</p>
+          ) : filtered.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-8 text-center">{itemsError || medsError ? "" : "Ничего не найдено"}</p>
           ) : (
             <div className="space-y-1">
               {filtered.map((it) => (

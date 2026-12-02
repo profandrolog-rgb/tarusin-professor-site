@@ -20,22 +20,37 @@ export function MedicationSearch({ onSelect }: MedicationSearchProps) {
   const [search, setSearch] = useState("");
   const [results, setResults] = useState<Medication[]>([]);
   const [showDropdown, setShowDropdown] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     if (search.length >= 2) {
+      const ctrl = new AbortController();
       const fetchMeds = async () => {
-        const { data } = await supabase
-          .from("medications")
-          .select("*")
-          .or(`latin_name.ilike.%${search}%,trade_name.ilike.%${search}%`)
-          .limit(20);
-        setResults(data || []);
-        setShowDropdown(true);
+        try {
+          const { data, error } = await supabase
+            .from("medications")
+            .select("*")
+            .or(`latin_name.ilike.%${search}%,trade_name.ilike.%${search}%`)
+            .limit(20)
+            .abortSignal(ctrl.signal);
+          if (ctrl.signal.aborted) return;
+          if (error) throw error;
+          setLoadError(null);
+          setResults(data || []);
+          setShowDropdown(true);
+        } catch (e: any) {
+          if (ctrl.signal.aborted) return;
+          setResults([]);
+          setLoadError(e?.message || String(e));
+          setShowDropdown(true);
+        }
       };
       fetchMeds();
+      return () => ctrl.abort();
     } else {
       setResults([]);
       setShowDropdown(false);
+      setLoadError(null);
     }
   }, [search]);
 
@@ -51,6 +66,14 @@ export function MedicationSearch({ onSelect }: MedicationSearchProps) {
           className="pl-9"
         />
       </div>
+      {showDropdown && loadError && (
+        <p role="alert" className="mt-1 text-sm text-destructive">
+          Справочник препаратов не загрузился: {loadError}. Повторите ввод или впишите препарат вручную.
+        </p>
+      )}
+      {showDropdown && !loadError && results.length === 0 && (
+        <p className="mt-1 text-sm text-muted-foreground">Ничего не найдено</p>
+      )}
       {showDropdown && results.length > 0 && (
         <div className="absolute z-50 w-full mt-1 bg-background border rounded-md shadow-lg max-h-60 overflow-auto">
           {results.map((med) => (

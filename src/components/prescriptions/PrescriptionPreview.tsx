@@ -1,4 +1,6 @@
 import { useRef, useState, useMemo, useEffect } from "react";
+import { printHtml } from "@/lib/prescriptions/printHtml";
+import { toast } from "sonner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,22 +40,13 @@ export function PrescriptionPreview({ prescription, trigger }: PrescriptionPrevi
 
   const handlePrint = () => {
     const printContent = printRef.current;
-    if (!printContent) return;
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) return;
+    if (!printContent) { toast.error("Бланк рецепта ещё не готов к печати"); return; }
     const title = lang === "en" ? "Prescription" : "Рецепт";
-    printWindow.document.write(`
-      <html><head><title>${title}</title>
-      <style>
-        @page{size:A4 portrait;margin:0}
-        body{margin:0;padding:0;display:flex;justify-content:flex-end}
-        *{box-sizing:border-box}
-      </style>
-      </head><body>${printContent.innerHTML}</body></html>
-    `);
-    printWindow.document.close();
-    printWindow.focus();
-    printWindow.print();
+    try {
+      printHtml(title, printContent.innerHTML, "@page{size:A4 portrait;margin:0}body{margin:0;padding:0;display:flex;justify-content:flex-end}*{box-sizing:border-box}");
+    } catch (err: any) {
+      toast.error("Печать не открылась: " + (err?.message || String(err)));
+    }
   };
 
   return (

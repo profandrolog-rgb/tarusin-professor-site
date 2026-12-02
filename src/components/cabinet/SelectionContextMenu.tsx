@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { openRxTab } from "@/lib/prescriptions/printHtml";
 import { Copy, Send, Pill, History, Users, ListPlus } from "lucide-react";
 import {
   ContextMenu,
@@ -143,7 +144,14 @@ export function SelectionContextMenu({
     pushPendingRxItems(selected, effectivePatientId ?? undefined);
     setRxOpen(false);
     const url = `/admin/prescriptions${effectivePatientId ? `?patientId=${effectivePatientId}` : ""}`;
-    window.open(url, "_blank", "noopener");
+    if (!openRxTab(url)) {
+      toast.error("Браузер заблокировал новую вкладку с рецептами", {
+        description: "Бланки сохранены в очереди. Нажмите «Открыть», чтобы перейти к выписке.",
+        action: { label: "Открыть", onClick: () => { if (!openRxTab(url)) toast.error("Разрешите всплывающие окна для этого сайта"); } },
+        duration: 20000,
+      });
+      return;
+    }
     toast.success(
       effectivePatientName
         ? `${selected.length} бланк(ов) для: ${effectivePatientName}`

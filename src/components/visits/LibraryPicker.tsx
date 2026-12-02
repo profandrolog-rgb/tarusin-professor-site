@@ -30,7 +30,7 @@ export function LibraryPicker({
   const [q, setQ] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
-  const { data: items = [], isLoading } = useQuery({
+  const { data: items = [], isLoading, isError, error, refetch } = useQuery({
     queryKey: ["assignment_library", category],
     queryFn: () => fetchAssignmentLibrary(category),
     enabled: open,
@@ -78,6 +78,11 @@ export function LibraryPicker({
         <ScrollArea className="flex-1 pr-3 -mr-3">
           {isLoading ? (
             <p className="text-sm text-muted-foreground py-8 text-center">Загрузка…</p>
+          ) : isError ? (
+            <div role="alert" className="text-sm text-destructive py-8 text-center space-y-2">
+              <p>Библиотека не загрузилась: {(error as any)?.message || String(error)}</p>
+              <Button type="button" variant="outline" size="sm" onClick={() => refetch()}>Повторить</Button>
+            </div>
           ) : filtered.length === 0 ? (
             <p className="text-sm text-muted-foreground py-8 text-center">
               Библиотека пока пуста. Всё, что вы впишете вручную, попадёт сюда после сохранения визита.

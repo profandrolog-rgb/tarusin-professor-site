@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FileText } from "lucide-react";
 import { toast } from "sonner";
+import { openRxTab } from "@/lib/prescriptions/printHtml";
 import { RxItemsPreviewDialog, type EditableRxItem } from "@/components/cabinet/RxItemsPreviewDialog";
 import { planItemsToRxItems, isRxCategory, type PlanItemLike } from "@/lib/treatment/planToRx";
 import { pushPendingRxItems, type ParsedRxItem } from "@/lib/protocolBridge";
@@ -56,7 +57,14 @@ export function WritePrescriptionsButton({
     pushPendingRxItems(selected, patientId ?? undefined);
     setOpen(false);
     const url = `/admin/prescriptions${patientId ? `?patientId=${patientId}` : ""}`;
-    window.open(url, "_blank", "noopener");
+    if (!openRxTab(url)) {
+      toast.error("Браузер заблокировал новую вкладку с рецептами", {
+        description: "Бланки сохранены в очереди. Нажмите «Открыть», чтобы перейти к выписке.",
+        action: { label: "Открыть", onClick: () => { if (!openRxTab(url)) toast.error("Разрешите всплывающие окна для этого сайта"); } },
+        duration: 20000,
+      });
+      return;
+    }
     toast.success(
       `${selected.length} бланк(ов) отправлено в выписку${patientName ? ` — ${patientName}` : ""}`,
       { description: "Откройте вкладку «Рецепты», подтвердите и печатайте по очереди." },
