@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { API2, YANDEX1, YANDEX2, createCascade, cascadeFetch, yandexSupports, disabledByTest, isCascadeHost } from "@/lib/cascadeRoutes";
+import { API2, YANDEX1, YANDEX2, createCascade, cascadeFetch, yandexSupports, disabledByTest, isCascadeHost, isPreviewCascadeHost } from "@/lib/cascadeRoutes";
 
 const ok = (s = 200) => new Response("{}", { status: s });
 const mk = (off: string[] = [], probe: (b: string) => Promise<boolean> = async () => true) => createCascade({ probe, disabled: () => new Set(off) });
@@ -91,9 +91,13 @@ describe("каскад api2 → Яндекс 1 → Яндекс 2", () => {
     expect(disabledByTest("").size).toBe(0);
   });
 
-  it("каскад включается только на preview-хостах, не на tarusin.pro", () => {
+  it("каскад: preview и точные боевые адреса; тестовый режим только в preview", () => {
     expect(isCascadeHost({ hostname: "id-preview--916ade1a.lovable.app", port: "" })).toBe(true);
-    expect(isCascadeHost({ hostname: "tarusin.pro", port: "" })).toBe(false);
+    expect(isCascadeHost({ hostname: "tarusin.pro", port: "" })).toBe(true);
+    expect(isCascadeHost({ hostname: "www.tarusin.pro", port: "" })).toBe(true);
+    expect(isPreviewCascadeHost({ hostname: "tarusin.pro", port: "" })).toBe(false);
+    expect(isPreviewCascadeHost({ hostname: "www.tarusin.pro", port: "" })).toBe(false);
+    expect(isCascadeHost({ hostname: "evil-tarusin.pro", port: "" })).toBe(false);
     expect(isCascadeHost({ hostname: "tarusin-professor-site.lovable.app", port: "" })).toBe(false);
   });
 });

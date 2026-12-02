@@ -209,7 +209,15 @@ export async function cascadeFetch(
 
 // ---------- Подключение в браузере (только официальные preview-хосты) ----------
 
+/** Боевые адреса: каскад без тестового режима и без плашки. */
+export const PRODUCTION_CASCADE_HOSTS = new Set(["tarusin.pro", "www.tarusin.pro"]);
+
 export function isCascadeHost(loc: Pick<Location, "hostname" | "port"> = window.location): boolean {
+  return PRODUCTION_CASCADE_HOSTS.has(loc.hostname.toLowerCase()) || isPreviewCascadeHost(loc);
+}
+
+/** Только preview: здесь доступны ?route_test= и плашка маршрута. */
+export function isPreviewCascadeHost(loc: Pick<Location, "hostname" | "port"> = window.location): boolean {
   const h = loc.hostname.toLowerCase();
   if (h.startsWith("id-preview--") && h.endsWith(".lovable.app")) return true;
   if (h.endsWith(".lovableproject.com")) return true;
@@ -247,7 +255,8 @@ function showBadge(c: Cascade, mode: RouteTest) {
 /** Возвращает true, если каскад установлен (тогда обычный failover не ставится). */
 export function installCascade(knownBases: string[], anonKey: string): boolean {
   if (typeof window === "undefined" || !isCascadeHost()) return false;
-  const mode = readRouteTest();
+  const preview = isPreviewCascadeHost();
+  const mode: RouteTest = preview ? readRouteTest() : "";
   const off = disabledByTest(mode);
   const originalFetch = window.fetch.bind(window);
   const c = createCascade({
@@ -283,6 +292,6 @@ export function installCascade(knownBases: string[], anonKey: string): boolean {
     return cascadeFetch(c, guardedFetch, path, reqInit);
   };
   (window as any).__backendCascade = { current: () => CASCADE_LABELS[c.current()], mode };
-  showBadge(c, mode);
+  if (preview) showBadge(c, mode);
   return true;
 }
