@@ -83,10 +83,14 @@ export function RxItemsPreviewDialog({
         return;
       }
       const byId = new Map(targets.map((t, i) => [t._id, normalized[i]]));
+      let unresolved = 0;
       onItemsChange(
         items.map((it) => {
           const n = byId.get(it._id);
           if (!n) return it;
+          const latin = n.medication_latin_name || it.medication_latin_name;
+          const review = !!n.needs_review || hasCyrillicLatinName(latin);
+          if (hasCyrillicLatinName(latin)) unresolved++;
           return {
             ...it,
             medication_ru_name: n.medication_ru_name || it.medication_ru_name,
@@ -98,10 +102,15 @@ export function RxItemsPreviewDialog({
             duration: n.duration || it.duration,
             signa: n.signa ?? it.signa,
             _source: n.source,
-            _needsLookup: false,
+            _needsLookup: review,
           };
         }),
       );
+      if (unresolved > 0) {
+        toast.warning(`Латинское наименование не найдено: ${unresolved}`, {
+          description: "Впишите латынь в поле Rp вручную перед печатью.",
+        });
+      }
     } finally {
       setNormalizing([]);
     }

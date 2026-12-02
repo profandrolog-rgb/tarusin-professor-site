@@ -2,6 +2,7 @@
 // Step A: deterministic lookup in treatment_catalog + medication_digests cache.
 // Step B: single batched AI call for the rest, cached back into medication_digests.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { isLatinRx, pickMedicationLatin, pickCacheHit, catalogLatin, norm } from "./logic.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -36,12 +37,9 @@ interface NormalizedItem {
   signa: string | null;
   source: "catalog" | "cache" | "ai" | "none";
   confidence: number;
+  /** Требуется проверка врачом (ИИ-подсказка или латынь не найдена). */
+  needs_review: boolean;
 }
-
-const norm = (s: string) =>
-  s.toLowerCase().trim()
-    .replace(/[«»"'`]/g, "")
-    .replace(/\s+/g, " ");
 
 // Название препарата без дозы/формы — для поиска и кэш-ключа.
 const bareName = (s: string) =>
@@ -101,9 +99,7 @@ Deno.serve(async (req) => {
         .or(`medication_name.eq.${key},medication_name.ilike.%${key}%`)
         .limit(5);
 
-      const cacheHit = (cache ?? []).find(
-        (c: any) => c.latin_name && (norm(c.medication_name) === key || norm(c.medication_name).includes(key)),
-      );
+      const cacheHit = pickCacheHit((cache ?? []) as any[], key);
 
       // 2. Каталог назначений
       const { data: cat } = await admin
@@ -118,7 +114,7 @@ Deno.serve(async (req) => {
       if (catHit?.inn || catHit?.form) {
         results[i] = {
           medication_ru_name: it.name,
-          medication_latin_name: catHit.inn || "",
+          medication_latin_name: catalogLatin(catHit.inn),
           dosage_form: it.dosage_form || catHit.form || "",
           dose: it.dose || (catHit.default_dose != null
             ? `${catHit.default_dose}${catHit.dose_unit ? " " + catHit.dose_unit : ""}`.trim()
@@ -129,8 +125,23 @@ Deno.serve(async (req) => {
           signa: it.raw_text?.trim() || null,
           source: "catalog",
           confidence: 0.9,
+          needs_review: false,
         };
-        if (!results[i]!.medication_latin_name) pendingIdx.push(i);
+        if (!results[i]!.medication_latin_name) {
+          // Кириллический/пустой INN: проверенная латынь из medications при точном совпадении.
+          const { data: meds } = await admin
+            .from("medications")
+            .select("trade_name, latin_name")
+            .ilike("trade_name", key)
+            .limit(20);
+          const medLatin = pickMedicationLatin((meds ?? []) as any[], key)
+            ?? (catHit?.inn ? pickMedicationLatin((meds ?? []) as any[], norm(String(catHit.inn))) : null);
+          if (medLatin) results[i]!.medication_latin_name = medLatin;
+          else {
+            results[i]!.needs_review = true;
+            pendingIdx.push(i);
+          }
+        }
         continue;
       }
 
@@ -146,6 +157,7 @@ Deno.serve(async (req) => {
           signa: it.raw_text?.trim() || null,
           source: "cache",
           confidence: 0.85,
+          needs_review: false,
         };
         continue;
       }
@@ -235,7 +247,8 @@ Deno.serve(async (req) => {
             const i = typeof ai?.index === "number" ? ai.index : -1;
             if (i < 0 || i >= cleaned.length) continue;
             const it = cleaned[i];
-            const latin = String(ai.medication_latin_name || "").trim();
+            const aiLatin = String(ai.medication_latin_name || "").trim();
+            const latin = isLatinRx(aiLatin) ? aiLatin : "";
             const prev = results[i];
             const normalized: NormalizedItem = {
               medication_ru_name: String(ai.medication_ru_name || it.name).trim(),
@@ -248,13 +261,14 @@ Deno.serve(async (req) => {
               frequency: it.frequency || String(ai.frequency || prev?.frequency || "").trim(),
               duration: it.duration || String(ai.duration || prev?.duration || "").trim(),
               signa: ai.signa ? String(ai.signa).trim() : (it.raw_text?.trim() || null),
-              source: latin ? "ai" : "none",
+              source: latin ? "ai" : (prev?.source ?? "none"),
               confidence: typeof ai.confidence === "number" ? ai.confidence : (latin ? 0.6 : 0),
+              needs_review: true,
             };
             results[i] = normalized;
 
             // Кэшируем удачные нормализации
-            if (latin && !/[А-Яа-яЁё]/.test(latin)) {
+            if (latin) {
               const key = bareName(it.name) || norm(it.name);
               await admin.from("medication_digests").upsert(
                 {
@@ -287,8 +301,9 @@ Deno.serve(async (req) => {
         signa: it.raw_text?.trim() || null,
         source: "none" as const,
         confidence: 0,
+        needs_review: true,
       };
-    });
+    }).map((r) => (isLatinRx(r.medication_latin_name) ? r : { ...r, medication_latin_name: "", needs_review: true }));
 
     return json({ items });
   } catch (e) {

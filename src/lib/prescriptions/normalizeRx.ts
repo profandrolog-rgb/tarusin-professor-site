@@ -6,6 +6,8 @@ export type RxSource = "catalog" | "cache" | "ai" | "none";
 export interface NormalizedRxItem extends ParsedRxItem {
   source: RxSource;
   confidence: number;
+  /** Сервер просит проверки врачом (ИИ-подсказка или латынь не найдена). */
+  needs_review?: boolean;
 }
 
 export interface RawRxInput {
@@ -65,5 +67,6 @@ export async function normalizeRxItems(items: RawRxInput[]): Promise<NormalizedR
     signa: it.signa ?? null,
     source: (it.source ?? "none") as RxSource,
     confidence: typeof it.confidence === "number" ? it.confidence : 0,
+    needs_review: it.needs_review === true,
   }));
 }
