@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { API2, YANDEX1, YANDEX2, createCascade, cascadeFetch, CASCADE_HEDGE_DELAY_MS } from "@/lib/cascadeRoutes";
+import { API2, YANDEX1, YANDEX2, createCascade, cascadeFetch, CASCADE_HEDGE_DELAY_MS, yandexSupports } from "@/lib/cascadeRoutes";
 
 const ok = (s = 200) => new Response("{}", { status: s });
 /** Запрос, который «висит», пока его не отменят. */
@@ -134,12 +134,27 @@ describe("раздельное здоровье и устаревшие свид
 });
 
 describe("отправка: один вызов, без синтетического «нет маршрута»", () => {
+  it("rx-normalize-items разрешён на Яндексе только по точному пути POST", () => {
+    expect(yandexSupports("POST", "/functions/v1/rx-normalize-items", 1000)).toBe(true);
+    expect(yandexSupports("POST", "/functions/v1/rx-normalize-items/", 1000)).toBe(true);
+    expect(yandexSupports("GET", "/functions/v1/rx-normalize-items", 0)).toBe(false);
+    expect(yandexSupports("POST", "/functions/v1/rx-normalize-items-x", 1000)).toBe(false);
+    expect(yandexSupports("POST", "/functions/v1/rx-normalize-items/extra", 1000)).toBe(false);
+  });
+
+  it("rx-normalize-items: api2 не прошёл проверку — один вызов на Яндекс 1, без повтора", async () => {
+    const f = vi.fn(async (_u: string) => { throw new TypeError("Failed to fetch"); });
+    const c = mk(undefined, async (b) => b !== API2);
+    await expect(cascadeFetch(c, f as any, "/functions/v1/rx-normalize-items", { method: "POST", body: "{}" })).rejects.toThrow();
+    expect(f.mock.calls.map((x) => x[0])).toEqual([`${YANDEX1}/functions/v1/rx-normalize-items`]);
+  });
+
   it("функция только для api2 при неудачной проверке отправляется ровно один раз на api2", async () => {
     const f = vi.fn(async (_u: string) => ok());
     const c = mk(undefined, async () => false);
-    const r = await cascadeFetch(c, f as any, "/functions/v1/rx-normalize-items", { method: "POST", body: "{}" });
+    const r = await cascadeFetch(c, f as any, "/functions/v1/parse-visit-protocol", { method: "POST", body: "{}" });
     expect(r.status).toBe(200);
-    expect(f.mock.calls.map((x) => x[0])).toEqual([`${API2}/functions/v1/rx-normalize-items`]);
+    expect(f.mock.calls.map((x) => x[0])).toEqual([`${API2}/functions/v1/parse-visit-protocol`]);
   });
 
   it("глобальный отказ чтения api2 не мешает отправке на api2", async () => {

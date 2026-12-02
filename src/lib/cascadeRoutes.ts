@@ -46,7 +46,7 @@ export const YANDEX_FUNCTIONS = new Set([
   "ai-chat", "ai-agent", "ai-council", "db-maintenance", "orchestrate-article", "ai-pubmed",
   "ai-pubmed-fulltext", "patient-chat", "analyze-consultation", "clean-dictation",
   "format-disease-article", "translate-content", "drug-reference", "extract-visit-labs",
-  "smart-search", "parse-prescription-items", "parse-treatment-recommendations",
+  "smart-search", "parse-prescription-items", "parse-treatment-recommendations", "rx-normalize-items",
 ]);
 
 export type RouteTest = "" | "no-api2" | "no-api2-ya1";
