@@ -23,6 +23,20 @@ function make(probe: (base: string) => Promise<ProbeResult>, nowRef = { t: 0 }) 
 }
 
 describe("route manager", () => {
+  it("непроверенный резерв не становится активным при сбое api2", async () => {
+    const m = make(async () => ({ ok: false, ms: 0 }));
+    m.reportFailure(A2);
+    expect(m.getActive()).toBe(A2);
+  });
+
+  it("проверенный резерв становится активным при сбое api2", async () => {
+    const m = make(async () => ({ ok: true, ms: 10 }));
+    await m.probeNow();
+    expect(m.getActive()).toBe(A2);
+    m.reportFailure(A2);
+    expect(m.getActive()).toBe(A3);
+  });
+
   it("api2 — безопасный default", () => {
     const m = make(async () => ({ ok: true, ms: 10 }));
     expect(m.getActive()).toBe(A2);
@@ -76,8 +90,9 @@ describe("route manager", () => {
     expect(m.getActive()).toBe(A2);
   });
 
-  it("явный сетевой отказ активного маршрута переключает сразу", () => {
+  it("явный сетевой отказ активного маршрута переключает сразу на проверенный резерв", async () => {
     const m = make(async () => ({ ok: true, ms: 10 }));
+    await m.probeNow();
     m.reportFailure(A2);
     expect(m.getActive()).toBe(A3);
   });
@@ -101,6 +116,7 @@ describe("возврат с резерва и Realtime", () => {
     const nowRef = { t: 0 };
     let a2ok = false;
     const m = make(async (b) => ({ ok: b === A2 ? a2ok : true, ms: 10 }), nowRef);
+    await m.probeNow();
     m.reportFailure(A2);
     expect(m.getActive()).toBe(A3);
     a2ok = true;

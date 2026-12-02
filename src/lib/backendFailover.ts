@@ -111,7 +111,7 @@ export function installBackendFailover() {
         : await originalFetch(withUrl(input, url) as any, init);
       if (retryable && RETRYABLE_STATUS.has(resp.status)) {
         if (alt) {
-          const retried = await originalFetch(withUrl(input, rebaseUrl(url, alt)) as any, init);
+          const retried = await fetchWithTimeout(originalFetch, withUrl(input, rebaseUrl(url, alt)), init, READ_TIMEOUT_MS);
           if (retried.ok) routeManager.reportSuccess(alt);
           return retried;
         }
@@ -125,7 +125,7 @@ export function installBackendFailover() {
       if (isBackend) routeManager.reportFailure(target);
       if (retryable) {
         if (alt) {
-          const retried = await originalFetch(withUrl(input, rebaseUrl(url, alt)) as any, init);
+          const retried = await fetchWithTimeout(originalFetch, withUrl(input, rebaseUrl(url, alt)), init, READ_TIMEOUT_MS);
           if (retried.ok) routeManager.reportSuccess(alt);
           return retried;
         }

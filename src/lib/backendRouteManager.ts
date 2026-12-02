@@ -185,7 +185,10 @@ export function createRouteManager(deps: RouteManagerDeps): RouteManager {
       }
       if (base !== active) return;
       const candidate = bestAlternative();
-      if (candidate && score(candidate) !== Number.POSITIVE_INFINITY) setActive(candidate);
+      // Переключаемся только на маршрут, который уже ответил на проверку.
+      const verified = candidate ? stats.get(candidate) : undefined;
+      if (candidate && verified?.ok && verified.latency != null) setActive(candidate);
+      else void this.probeNow();
     },
     reportSuccess(base: string) {
       const s = stats.get(base);

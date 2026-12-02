@@ -95,6 +95,7 @@ describe("backend failover fetch", () => {
     }) as any;
 
     const rm = await installWithEnv();
+    await rm.probeNow();
     await expect(window.fetch(`${A2}/rest/v1/patient_visits`, { method: "POST", body: "{}" })).rejects.toThrow();
     expect(rm.getActive()).toBe(A3);
     const r = await window.fetch(`${A2}/storage/v1/object/disease-media/x.jpg`, { method: "POST", body: "img" });
