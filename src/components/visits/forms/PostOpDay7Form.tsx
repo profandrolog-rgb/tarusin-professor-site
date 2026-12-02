@@ -1,4 +1,6 @@
 import { useEffect } from "react";
+import { Button } from "@/components/ui/button";
+import { FileDown } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { calcPostOpDay } from "@/lib/visits/nextVisit";
 import { Input } from "@/components/ui/input";
@@ -48,6 +50,12 @@ export function PostOpDay7Form({ data, onChange, patientId, currentVisitId, visi
   );
   return (
     <div className="space-y-4">
+      <div className="flex justify-end">
+        <Button type="button" variant="outline" size="sm"
+          onClick={() => window.dispatchEvent(new Event("visit:open-certificate"))}>
+          <FileDown className="h-4 w-4 mr-1" />Справка
+        </Button>
+      </div>
       <ClinicalHistorySection
         data={data as any}
         onChange={(p) => onChange(p as any)}

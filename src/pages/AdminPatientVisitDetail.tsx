@@ -95,6 +95,11 @@ export default function AdminPatientVisitDetail() {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [certificateOpen, setCertificateOpen] = useState(false);
+  useEffect(() => {
+    const open = () => setCertificateOpen(true);
+    window.addEventListener("visit:open-certificate", open);
+    return () => window.removeEventListener("visit:open-certificate", open);
+  }, []);
 
   const [labsRefresh, setLabsRefresh] = useState(0);
   const [previewLabs, setPreviewLabs] = useState<{ labs: any[]; dynamics: any[] }>({ labs: [], dynamics: [] });
