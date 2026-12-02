@@ -33,7 +33,12 @@ export const CASCADE_PROBE_TIMEOUT_MS = 2500;
 export const CASCADE_DOWN_MS = 30000;
 export const CASCADE_VERIFIED_MS = 30000;
 /** Функции, которые добавлены в оба Яндекс-шлюза (POST + OPTIONS). */
-export const YANDEX_FUNCTIONS = new Set(["ai-chat", "ai-agent", "ai-council", "db-maintenance"]);
+export const YANDEX_FUNCTIONS = new Set([
+  "ai-chat", "ai-agent", "ai-council", "db-maintenance", "orchestrate-article", "ai-pubmed",
+  "ai-pubmed-fulltext", "patient-chat", "analyze-consultation", "clean-dictation",
+  "format-disease-article", "translate-content", "drug-reference", "extract-visit-labs",
+  "smart-search", "parse-prescription-items", "parse-treatment-recommendations",
+]);
 
 export type RouteTest = "" | "no-api2" | "no-api2-ya1";
 const TEST_KEY = "backend:routeTest";

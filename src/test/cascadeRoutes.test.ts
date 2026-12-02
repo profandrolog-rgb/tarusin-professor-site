@@ -54,6 +54,9 @@ describe("каскад api2 → Яндекс 1 → Яндекс 2", () => {
     expect(yandexSupports("POST", "/functions/v1/parse-medical-pdf", 10)).toBe(false);
     expect(yandexSupports("POST", "/functions/v1/ai-chat", 3 * 1024 * 1024)).toBe(false);
     expect(yandexSupports("POST", "/functions/v1/ai-agent", 1000)).toBe(true);
+    expect(yandexSupports("POST", "/functions/v1/parse-treatment-recommendations", 1000)).toBe(true);
+    expect(yandexSupports("POST", "/functions/v1/ai-transcribe", 1000)).toBe(false);
+    expect(yandexSupports("POST", "/functions/v1/parse-visit-protocol", 1000)).toBe(false);
     expect(yandexSupports("POST", "/auth/v1/token?grant_type=password", 100)).toBe(true);
     expect(yandexSupports("GET", "/auth/v1/user", 0)).toBe(true);
   });
