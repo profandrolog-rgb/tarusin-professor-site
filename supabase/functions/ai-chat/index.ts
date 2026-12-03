@@ -299,89 +299,11 @@ Deno.serve(async (req) => {
       ...fallbackModels.map((m) => ({ gateway: "openrouter" as const, model: m, key: openrouterKey! })),
     ];
 
-    let orResp: Response | null = null;
-    let usedAttempt = selectedAttempt;
-    let lastErrText = "";
-    for (const attempt of attempts) {
-      const upstreamUrl = attempt.gateway === "venice"
-        ? "https://api.venice.ai/api/v1/chat/completions"
-        : attempt.gateway === "perplexity"
-          ? "https://api.perplexity.ai/chat/completions"
-          : "https://openrouter.ai/api/v1/chat/completions";
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(new Error("timeout 45000ms")), 45_000);
-      try {
-        const resp = await fetch(upstreamUrl, {
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${attempt.key}`,
-            "Content-Type": "application/json",
-            ...(attempt.gateway === "openrouter" ? {
-              "HTTP-Referer": req.headers.get("origin") ?? "https://lovable.app",
-              "X-Title": "Tarusin Cabinet AI",
-            } : {}),
-          },
-          body: JSON.stringify(makePayload(attempt.model, attempt.gateway)),
-          signal: controller.signal,
-        });
-        if (resp.ok && resp.body) {
-          orResp = resp;
-          usedAttempt = attempt;
-          break;
-        }
-        lastErrText = await resp.text().catch(() => "");
-        console.error("[ai-chat] upstream attempt failed", JSON.stringify({ status: resp.status, model: attempt.model, gateway: attempt.gateway, body_preview: lastErrText.slice(0, 500) }));
-      } catch (e: any) {
-        lastErrText = e?.message || String(e);
-        console.error("[ai-chat] upstream attempt failed", JSON.stringify({ model: attempt.model, gateway: attempt.gateway, error: lastErrText }));
-      } finally {
-        clearTimeout(timeout);
-      }
-    }
-
-    if (!orResp) {
-      return new Response(JSON.stringify({
-        error: "All model attempts failed",
-        details: lastErrText.slice(0, 1000),
-      }), {
-        status: 502,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    console.log("[ai-chat] openrouter response", JSON.stringify({
-      status: orResp.status,
-      ok: orResp.ok,
-      content_type: orResp.headers.get("content-type"),
-      has_body: !!orResp.body,
-      used_model: usedAttempt.model,
-      used_gateway: usedAttempt.gateway,
-    }));
-
-    if (!orResp.ok || !orResp.body) {
-      const text = await orResp.text().catch(() => "");
-      console.error("[ai-chat] OpenRouter error", JSON.stringify({
-        status: orResp.status,
-        model: usedAttempt.model,
-        body_preview: text.slice(0, 2000),
-        request_payload: {
-          model: usedAttempt.model,
-          messages_count: body.messages.length,
-        },
-      }));
-      return new Response(JSON.stringify({
-        error: "OpenRouter request failed",
-        status: orResp.status,
-        details: text.slice(0, 1000),
-      }), {
-        status: orResp.status === 429 ? 429 : orResp.status === 402 ? 402 : 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
+    // Поток открывается СРАЗУ: перебор моделей (до 45 с на попытку) идёт внутри
+    // него под heartbeat. Раньше заголовки уходили только после ответа модели,
+    // и клиент/шлюзы минуты видели «молчащее» соединение.
     const enc = new TextEncoder();
     const dec = new TextDecoder();
-    const reader = orResp.body.getReader();
     const annotations = pubmedSources.map((s) => ({
       type: "url_citation",
       url_citation: { url: s.url, title: s.title, content: s.content.slice(0, 400) },
@@ -391,26 +313,91 @@ Deno.serve(async (req) => {
       : "";
     let annotationsSent = false;
     let finished = false;
+    let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+    let currentAbort: AbortController | null = null;
+    let usedAttempt = selectedAttempt;
     const outBody = new ReadableStream<Uint8Array>({
       async start(controller) {
         const startedAt = Date.now();
-        controller.enqueue(enc.encode(`event: status\ndata: ${JSON.stringify({
-          model: usedAttempt.model,
-          gateway: usedAttempt.gateway,
-          upstream_status: orResp.status,
-        })}\n\n`));
-
+        const send = (chunk: string) => { try { controller.enqueue(enc.encode(chunk)); } catch (_) { /* closed */ } };
+        send(`event: status\ndata: ${JSON.stringify({ model: selectedAttempt.model, gateway: selectedAttempt.gateway, phase: "connecting" })}\n\n`);
         const heartbeat = setInterval(() => {
           if (finished) return;
-          try {
-            controller.enqueue(enc.encode(`event: heartbeat\ndata: ${JSON.stringify({
-              elapsed_sec: Math.floor((Date.now() - startedAt) / 1000),
-              model: usedAttempt.model,
-            })}\n\n`));
-          } catch (_) { /* stream already closed */ }
+          send(`event: heartbeat\ndata: ${JSON.stringify({
+            elapsed_sec: Math.floor((Date.now() - startedAt) / 1000),
+            model: usedAttempt.model,
+          })}\n\n`);
         }, 10_000);
 
         try {
+          let orResp: Response | null = null;
+          let lastErrText = "";
+          for (const attempt of attempts) {
+            if (finished) break;
+            const upstreamUrl = attempt.gateway === "venice"
+              ? "https://api.venice.ai/api/v1/chat/completions"
+              : attempt.gateway === "perplexity"
+                ? "https://api.perplexity.ai/chat/completions"
+                : "https://openrouter.ai/api/v1/chat/completions";
+            const ac = new AbortController();
+            currentAbort = ac;
+            const timeout = setTimeout(() => ac.abort(new Error("timeout 45000ms")), 45_000);
+            try {
+              const resp = await fetch(upstreamUrl, {
+                method: "POST",
+                headers: {
+                  "Authorization": `Bearer ${attempt.key}`,
+                  "Content-Type": "application/json",
+                  ...(attempt.gateway === "openrouter" ? {
+                    "HTTP-Referer": req.headers.get("origin") ?? "https://lovable.app",
+                    "X-Title": "Tarusin Cabinet AI",
+                  } : {}),
+                },
+                body: JSON.stringify(makePayload(attempt.model, attempt.gateway)),
+                signal: ac.signal,
+              });
+              if (resp.ok && resp.body) {
+                orResp = resp;
+                usedAttempt = attempt;
+                break;
+              }
+              lastErrText = await resp.text().catch(() => "");
+              console.error("[ai-chat] upstream attempt failed", JSON.stringify({ status: resp.status, model: attempt.model, gateway: attempt.gateway, body_preview: lastErrText.slice(0, 500) }));
+              if (resp.status === 402 || resp.status === 429) lastErrText = `HTTP ${resp.status}: ${lastErrText}`;
+            } catch (e: any) {
+              lastErrText = e?.message || String(e);
+              console.error("[ai-chat] upstream attempt failed", JSON.stringify({ model: attempt.model, gateway: attempt.gateway, error: lastErrText }));
+            } finally {
+              clearTimeout(timeout);
+            }
+            if (!finished && attempts.length > 1) {
+              send(`event: status\ndata: ${JSON.stringify({ model: attempt.model, gateway: attempt.gateway, phase: "fallback" })}\n\n`);
+            }
+          }
+
+          if (!orResp || !orResp.body) {
+            send(`event: error\ndata: ${JSON.stringify({
+              error: "all_model_attempts_failed",
+              message: `Все модели недоступны. ${lastErrText.slice(0, 500)}`,
+              model: selectedAttempt.model,
+            })}\n\n`);
+            send("data: [DONE]\n\n");
+            return;
+          }
+
+          console.log("[ai-chat] openrouter response", JSON.stringify({
+            status: orResp.status,
+            content_type: orResp.headers.get("content-type"),
+            used_model: usedAttempt.model,
+            used_gateway: usedAttempt.gateway,
+          }));
+          send(`event: status\ndata: ${JSON.stringify({
+            model: usedAttempt.model,
+            gateway: usedAttempt.gateway,
+            upstream_status: orResp.status,
+          })}\n\n`);
+
+          reader = orResp.body.getReader();
           while (true) {
             const read = await Promise.race([
               reader.read(),
@@ -420,21 +407,21 @@ Deno.serve(async (req) => {
             ] as const);
 
             if ((read as any).timeout) {
-              controller.enqueue(enc.encode(`event: error\ndata: ${JSON.stringify({
+              send(`event: error\ndata: ${JSON.stringify({
                 error: "upstream_no_tokens_timeout",
                 message: "Модель открыла поток, но 180 секунд не прислала ни одного чанка. Поток остановлен вместо вечного ожидания.",
                 model: usedAttempt.model,
-              })}\n\n`));
-              controller.enqueue(enc.encode("data: [DONE]\n\n"));
+              })}\n\n`);
+              send("data: [DONE]\n\n");
               await reader.cancel().catch(() => null);
               break;
             }
 
             if (read.done) {
               if (annChunk && !annotationsSent) {
-                controller.enqueue(enc.encode(annChunk));
+                send(annChunk);
                 annotationsSent = true;
-                controller.enqueue(enc.encode("data: [DONE]\n\n"));
+                send("data: [DONE]\n\n");
               }
               break;
             }
@@ -443,29 +430,30 @@ Deno.serve(async (req) => {
             const text = dec.decode(value, { stream: true });
             if (annChunk && text.includes("[DONE]")) {
               const cleaned = text.replace(/data:\s*\[DONE\]\s*\n+/g, "");
-              if (cleaned) controller.enqueue(enc.encode(cleaned));
-              controller.enqueue(enc.encode(annChunk));
+              if (cleaned) send(cleaned);
+              send(annChunk);
               annotationsSent = true;
-              controller.enqueue(enc.encode("data: [DONE]\n\n"));
+              send("data: [DONE]\n\n");
             } else {
-              controller.enqueue(value);
+              try { controller.enqueue(value); } catch (_) { /* closed */ }
             }
           }
         } catch (e: any) {
-          controller.enqueue(enc.encode(`event: error\ndata: ${JSON.stringify({
+          send(`event: error\ndata: ${JSON.stringify({
             error: "stream_proxy_error",
             message: e?.message || String(e),
             model: usedAttempt.model,
-          })}\n\n`));
+          })}\n\n`);
         } finally {
           finished = true;
           clearInterval(heartbeat);
-          controller.close();
+          try { controller.close(); } catch (_) { /* closed */ }
         }
       },
       cancel() {
         finished = true;
-        reader.cancel();
+        currentAbort?.abort();
+        reader?.cancel().catch(() => null);
       },
     });
 
@@ -476,8 +464,7 @@ Deno.serve(async (req) => {
         "Cache-Control": "no-cache, no-transform",
         "Connection": "keep-alive",
         "X-Accel-Buffering": "no",
-        "X-Used-Model": usedAttempt.model,
-        "X-Used-Gateway": usedAttempt.gateway,
+        "X-Requested-Model": selectedAttempt.model,
       },
     });
   } catch (err) {
