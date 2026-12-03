@@ -48,6 +48,8 @@ export const CASCADE_HEDGE_DELAY_MS = 800;
 /** Столько проигрышей по скорости подряд — и чтение 30 с начинается с резерва. */
 export const CASCADE_SLOW_LOSSES = 3;
 export const CASCADE_VERIFIED_MS = 30000;
+/** Запрос токена, отказавший быстрее этого, один раз повторяется на следующем маршруте. */
+export const TOKEN_RETRY_WINDOW_MS = 3000;
 /** Функции, которые добавлены в оба Яндекс-шлюза (POST + OPTIONS). */
 export const YANDEX_FUNCTIONS = new Set([
   "ai-chat", "ai-agent", "ai-council", "db-maintenance", "orchestrate-article", "ai-pubmed",
@@ -432,8 +434,27 @@ export async function cascadeFetch(
   } catch (e) {
     // Результат неизвестен — НЕ повторяем; следующий запрос выберет другой маршрут.
     // Собственный таймаут ожидания (долгая функция) — не отказ маршрута.
-    if (!callerAborted() && !(e instanceof CascadeTimeoutError)) c.markDown(chosen, "send", startedAt);
-    throw e;
+    const routeFailed = !callerAborted() && !(e instanceof CascadeTimeoutError);
+    if (routeFailed) c.markDown(chosen, "send", startedAt);
+    // Исключение — запросы токена: они идут без проверок маршрутов, поэтому при
+    // БЫСТРОМ сетевом отказе (маршрут заблокирован, соединение не установлено)
+    // одна повторная отправка на следующий маршрут. Это безопасно: повторный
+    // вход по паролю ничего не дублирует, а refresh-токен Supabase принимает
+    // повторно в течение 10 с. Медленный отказ не повторяется — бюджет замка сессии.
+    const next = isToken && routeFailed && c.now() - startedAt < TOKEN_RETRY_WINDOW_MS
+      ? cands.find((b) => b !== chosen && !c.isDown(b, "send")) ?? null
+      : null;
+    if (!next) throw e;
+    const retryStartedAt = c.now();
+    try {
+      const r = await withTimeout(f, next + path, init, CASCADE_WRITE_HEADERS_TIMEOUT_MS);
+      if (!RETRYABLE.has(r.status)) c.markUp(next, "send", retryStartedAt);
+      else c.markDown(next, "send", retryStartedAt);
+      return r;
+    } catch (e2) {
+      if (!callerAborted() && !(e2 instanceof CascadeTimeoutError)) c.markDown(next, "send", retryStartedAt);
+      throw e2;
+    }
   }
 }
 
