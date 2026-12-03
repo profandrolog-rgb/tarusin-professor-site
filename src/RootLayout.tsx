@@ -9,6 +9,7 @@ import { AuthProvider } from "@/hooks/useAuth";
 import { AppErrorBoundary } from "@/components/RouteErrorBoundary";
 import { ClientOnlyGate } from "@/components/ClientOnlyGate";
 import { Loader2 } from "lucide-react";
+import AdminPressFeedback from "@/components/admin/AdminPressFeedback";
 import AiActivityDock from "@/components/AiActivityDock";
 import { installAiActivityHooks } from "@/lib/installAiActivityHooks";
 import { scheduleBackendKeepAlive } from "@/lib/backendKeepAlive";
@@ -59,6 +60,7 @@ const RootLayout = () => {
           <MainLayout>
             <AppErrorBoundary>
               <NavigationBar />
+              <AdminPressFeedback />
               <Suspense fallback={<RouteLoader />}>
                 <ClientOnlyGate>
                   <Outlet />
