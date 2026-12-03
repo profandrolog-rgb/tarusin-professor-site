@@ -389,7 +389,10 @@ export async function cascadeFetch(
   if (!chosen) chosen = cands[0];
   const startedAt = c.now();
   try {
-    const r = await withTimeout(f, chosen + path, init, CASCADE_WRITE_HEADERS_TIMEOUT_MS);
+    const isAiStream = method === "POST" && /^\/functions\/v1\/(?:ai-chat|ai-council)(?:\?|$)/.test(path);
+    const r = isAiStream
+      ? await f(chosen + path, init)
+      : await withTimeout(f, chosen + path, init, CASCADE_WRITE_HEADERS_TIMEOUT_MS);
     if (!RETRYABLE.has(r.status)) c.markUp(chosen, "send", startedAt);
     return r;
   } catch (e) {
