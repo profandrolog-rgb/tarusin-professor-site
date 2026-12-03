@@ -21,7 +21,12 @@ export default function AdminPatientVisitNew() {
   const [params] = useSearchParams();
   const { user, loading: authLoading, isAdmin, isSurgeon } = useAuth();
   const [patient, setPatient] = useState<Patient | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creatingType, setCreatingType] = useState<ProtocolType | null>(null);
+  const creating = creatingType !== null;
+
+  useEffect(() => {
+    void import("./AdminPatientVisitDetail");
+  }, []);
 
   useEffect(() => {
     if (!authLoading && !user) navigate("/auth");
@@ -41,7 +46,7 @@ export default function AdminPatientVisitNew() {
       toast({ title: "Выберите пациента", variant: "destructive" });
       return;
     }
-    setCreating(true);
+    setCreatingType(type);
     const { data, error } = await supabase
       .from("patient_visits")
       .insert({
@@ -52,7 +57,7 @@ export default function AdminPatientVisitNew() {
       })
       .select()
       .single();
-    setCreating(false);
+    setCreatingType(null);
     if (error) {
       toast({ title: "Не удалось создать протокол", description: error.message, variant: "destructive" });
       return;
@@ -99,14 +104,21 @@ export default function AdminPatientVisitNew() {
                   type="button"
                   disabled={!patient || creating}
                   onClick={() => handleCreate(p.key)}
-                  className="text-left p-4 rounded-lg border bg-card hover:border-primary hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                  className={`text-left p-4 rounded-lg border bg-card hover:border-primary hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed transition-all ${
+                    creatingType === p.key ? "border-primary bg-primary/5 disabled:opacity-100" : ""
+                  }`}
                 >
                   <div className="flex items-start gap-3">
                     <div className="rounded-md bg-primary/10 p-2 text-primary">
-                      <ClipboardList className="h-5 w-5" />
+                      {creatingType === p.key
+                        ? <Loader2 className="h-5 w-5 animate-spin" />
+                        : <ClipboardList className="h-5 w-5" />}
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="font-medium leading-tight">{p.title}</div>
+                      {creatingType === p.key && (
+                        <div className="text-xs text-primary mt-1">Создаю протокол…</div>
+                      )}
                     </div>
                   </div>
                 </button>

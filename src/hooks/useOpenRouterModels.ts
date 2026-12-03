@@ -17,7 +17,6 @@ const FUNCTION_PATH = "/functions/v1/list-openrouter-models";
 
 function catalogUrls(): string[] {
   return Array.from(new Set([
-    "https://openrouter.ai/api/v1/models",
     PRIMARY_BASE ? `${PRIMARY_BASE}${FUNCTION_PATH}` : null,
     ...FALLBACK_BASES.map((base) => `${base}${FUNCTION_PATH}`),
   ].filter((u): u is string => Boolean(u))));
