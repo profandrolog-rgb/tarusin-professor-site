@@ -88,6 +88,8 @@ export default function AdminPatientVisitDetail() {
   const [visit, setVisit] = useState<Visit | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const saveQueuedRef = useRef(false);
   const [saveElapsed, setSaveElapsed] = useState(0);
 
   const [baseline, setBaseline] = useState<string>("");
@@ -286,6 +288,11 @@ export default function AdminPatientVisitDetail() {
 
   const handleSave = async () => {
     if (!visit) return;
+    // Одно сохранение за раз: иначе медленный первый запрос может завершиться
+    // позже второго и записать в базу более старую версию протокола.
+    // Повторное нажатие во время сохранения ставит одно сохранение в очередь.
+    if (savingRef.current) { saveQueuedRef.current = true; return; }
+    savingRef.current = true;
     setSaving(true);
     setSaveElapsed(0);
     const startedAt = performance.now();
@@ -341,6 +348,7 @@ export default function AdminPatientVisitDetail() {
       error = { message: caught instanceof Error ? caught.message : "Сетевая ошибка" };
     } finally {
       clearInterval(ticker);
+      savingRef.current = false;
       setSaving(false);
       setSaveElapsed(0);
     }
@@ -371,6 +379,12 @@ export default function AdminPatientVisitDetail() {
         void rememberAssignments((visit.protocol_data as any).assignments);
       }
       toast({ title: "Сохранено", description: `${(tookMs / 1000).toFixed(1)} с` });
+    }
+    // Правки, сделанные во время сохранения, сохраняем следующим запросом —
+    // уже после завершения текущего, с актуальным состоянием формы.
+    if (saveQueuedRef.current) {
+      saveQueuedRef.current = false;
+      if (!error) setTimeout(() => { if (isDirtyRef.current) void handleSaveRef.current(); }, 0);
     }
   };
 
