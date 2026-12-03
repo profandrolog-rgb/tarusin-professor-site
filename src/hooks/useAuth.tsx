@@ -286,6 +286,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const inflightRef = useRef<string | null>(null);
   const rolesRef = useRef<Roles>(EMPTY_ROLES);
   const lastUserIdRef = useRef<string | null | undefined>(undefined);
+  const rolesLoadedForRef = useRef<string | null>(null);
 
   const applyRoles = (next: Roles) => {
     if (!rolesEqual(rolesRef.current, next)) {
@@ -321,16 +322,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (nextSession?.user) {
       const userId = nextSession.user.id;
-      if (isSameUser && !loading) return;
+      if (isSameUser && rolesLoadedForRef.current === userId) return;
+      rolesLoadedForRef.current = userId;
       const cached = readCache(userId);
       if (cached) {
         applyRoles(cached);
         setLoading(false);
-        refreshRoles(userId, { hasCache: true });
       } else {
         refreshRoles(userId, { hasCache: false }).finally(() => setLoading(false));
       }
     } else {
+      rolesLoadedForRef.current = null;
       applyRoles(EMPTY_ROLES);
       setLoading(false);
     }
