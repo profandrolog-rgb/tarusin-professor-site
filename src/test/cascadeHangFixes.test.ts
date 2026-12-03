@@ -68,3 +68,41 @@ describe("выбор маршрута перед записью", () => {
     expect(String(f.mock.calls[0][0])).not.toContain(YANDEX2);
   });
 });
+
+describe("вход и обновление сессии при недоступном первом маршруте", () => {
+  it("быстрый сетевой отказ первого маршрута — одна повторная отправка на следующий", async () => {
+    const probe = vi.fn(async () => true);
+    const f = vi.fn<typeof fetch>(async (input) => {
+      if (String(input).startsWith(API2)) throw new TypeError("Failed to fetch");
+      return new Response("{}");
+    });
+    const c = createCascade({ probe });
+    const r = await cascadeFetch(c, f, "/auth/v1/token?grant_type=password", { method: "POST", body: "{}" });
+    expect(r.status).toBe(200);
+    expect(f).toHaveBeenCalledTimes(2);
+    expect(String(f.mock.calls[1][0])).toContain(YANDEX1);
+    expect(probe).not.toHaveBeenCalled();
+    expect(c.isDown(API2, "send")).toBe(true);
+  });
+
+  it("медленный отказ запроса токена не повторяется", async () => {
+    let t = 0;
+    const f = vi.fn<typeof fetch>(async () => { t += 5_000; throw new TypeError("Failed to fetch"); });
+    const c = createCascade({ probe: async () => true, now: () => t });
+    await expect(cascadeFetch(c, f, "/auth/v1/token?grant_type=refresh_token", { method: "POST", body: "{}" })).rejects.toThrow();
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it("обычная запись при сетевом отказе по-прежнему не повторяется", async () => {
+    const f = vi.fn<typeof fetch>(async () => { throw new TypeError("Failed to fetch"); });
+    await expect(cascadeFetch(createCascade({ probe: async () => true }), f, "/rest/v1/patient_visits", { method: "PATCH", body: "{}" })).rejects.toThrow();
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it("ответ 400 (неверный пароль) не повторяется", async () => {
+    const f = vi.fn<typeof fetch>(async () => new Response("{}", { status: 400 }));
+    const r = await cascadeFetch(createCascade({ probe: async () => true }), f, "/auth/v1/token?grant_type=password", { method: "POST", body: "{}" });
+    expect(r.status).toBe(400);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+});

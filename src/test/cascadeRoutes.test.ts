@@ -36,7 +36,8 @@ describe("каскад api2 → Яндекс 1 → Яндекс 2", () => {
   it("отправленный POST не повторяется после сетевой ошибки", async () => {
     const f = vi.fn(async () => { throw new TypeError("Failed to fetch"); });
     const c = mk();
-    await expect(cascadeFetch(c, f as any, "/auth/v1/token?grant_type=refresh_token", { method: "POST", body: "{}" })).rejects.toThrow();
+    // Запрос токена — исключение (см. cascadeHangFixes.test.ts); прочие POST не повторяются.
+    await expect(cascadeFetch(c, f as any, "/functions/v1/ai-chat", { method: "POST", body: "{}" })).rejects.toThrow();
     expect(f).toHaveBeenCalledTimes(1);
     expect(c.isDown(API2)).toBe(true);
   });
