@@ -256,6 +256,13 @@ const siteSections = [
     color: "text-slate-500",
   },
   {
+    title: "Сбои загрузки сайта",
+    description: "Сколько раз у посетителей не загрузились файлы сайта, по дням, файлам и страницам",
+    icon: Settings,
+    href: "/admin/load-errors",
+    color: "text-red-500",
+  },
+  {
     title: "📦 Резервное копирование",
     description: "Бэкап и восстановление данных treatment-plans, история снапшотов",
     icon: Settings,

@@ -113,6 +113,13 @@
       "when": 1796140656104,
       "tag": "0015_disease_articles_bento_size",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796324908982,
+      "tag": "0016_client_load_errors",
+      "breakpoints": true
     }
   ]
 }

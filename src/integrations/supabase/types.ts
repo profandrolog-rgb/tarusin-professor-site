@@ -1049,6 +1049,46 @@ export type Database = {
         }
         Relationships: []
       }
+      client_load_errors: {
+        Row: {
+          asset_url: string | null
+          browser: string | null
+          created_at: string
+          effective_type: string | null
+          error_kind: string
+          id: string
+          is_signed_in: boolean
+          message: string | null
+          page_path: string
+          time_zone: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          asset_url?: string | null
+          browser?: string | null
+          created_at?: string
+          effective_type?: string | null
+          error_kind: string
+          id?: string
+          is_signed_in?: boolean
+          message?: string | null
+          page_path: string
+          time_zone?: string | null
+        }
+        Update: {
+          asset_url?: string | null
+          browser?: string | null
+          created_at?: string
+          effective_type?: string | null
+          error_kind?: string
+          id?: string
+          is_signed_in?: boolean
+          message?: string | null
+          page_path?: string
+          time_zone?: string | null
+        }
+        Relationships: []
+      }
       clinical_case_images: {
         Row: {
           caption: string | null

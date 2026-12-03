@@ -89,6 +89,7 @@ const AdminAcupointsAtlas = lazy(() => import("./pages/AdminAcupointsAtlas"));
 const AdminAcupunctureProtocols = lazy(() => import("./pages/AdminAcupunctureProtocols"));
 const AdminAcupunctureProtocolEditor = lazy(() => import("./pages/AdminAcupunctureProtocolEditor"));
 const AdminSystemSettings = lazy(() => import("./pages/AdminSystemSettings"));
+const AdminLoadErrors = lazy(() => import("./pages/AdminLoadErrors"));
 const AdminPrivateOrchestrator = lazy(() => import("./pages/AdminPrivateOrchestrator"));
 const AdminSpellcheckDictionary = lazy(() => import("./pages/AdminSpellcheckDictionary"));
 const AdminVisitTemplates = lazy(() => import("./pages/AdminVisitTemplates"));
@@ -277,6 +278,7 @@ export const routes: RouteRecord[] = [
       { path: "admin/treatment-templates/new", Component: TreatmentTemplateEditor, entry: "src/pages/TreatmentTemplateEditor.tsx" },
       { path: "admin/treatment-templates/:id", Component: TreatmentTemplateEditor, entry: "src/pages/TreatmentTemplateEditor.tsx" },
       { path: "admin/system-settings", Component: AdminSystemSettings, entry: "src/pages/AdminSystemSettings.tsx" },
+      { path: "admin/load-errors", Component: AdminLoadErrors, entry: "src/pages/AdminLoadErrors.tsx" },
       { path: "admin/private-orchestrator", Component: AdminPrivateOrchestrator, entry: "src/pages/AdminPrivateOrchestrator.tsx" },
       { path: "admin/spellcheck-dictionary", Component: AdminSpellcheckDictionary, entry: "src/pages/AdminSpellcheckDictionary.tsx" },
       { path: "admin/medical-references", Component: AdminMedicalReferences, entry: "src/pages/AdminMedicalReferences.tsx" },

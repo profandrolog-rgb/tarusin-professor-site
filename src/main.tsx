@@ -25,6 +25,14 @@ if (typeof window !== "undefined") {
     void import("./lib/chunkReload").then(({ installChunkReload }) => {
       installChunkReload();
     });
+    void Promise.all([import("./lib/loadErrorReporter"), import("./integrations/supabase/client")]).then(
+      ([{ installLoadErrorReporter }, { supabase }]) => {
+        installLoadErrorReporter(async (rec) => {
+          const { error } = await supabase.from("client_load_errors").insert(rec);
+          return !error;
+        });
+      },
+    );
   }
   installBackendFailover();
   installStoragePublicUrlProxy();

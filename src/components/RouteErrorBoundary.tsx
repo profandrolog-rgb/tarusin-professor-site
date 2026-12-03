@@ -2,6 +2,7 @@ import { Component, ErrorInfo, ReactNode } from "react";
 import { useRouteError, isRouteErrorResponse, Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { AlertTriangle, RefreshCw, Home } from "lucide-react";
+import { reportRouteBoundaryError } from "@/lib/loadErrorReporter";
 
 /**
  * Дружелюбный экран ошибки.
@@ -86,6 +87,7 @@ export function RouteErrorBoundary() {
         "Сервер вернул неожиданный ответ. Перезагрузите страницу — обычно помогает.";
     }
     details = error.message;
+    reportRouteBoundaryError(error);
     // eslint-disable-next-line no-console
     console.error("[RouteErrorBoundary]", error);
   }
