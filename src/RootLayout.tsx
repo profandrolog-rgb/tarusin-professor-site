@@ -17,7 +17,9 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 1000 * 60 * 5,
-      retry: 1,
+      retry: (n, e: any) =>
+        e?.name === "AbortError" || /aborted/i.test(e?.message ?? "") ? n < 3 : n < 1,
+      retryDelay: (n) => Math.min(1000 * (n + 1), 3000),
       refetchOnWindowFocus: false,
     },
   },

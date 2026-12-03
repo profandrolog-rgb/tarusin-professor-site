@@ -378,15 +378,12 @@ export async function cascadeFetch(
   if (isRead) return hedgedRead(c, f, path, init, cands);
 
   // Запись/POST: выбираем проверенный маршрут ДО отправки, затем одна попытка.
-  let chosen: string | null = null;
-  for (const b of cands) {
-    if (c.isDown(b, "send")) continue;
-    if (c.isVerified(b) || (await c.probe(b))) {
-      chosen = b;
-      break;
-    }
-    c.markDown(b, "send");
-  }
+  // Проверки маршрутов идут параллельно (не по очереди), чтобы обновление сессии
+  // не упиралось в 10-секундный замок auth; выбирается первый рабочий по приоритету.
+  const live = cands.filter((b) => !c.isDown(b, "send"));
+  const ok = await Promise.all(live.map((b) => (c.isVerified(b) ? true : c.probe(b).catch(() => false))));
+  live.forEach((b, i) => { if (!ok[i]) c.markDown(b, "send"); });
+  let chosen: string | null = live.find((_, i) => ok[i]) ?? null;
   // Ни одна проверка не прошла (например, медленный TLS): одна отправка на
   // первый по приоритету маршрут вместо немедленного отказа. Повтора нет.
   if (!chosen) chosen = cands[0];

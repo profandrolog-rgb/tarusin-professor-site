@@ -174,8 +174,9 @@ describe("отправка: один вызов, без синтетическо
   });
 
   it("одновременные отправки делят одну health-проверку", async () => {
-    let resolveProbe: (v: boolean) => void = () => {};
-    const probe = vi.fn(() => new Promise<boolean>((r) => { resolveProbe = r; }));
+    const resolvers: ((v: boolean) => void)[] = [];
+    const resolveProbe = (v: boolean) => resolvers.forEach((r) => r(v));
+    const probe = vi.fn(() => new Promise<boolean>((r) => { resolvers.push(r); }));
     const c = mk(undefined, probe);
     const f = vi.fn(async () => ok());
     const a = cascadeFetch(c, f as any, "/functions/v1/ai-chat", { method: "POST", body: "{}" });
@@ -183,7 +184,9 @@ describe("отправка: один вызов, без синтетическо
     await Promise.resolve();
     resolveProbe(true);
     await Promise.all([a, b]);
-    expect(probe).toHaveBeenCalledTimes(1);
+    // Маршруты проверяются параллельно, но каждый — одной общей проверкой на обе отправки.
+    const perBase = new Set(probe.mock.calls.map((x: any[]) => x[0]));
+    expect(probe).toHaveBeenCalledTimes(perBase.size);
     expect(f).toHaveBeenCalledTimes(2);
   });
 });
