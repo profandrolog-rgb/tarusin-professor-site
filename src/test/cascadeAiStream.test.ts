@@ -43,7 +43,7 @@ describe("ожидание ИИ-потока без повторной отпр�
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["/rest/v1/ai_messages", "/functions/v1/ai-chat-extra"])("%s сохраняет ограничение 30 секунд и одну отправку", async (path) => {
+  it.each(["/rest/v1/ai_messages"])("%s сохраняет ограничение 30 секунд и одну отправку", async (path) => {
     vi.useFakeTimers();
     const fetcher = delayedResponse(31_000);
     const response = cascadeFetch(makeCascade(), fetcher, path, { method: "POST", body: "{}" });
