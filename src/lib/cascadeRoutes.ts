@@ -238,22 +238,40 @@ export type Cascade = ReturnType<typeof createCascade>;
 const RETRYABLE = new Set([502, 503, 504]);
 
 /** Связать сигнал вызывающего кода с собственным контроллером на всё время ответа (включая чтение тела/SSE). */
-function linkAbort(outer: AbortSignal | null | undefined, ctrl: AbortController) {
-  if (!outer) return;
-  if (outer.aborted) ctrl.abort();
-  else outer.addEventListener("abort", () => ctrl.abort(), { once: true });
+/** Возвращает функцию отписки, чтобы слушатели не копились на долгоживущих сигналах. */
+function linkAbort(outer: AbortSignal | null | undefined, ctrl: AbortController): () => void {
+  if (!outer) return () => {};
+  if (outer.aborted) { ctrl.abort(); return () => {}; }
+  const on = () => ctrl.abort();
+  outer.addEventListener("abort", on, { once: true });
+  return () => outer.removeEventListener("abort", on);
+}
+
+/** Ошибка собственного таймаута ожидания заголовков (не сбой маршрута). */
+export class CascadeTimeoutError extends DOMException {
+  constructor(ms: number) { super(`Сервер не ответил за ${Math.round(ms / 1000)} с`, "AbortError"); }
 }
 
 async function withTimeout(f: typeof fetch, url: string, init: RequestInit, ms: number) {
   const ctrl = new AbortController();
-  linkAbort(init.signal, ctrl);
-  const t = setTimeout(() => ctrl.abort(), ms);
+  const unlink = linkAbort(init.signal, ctrl);
+  let timedOut = false;
+  const t = setTimeout(() => { timedOut = true; ctrl.abort(); }, ms);
   try {
     return await f(url, { ...init, signal: ctrl.signal });
+  } catch (e) {
+    // Слушатель вызывающего сигнала нужен и после заголовков (чтение тела/SSE),
+    // поэтому снимаем его только при ошибке отправки.
+    unlink();
+    if (timedOut && !(init.signal as AbortSignal | undefined)?.aborted) throw new CascadeTimeoutError(ms);
+    throw e;
   } finally {
     clearTimeout(t);
   }
 }
+
+/** Время ожидания заголовков для вызова серверной функции (ответ приходит только после её завершения). */
+export const CASCADE_FUNCTION_HEADERS_TIMEOUT_MS = 150_000;
 
 function abortError(signal?: AbortSignal | null): unknown {
   return (signal as any)?.reason ?? new DOMException("The operation was aborted.", "AbortError");
@@ -308,7 +326,7 @@ function hedgedRead(c: Cascade, f: typeof fetch, path: string, init: RequestInit
       const i = next++;
       const base = ordered[i];
       const ctrl = new AbortController();
-      linkAbort(outer, ctrl);
+      const unlink = linkAbort(outer, ctrl);
       const startedAt = c.now();
       const a = { base, ctrl, startedAt, done: false };
       attempts.push(a);
@@ -323,8 +341,9 @@ function hedgedRead(c: Cascade, f: typeof fetch, path: string, init: RequestInit
           clearTimeout(timer);
           a.done = true;
           pending--;
-          if (settled) { void r.body?.cancel().catch(() => {}); return; }
+          if (settled) { unlink(); void r.body?.cancel().catch(() => {}); return; }
           if (RETRYABLE.has(r.status)) {
+            unlink();
             c.markDown(base, "read", startedAt);
             if (lastBad) void lastBad.body?.cancel().catch(() => {});
             lastBad = r;
@@ -342,6 +361,7 @@ function hedgedRead(c: Cascade, f: typeof fetch, path: string, init: RequestInit
         },
         (e) => {
           clearTimeout(timer);
+          unlink();
           a.done = true;
           pending--;
           if (settled) return;
@@ -378,26 +398,41 @@ export async function cascadeFetch(
   if (isRead) return hedgedRead(c, f, path, init, cands);
 
   // Запись/POST: выбираем проверенный маршрут ДО отправки, затем одна попытка.
-  // Проверки маршрутов идут параллельно (не по очереди), чтобы обновление сессии
-  // не упиралось в 10-секундный замок auth; выбирается первый рабочий по приоритету.
-  const live = cands.filter((b) => !c.isDown(b, "send"));
-  const ok = await Promise.all(live.map((b) => (c.isVerified(b) ? true : c.probe(b).catch(() => false))));
-  live.forEach((b, i) => { if (!ok[i]) c.markDown(b, "send"); });
-  let chosen: string | null = live.find((_, i) => ok[i]) ?? null;
+  // Обновление/получение токена не ждёт проверок: замок сессии supabase-js
+  // держится максимум 10 с, и весь путь входа должен уложиться в этот бюджет.
+  const isToken = path.split("?")[0] === "/auth/v1/token";
+  let chosen: string | null = null;
+  if (isToken) {
+    chosen = c.pick(cands, "send");
+  } else {
+    // Проверки идут параллельно, но ждём их строго по приоритету: если первый
+    // маршрут ответил — не ждём самую медленную проверку остальных.
+    const live = cands.filter((b) => !c.isDown(b, "send"));
+    const checks = live.map((b) => (c.isVerified(b) ? Promise.resolve(true) : c.probe(b).catch(() => false)));
+    checks.forEach((p, i) => { void p.then((ok) => { if (!ok) c.markDown(live[i], "send"); }); });
+    for (let i = 0; i < live.length; i++) {
+      if (await checks[i]) { chosen = live[i]; break; }
+    }
+  }
   // Ни одна проверка не прошла (например, медленный TLS): одна отправка на
   // первый по приоритету маршрут вместо немедленного отказа. Повтора нет.
   if (!chosen) chosen = cands[0];
   const startedAt = c.now();
   try {
+    // ИИ-потоки — без ограничения (отмена по кнопке сохраняется); остальные
+    // функции — 150 с: invoke получает заголовки только после завершения функции.
     const isAiStream = method === "POST" && /^\/functions\/v1\/(?:ai-chat|ai-council)(?:\?|$)/.test(path);
+    const isFunction = /^\/functions\/v1\/[^/?]+/.test(path);
     const r = isAiStream
       ? await f(chosen + path, init)
-      : await withTimeout(f, chosen + path, init, CASCADE_WRITE_HEADERS_TIMEOUT_MS);
+      : await withTimeout(f, chosen + path, init, isFunction ? CASCADE_FUNCTION_HEADERS_TIMEOUT_MS : CASCADE_WRITE_HEADERS_TIMEOUT_MS);
     if (!RETRYABLE.has(r.status)) c.markUp(chosen, "send", startedAt);
+    else c.markDown(chosen, "send", startedAt);
     return r;
   } catch (e) {
     // Результат неизвестен — НЕ повторяем; следующий запрос выберет другой маршрут.
-    if (!callerAborted()) c.markDown(chosen, "send", startedAt);
+    // Собственный таймаут ожидания (долгая функция) — не отказ маршрута.
+    if (!callerAborted() && !(e instanceof CascadeTimeoutError)) c.markDown(chosen, "send", startedAt);
     throw e;
   }
 }

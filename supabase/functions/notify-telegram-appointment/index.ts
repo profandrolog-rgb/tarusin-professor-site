@@ -7,6 +7,9 @@ const corsHeaders = {
 };
 
 const TELEGRAM_BOT_TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN");
+// Общий секрет с триггером pg_net (заголовок x-webhook-secret). Пока секрет
+// не задан в окружении функции, проверка не включена — обратная совместимость.
+const WEBHOOK_SECRET = Deno.env.get("APPOINTMENT_WEBHOOK_SECRET");
 const CHAT_ID = "7373296712";
 
 function formatMoscowTime(iso: string): string {
@@ -23,6 +26,13 @@ function escapeHtml(s: string): string {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+
+  if (WEBHOOK_SECRET && req.headers.get("x-webhook-secret") !== WEBHOOK_SECRET) {
+    return new Response(JSON.stringify({ ok: false, error: "forbidden" }), {
+      status: 403,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
 
   try {
     if (!TELEGRAM_BOT_TOKEN) throw new Error("TELEGRAM_BOT_TOKEN is not configured");

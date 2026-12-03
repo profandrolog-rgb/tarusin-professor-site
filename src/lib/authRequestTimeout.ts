@@ -10,7 +10,9 @@
 // чем installBackendFailover в main.tsx, поэтому failover остаётся внешним
 // слоем и не меняется).
 
-const REFRESH_TIMEOUT_MS = 12_000;
+// Замок сессии supabase-js ждёт 10 с; обновление должно закончиться раньше,
+// иначе все запросы к базе во всех вкладках падают с AbortError.
+const REFRESH_TIMEOUT_MS = 7_000;
 
 export function installAuthRequestTimeout() {
   if (typeof window === "undefined" || typeof window.fetch !== "function") return;
@@ -36,7 +38,9 @@ export function installAuthRequestTimeout() {
       "GET"
     ).toUpperCase();
 
-    const isTokenRequest = method === "POST" && url.includes("/auth/v1/token");
+    // Только обновление (refresh_token): вход по паролю выполняется вне замка
+    // и сам ограничен 30 с в useAuth.
+    const isTokenRequest = method === "POST" && url.includes("/auth/v1/token") && url.includes("grant_type=refresh_token");
     if (!isTokenRequest) return originalFetch(input, init);
 
     const callerSignal = init?.signal as AbortSignal | undefined;

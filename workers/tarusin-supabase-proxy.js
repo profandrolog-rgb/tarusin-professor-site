@@ -5,13 +5,21 @@
 // - WebSocket and every state-changing request go only to primary Minsk;
 // - only ordinary GET/HEAD requests may fail over to read-only proxies.
 
+// Только HTTPS: запросы несут токен врача (Authorization) и данные пациентов.
+// Резервы по http:// (порт 2052) отключены до выпуска на них сертификатов.
+// Перед публикацией Worker убедиться, что https://api-ams… и https://api-nue…
+// отвечают на /auth/v1/health с валидным сертификатом.
 const ORIGINS = [
   { name: "minsk", url: "https://api3.tarusin.pro" },
-  { name: "amsterdam", url: "http://api-ams.tarusin.pro:2052" },
-  { name: "nuremberg", url: "http://api-nue.tarusin.pro:2052" },
-  { name: "ashburn", url: "http://216.144.235.9:2052" },
-  { name: "seattle", url: "http://23.94.211.69:2052" },
+  { name: "amsterdam", url: "https://api-ams.tarusin.pro" },
+  { name: "nuremberg", url: "https://api-nue.tarusin.pro" },
+  // { name: "ashburn", url: "https://<имя-с-сертификатом>" },  // был http://216.144.235.9:2052
+  // { name: "seattle", url: "https://<имя-с-сертификатом>" },  // был http://23.94.211.69:2052
 ];
+
+// Время ожидания заголовков от одного источника при чтении: без него
+// Cloudflare ждёт до ~100 с на каждый из источников по очереди.
+const READ_ATTEMPT_TIMEOUT_MS = 8000;
 
 const RETRYABLE_STATUS = new Set([502, 503, 504, 520, 521, 522, 523, 524]);
 
@@ -68,9 +76,14 @@ export default {
     for (let index = 0; index < candidates.length; index += 1) {
       const origin = candidates[index];
       try {
-        const response = await fetch(upstreamRequest(request, origin));
+        const response = await fetch(
+          upstreamRequest(request, origin),
+          isRead && !isWebSocket ? { signal: AbortSignal.timeout(READ_ATTEMPT_TIMEOUT_MS) } : undefined,
+        );
         if (isWebSocket) return response;
 
+        // Отброшенный ответ предыдущего источника закрываем, чтобы не держать соединение.
+        if (lastResponse) lastResponse.body?.cancel().catch(() => {});
         lastResponse = response;
         const shouldRetry =
           isRead &&
