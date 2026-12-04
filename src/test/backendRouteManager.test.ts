@@ -153,10 +153,10 @@ describe("возврат с резерва и Realtime", () => {
     const { applyRealtimeRoute } = await import("@/lib/realtimeFailover");
     const close = vi.fn();
     const rt = { endPoint: "wss://api2.tarusin.pro/realtime/v1/websocket", conn: { close }, channels: [], isConnected: () => true };
-    applyRealtimeRoute(rt, "https://api-reserve.tarusin.pro");
-    expect(rt.endPoint).toBe("wss://api-reserve.tarusin.pro/realtime/v1/websocket");
+    applyRealtimeRoute(rt, "https://alt.example.test");
+    expect(rt.endPoint).toBe("wss://alt.example.test/realtime/v1/websocket");
     expect(close).toHaveBeenCalledTimes(1);
-    applyRealtimeRoute(rt, "https://api-reserve.tarusin.pro");
+    applyRealtimeRoute(rt, "https://alt.example.test");
     expect(close).toHaveBeenCalledTimes(1);
   });
 });

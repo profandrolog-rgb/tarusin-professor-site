@@ -70,7 +70,7 @@ export function installBackendFailover() {
 
   // Только официальный preview: последовательный каскад api2 → Яндекс 1 → Яндекс 2.
   if (installCascade(
-    [PRIMARY_BASE, ...ROUTE_BASES, import.meta.env.VITE_SUPABASE_URL as string, import.meta.env.VITE_SUPABASE_PROJECT_ID ? `https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co` : "", "https://api3.tarusin.pro", "https://api-reserve.tarusin.pro"],
+    [PRIMARY_BASE, ...ROUTE_BASES, import.meta.env.VITE_SUPABASE_URL as string, import.meta.env.VITE_SUPABASE_PROJECT_ID ? `https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co` : "", "https://api3.tarusin.pro"],
     (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string) ?? "",
   )) return;
 
