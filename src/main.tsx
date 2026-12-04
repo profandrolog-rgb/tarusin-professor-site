@@ -11,8 +11,10 @@ if (typeof window !== "undefined") {
   // Some nested SSG pages currently contain the index route's HTML and router
   // hydration payload. The build removes the SSR marker; also discard that
   // stale payload and markup before React Router creates the client router.
-  // Otherwise React still attempts to recover the mismatched route and emits
-  // minified React #418/#422 errors before replacing it.
+  // Without the marker, the build-time plugin in vite.config.ts makes
+  // vite-react-ssg mount with render() (createRoot) instead of hydrate(), so
+  // the empty #root is rendered fresh and React #418/#423 cannot occur.
+  // Prerendered HTML still ships for SEO; it is replaced on mount.
   delete (
     window as Window & { __staticRouterHydrationData?: unknown }
   ).__staticRouterHydrationData;

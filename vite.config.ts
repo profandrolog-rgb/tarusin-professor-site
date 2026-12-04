@@ -25,6 +25,25 @@ const isExcludedFromSsg = (pathName: string) =>
 // (Timeweb). Здесь их НЕ хардкодим, иначе не переключиться на прокси
 // api.tarusin.pro и не подменить проект в другом окружении.
 
+// vite-react-ssg в production всегда вызывает hydrate(), даже если маркера
+// data-server-rendered нет (postbuild его удаляет) — это React #418/#423.
+// Включаем штатную ветку render() для страниц без маркера.
+const SSG_HYDRATE_CHECK = 'if (!isSSR && process.env.NODE_ENV === "development") {';
+const ssgRenderWithoutMarker = () => ({
+  name: "ssg-render-without-marker",
+  enforce: "pre" as const,
+  apply: "build" as const,
+  transform(code: string, id: string) {
+    if (!id.includes("vite-react-ssg/dist/index.mjs")) return null;
+    if (!code.includes(SSG_HYDRATE_CHECK)) {
+      throw new Error(
+        "ssg-render-without-marker: строка проверки hydrate не найдена в vite-react-ssg — пакет обновился, проверьте монтирование клиента.",
+      );
+    }
+    return { code: code.replace(SSG_HYDRATE_CHECK, "if (!isSSR) {"), map: null };
+  },
+});
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   server: {
@@ -35,6 +54,7 @@ export default defineConfig(({ mode }) => ({
     },
   },
   plugins: [
+    ssgRenderWithoutMarker(),
     react(),
     mcpPlugin(),
     // Keep Lovable's preview plugins in their supported order. The gate must
