@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 /**
  * Сторож загрузки основного бандла. Встраивается inline в <head> index.html
  * (плагин boot-watchdog в vite.config.ts), поэтому написан на ES5 без
@@ -5,7 +6,8 @@
  * не выполнился. Записи — формат LoadErrorRecord, ключ pending — как в
  * loadErrorReporter.ts (PENDING_KEY), чтобы штатный flushPending их отправил.
  */
-import { YANDEX1, YANDEX2 } from "./cascadeRoutes";
+// Хосты шлюзов совпадают с YANDEX1/YANDEX2 из cascadeRoutes.ts (сверяет тест);
+// без импорта, чтобы vite.config.ts не тянул браузерный код каскада.
 
 export interface BootWatchdogConfig {
   key: string;
@@ -16,8 +18,8 @@ export interface BootWatchdogConfig {
 export const BOOT_HOSTS = [
   "tarusin.pro",
   "www.tarusin.pro",
-  new URL(YANDEX1).hostname,
-  new URL(YANDEX2).hostname,
+  "d5drtco5eisaooth8hcj.ql6wied2.apigw.yandexcloud.net",
+  "d5d084paseorkfneq44h.7qsg961h.apigw.yandexcloud.net",
 ];
 
 /* eslint-disable no-var */

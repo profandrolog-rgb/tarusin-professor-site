@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BOOT_HOSTS, installBootWatchdog } from "@/lib/bootWatchdog";
+import { YANDEX1, YANDEX2 } from "@/lib/cascadeRoutes";
 
 const PK = "tarusin:pending-load-errors";
 type W = Window & { __TARUSIN_BOOTED__?: boolean };
@@ -24,6 +25,10 @@ describe("boot watchdog", () => {
   afterEach(() => { stop?.(); vi.useRealTimers(); vi.unstubAllGlobals(); Object.defineProperty(window, "location", { configurable: true, value: orig }); });
 
   const install = () => (stop = installBootWatchdog({ key: "pk", hosts: BOOT_HOSTS, timeoutMs: 20000 }));
+
+  it("gateway hosts match cascadeRoutes", () => {
+    expect(BOOT_HOSTS).toEqual(["tarusin.pro", "www.tarusin.pro", new URL(YANDEX1).hostname, new URL(YANDEX2).hostname]);
+  });
 
   it("timeout without flag sends one record", () => {
     vi.useFakeTimers(); install(); vi.advanceTimersByTime(20001);
