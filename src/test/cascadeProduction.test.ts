@@ -115,3 +115,27 @@ describe("прямые ссылки на файлы", () => {
     expect(directMediaBase(API2)).toBe(API2);
   });
 });
+
+describe("потоковые ИИ-функции в бою: api3 первым", () => {
+  it("POST ai-chat выбирает проверенный api3 первым", async () => {
+    const c = prod();
+    expect(c.candidates("POST", "/functions/v1/ai-chat?x=1", 10)[0]).toBe(API3);
+    const f = vi.fn(async () => ok());
+    await cascadeFetch(c, f as any, "/functions/v1/ai-chat", { method: "POST", body: "{}" });
+    expect((f.mock.calls[0] as any[])[0]).toBe(API3 + "/functions/v1/ai-chat");
+  });
+  it("api3 down — текущий Яндекс-шлюз", async () => {
+    const c = prod(YANDEX2_HOST);
+    c.markDown(API3, "send");
+    const f = vi.fn(async () => ok());
+    await cascadeFetch(c, f as any, "/functions/v1/ai-council", { method: "POST", body: "{}" });
+    expect((f.mock.calls[0] as any[])[0]).toBe(YANDEX2 + "/functions/v1/ai-council");
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+  it("непотоковая smart-search и чтения/токен порядок не меняют", () => {
+    const c = prod();
+    expect(c.candidates("POST", "/functions/v1/smart-search", 10)[0]).toBe(YANDEX1);
+    expect(c.candidates("GET", "/rest/v1/x", 0)[0]).toBe(YANDEX1);
+    expect(c.candidates("POST", "/auth/v1/token?grant_type=password", 10)[0]).toBe(YANDEX1);
+  });
+});

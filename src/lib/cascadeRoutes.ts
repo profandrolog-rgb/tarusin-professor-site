@@ -3,6 +3,9 @@
 //  • Через Яндекс: auth/REST/RPC/функции (POST)/хранилище с телом ≤ 2,5 МБ.
 //  • Большие или неизвестного размера тела, FormData и GET функций
 //    (например resolve-yandex-video с Range) — напрямую api3 → api2.
+//  • Потоковые ИИ-функции (SSE): api3 → свой шлюз → другой шлюз → api2;
+//    Яндекс-шлюз буферизует SSE, на api3 nginx location /functions/v1/ с
+//    proxy_buffering off (05.12.2026).
 //  • Публичные картинки хранилища: шлюз → другой шлюз → api3 → api2.
 //  • Realtime, подписанные ссылки, видео статей и File Browser — api3 → api2.
 // Preview: api2.tarusin.pro → Яндекс-шлюз 1 → Яндекс-шлюз 2, с ?route_test=
@@ -118,8 +121,19 @@ export function productionBasesWithDirect(hostname: string): string[] {
   return [...b.slice(0, -1), API3, API2];
 }
 
-/** Кто может обслужить запрос в боевом режиме. api3 — только для того, что Яндекс не берёт. */
+/** Функции, отдающие text/event-stream. */
+export const STREAMING_AI_FUNCTIONS = new Set(["ai-chat", "ai-council", "ai-agent", "orchestrate-article", "patient-chat", "format-disease-article"]);
+
+/** POST на потоковую ИИ-функцию (с учётом ?query). */
+export function isStreamingAiPost(method: string, path: string): boolean {
+  if (method.toUpperCase() !== "POST") return false;
+  const m = /^\/functions\/v1\/([^/?]+)(?:\?|$)/.exec(path);
+  return !!m && STREAMING_AI_FUNCTIONS.has(m[1]);
+}
+
+/** Кто может обслужить запрос в боевом режиме. api3 — для того, что Яндекс не берёт, и для SSE-функций. */
 export function productionSupports(base: string, method: string, path: string, bodySize: number): boolean {
+  if (base === API3 && isStreamingAiPost(method, path)) return true;
   const ya = yandexTransparentSupports(method, path, bodySize);
   if (base === YANDEX1 || base === YANDEX2) return ya;
   if (base === API3) return !ya;
@@ -189,7 +203,12 @@ export function createCascade(deps: CascadeDeps) {
     candidates(method: string, path: string, bodySize: number): string[] {
       const off = disabled();
       const sup = deps.supports ?? ((b: string, m: string, p: string, n: number) => b === bases[0] || yandexSupports(m, p, n));
-      return bases.filter((b) => !off.has(b) && sup(b, method, path, bodySize));
+      const list = bases.filter((b) => !off.has(b) && sup(b, method, path, bodySize));
+      // Бой: SSE-функции идут api3 первым (Яндекс буферизует поток). Preview не задаёт supports.
+      if (deps.supports && list.includes(API3) && isStreamingAiPost(method, path)) {
+        return [API3, ...list.filter((b) => b !== API3)];
+      }
+      return list;
     },
     /** Первый кандидат, не помеченный недоступным (если все — первый по порядку). */
     pick(cands: string[], kind: RouteKind = "send"): string | null {
@@ -425,7 +444,7 @@ export async function cascadeFetch(
   try {
     // ИИ-потоки — без ограничения (отмена по кнопке сохраняется); остальные
     // функции — 150 с: invoke получает заголовки только после завершения функции.
-    const isAiStream = method === "POST" && /^\/functions\/v1\/(?:ai-chat|ai-council)(?:\?|$)/.test(path);
+    const isAiStream = isStreamingAiPost(method, path);
     const isFunction = /^\/functions\/v1\/[^/?]+/.test(path);
     const r = isAiStream
       ? await f(chosen + path, init)
