@@ -3013,22 +3013,14 @@
     "/": {
       "get": {
         "x-yc-apigateway-integration": {
-          "type": "http",
-          "url": "https://api3.tarusin.pro/",
-          "headers": {
-            "Host": "tarusin.pro"
-          },
-          "query": {
-            "*": "*"
-          },
-          "timeouts": {
-            "connect": 3,
-            "read": 18
-          }
+          "type": "object_storage",
+          "bucket": "tarusin-site",
+          "object": "index.html",
+          "service_account_id": "aje84vs18vduk8kvcrg0"
         },
         "responses": {
           "200": {
-            "description": "Frontend"
+            "description": "Frontend (Object Storage)"
           }
         }
       },
@@ -3054,21 +3046,44 @@
         }
       }
     },
+    "/assets/{assetPath+}": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "object_storage",
+          "bucket": "tarusin-site",
+          "object": "assets/{assetPath}",
+          "service_account_id": "aje84vs18vduk8kvcrg0"
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "assetPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Static asset (Object Storage)"
+          }
+        }
+      }
+    },
     "/{sitePath+}": {
       "get": {
         "x-yc-apigateway-integration": {
-          "type": "http",
-          "url": "https://api3.tarusin.pro/{sitePath}",
-          "headers": {
-            "Host": "tarusin.pro"
+          "type": "object_storage",
+          "bucket": "tarusin-site",
+          "object": "{sitePath}",
+          "error_object": {
+            "object": "index.html",
+            "statusCode": 200
           },
-          "query": {
-            "*": "*"
-          },
-          "timeouts": {
-            "connect": 3,
-            "read": 18
-          }
+          "service_account_id": "aje84vs18vduk8kvcrg0"
         },
         "parameters": [
           {
@@ -3084,7 +3099,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Frontend"
+            "description": "Frontend (Object Storage)"
           }
         }
       },

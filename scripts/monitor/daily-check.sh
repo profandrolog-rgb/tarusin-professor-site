@@ -79,6 +79,42 @@ for extension in js css; do
   fi
 done
 
+site_bundle=""
+if [[ -f "$work/site.html" ]]; then
+  site_bundle=$(jq -Rrs '[scan("/assets/app-[A-Za-z0-9_-]+\\.js")] | .[0] // empty' "$work/site.html")
+fi
+gateway2_code=$(http -o "$work/gateway2-site.html" -w '%{http_code}' "https://$GATEWAY2/")
+gateway2_bundle=""
+if [[ -f "$work/gateway2-site.html" ]]; then
+  gateway2_bundle=$(jq -Rrs '[scan("/assets/app-[A-Za-z0-9_-]+\\.js")] | .[0] // empty' "$work/gateway2-site.html")
+fi
+if [[ "$gateway2_code" == 200 && -n "$site_bundle" && "$site_bundle" == "$gateway2_bundle" ]]; then
+  row 'Бандл сайта и шлюза 2' 'OK' "${site_bundle##*/}" 'одинаковое имя app-*.js'
+else
+  row 'Бандл сайта и шлюза 2' 'ТРЕВОГА' "сайт: ${site_bundle##*/}; шлюз 2: ${gateway2_bundle##*/}; HTTP ${gateway2_code:-000}" 'одинаковое имя app-*.js'
+  alarm 'Имя app-*.js на сайте и шлюзе 2 различается или недоступно'
+fi
+
+code=$(http -o /dev/null -w '%{http_code}' https://tarusin.pro/assets/does-not-exist-monitor.js)
+if [[ "$code" == 404 ]]; then
+  row 'Отсутствующий asset' 'OK' 'HTTP 404' '404, не HTML с 200'
+else
+  row 'Отсутствующий asset' 'ТРЕВОГА' "HTTP ${code:-000}" '404, не HTML с 200'
+  alarm 'Отсутствующий /assets/* не возвращает 404'
+fi
+
+article_code=$(http -o "$work/article.html" -w '%{http_code}' https://tarusin.pro/for-parents/fimoz-u-malchikov/)
+article_h1=false
+if [[ -f "$work/article.html" ]] && jq -Rrs -e 'test("<h1[^>]*>[^<]*Фимоз[^<]*</h1>"; "i")' "$work/article.html" >/dev/null 2>&1; then
+  article_h1=true
+fi
+if [[ "$article_code" == 200 && "$article_h1" == true ]]; then
+  row 'Пре-рендеренная статья' 'OK' 'HTTP 200; h1 содержит «Фимоз»' '200; h1 с «Фимоз»'
+else
+  row 'Пре-рендеренная статья' 'ТРЕВОГА' "HTTP ${article_code:-000}; h1 с «Фимоз»: $article_h1" '200; h1 с «Фимоз»'
+  alarm 'Пре-рендеренная статья о фимозе недоступна или не содержит нужный h1'
+fi
+
 for host in "${API_HOSTS[@]}"; do
   samples=(); codes=(); all_ok=true
   for ((attempt=0; attempt<3; attempt++)); do
@@ -183,6 +219,15 @@ created=$(printf '%s' "$deployment" | jq -r '.workflow_runs[0].created_at // "н
 status=OK
 if [[ "$conclusion" != success ]]; then status=ТРЕВОГА; alarm 'Последний deploy-minsk не success (или недоступен)'; fi
 row 'Последняя выкладка Minsk' "$status" "$conclusion; ${sha:0:8}; $created" 'conclusion = success (не проверка uptime)'
+
+bucket_deployment=$(http -H "Authorization: Bearer ${GH_TOKEN:-}" -H 'Accept: application/vnd.github+json' \
+  "https://api.github.com/repos/${GITHUB_REPOSITORY:-}/actions/workflows/deploy-bucket.yml/runs?per_page=1")
+bucket_conclusion=$(printf '%s' "$bucket_deployment" | jq -r '.workflow_runs[0].conclusion // "нет результата"' 2>/dev/null)
+bucket_sha=$(printf '%s' "$bucket_deployment" | jq -r '.workflow_runs[0].head_sha // "нет sha"' 2>/dev/null)
+bucket_created=$(printf '%s' "$bucket_deployment" | jq -r '.workflow_runs[0].created_at // "нет даты"' 2>/dev/null)
+bucket_status=OK
+if [[ "$bucket_conclusion" != success ]]; then bucket_status=ТРЕВОГА; alarm 'Последний deploy-bucket не success (или недоступен)'; fi
+row 'Последняя выкладка Bucket' "$bucket_status" "$bucket_conclusion; ${bucket_sha:0:8}; $bucket_created" 'conclusion = success'
 
 if [[ -n "${SUPABASE_SERVICE_ROLE_KEY:-}" ]]; then
   since=$(date -u -d '24 hours ago' '+%Y-%m-%dT%H:%M:%SZ')

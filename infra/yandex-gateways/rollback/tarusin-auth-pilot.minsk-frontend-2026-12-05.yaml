@@ -1,0 +1,3129 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "Tarusin auth and AI pilot",
+    "version": "1.1.0"
+  },
+  "servers": [
+    {
+      "url": "https://d5drtco5eisaooth8hcj.ql6wied2.apigw.yandexcloud.net"
+    },
+    {
+      "url": "https://tarusin.pro"
+    }
+  ],
+  "paths": {
+    "/auth/v1/health": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/health",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/health",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/auth/v1/token": {
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/token",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/token",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/auth/v1/user": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/user",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/user",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "patch": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/user",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "put": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/user",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/rest/v1/{resource}": {
+      "delete": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/rest/v1/{resource}",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/rest/v1/{resource}",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/rest/v1/{resource}",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/rest/v1/{resource}",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "patch": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/rest/v1/{resource}",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/rest/v1/{resource}",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "put": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/rest/v1/{resource}",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/functions/v1/ai-chat": {
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/ai-chat",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 100
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/ai-chat",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 150
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/functions/v1/ai-agent": {
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/ai-agent",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 100
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/ai-agent",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 150
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/functions/v1/ai-council": {
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/ai-council",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 100
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/ai-council",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 150
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/functions/v1/db-maintenance": {
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/db-maintenance",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 100
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/db-maintenance",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 150
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/functions/v1/orchestrate-article": {
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/orchestrate-article",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 100
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/orchestrate-article",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 150
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/functions/v1/ai-pubmed": {
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/ai-pubmed",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 100
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/ai-pubmed",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 150
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/functions/v1/ai-pubmed-fulltext": {
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/ai-pubmed-fulltext",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 100
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/ai-pubmed-fulltext",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 150
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/functions/v1/patient-chat": {
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/patient-chat",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 100
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/patient-chat",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 150
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/functions/v1/analyze-consultation": {
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/analyze-consultation",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 100
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/analyze-consultation",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 150
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/functions/v1/clean-dictation": {
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/clean-dictation",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 100
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/clean-dictation",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 150
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/functions/v1/format-disease-article": {
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/format-disease-article",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 100
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/format-disease-article",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 150
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/functions/v1/translate-content": {
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/translate-content",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 100
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/translate-content",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 150
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/functions/v1/drug-reference": {
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/drug-reference",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 100
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/drug-reference",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 150
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/functions/v1/extract-visit-labs": {
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/extract-visit-labs",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 100
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/extract-visit-labs",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 150
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/functions/v1/smart-search": {
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/smart-search",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 100
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/smart-search",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 150
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/functions/v1/parse-prescription-items": {
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/parse-prescription-items",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 100
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/parse-prescription-items",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 150
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/functions/v1/parse-treatment-recommendations": {
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/parse-treatment-recommendations",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 100
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/parse-treatment-recommendations",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 150
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/rest/v1/ai_conversations": {
+      "delete": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/rest/v1/ai_conversations",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/rest/v1/ai_conversations",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/rest/v1/ai_conversations",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/rest/v1/ai_conversations",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "patch": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/rest/v1/ai_conversations",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/rest/v1/ai_conversations",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "put": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/rest/v1/ai_conversations",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/rest/v1/ai_messages": {
+      "delete": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/rest/v1/ai_messages",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/rest/v1/ai_messages",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/rest/v1/ai_messages",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/rest/v1/ai_messages",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "patch": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/rest/v1/ai_messages",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/rest/v1/ai_messages",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "put": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/rest/v1/ai_messages",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/functions/v1/rx-normalize-items": {
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/drug-reference",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 100
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/rx-normalize-items",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 150
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/rest/v1/rpc/{rpcName}": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/rest/v1/rpc/{rpcName}",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "rpcName",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/rest/v1/rpc/{rpcName}",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "rpcName",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/rest/v1/rpc/{rpcName}",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "rpcName",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/rest/v1/rpc/{rpcName}",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "rpcName",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/functions/v1/{functionName}": {
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/{functionName}",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 100
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "functionName",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/functions/v1/{functionName}",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 150
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "functionName",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/auth/v1/logout": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/logout",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/logout",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/logout",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/logout",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/auth/v1/signup": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/signup",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/signup",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/signup",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/signup",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/auth/v1/recover": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/recover",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/recover",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/recover",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/recover",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/auth/v1/verify": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/verify",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/verify",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/verify",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/verify",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/auth/v1/otp": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/otp",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/otp",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/otp",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/otp",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/auth/v1/resend": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/resend",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/resend",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/resend",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/resend",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/auth/v1/magiclink": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/magiclink",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/magiclink",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/magiclink",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/magiclink",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/auth/v1/sso": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/sso",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/sso",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/sso",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/sso",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/auth/v1/authorize": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/authorize",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/authorize",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/authorize",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/authorize",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/auth/v1/callback": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/callback",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/callback",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/callback",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/callback",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/auth/v1/pkce": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/pkce",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/pkce",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/pkce",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/auth/v1/pkce",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/storage/v1/{objectPath+}": {
+      "delete": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/storage/v1/{objectPath}",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "objectPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/storage/v1/{objectPath}",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "objectPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/storage/v1/{objectPath}",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "objectPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "options": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/storage/v1/{objectPath}",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "objectPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "patch": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/storage/v1/{objectPath}",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "objectPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "post": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/storage/v1/{objectPath}",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "objectPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      },
+      "put": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://bpbwkizvvythqotcyfii.supabase.co/storage/v1/{objectPath}",
+          "headers": {
+            "*": "*",
+            "Host": "bpbwkizvvythqotcyfii.supabase.co"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 2,
+            "read": 12
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "objectPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Upstream response"
+          }
+        }
+      }
+    },
+    "/": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://api3.tarusin.pro/",
+          "headers": {
+            "Host": "tarusin.pro"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 3,
+            "read": 18
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Frontend"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://api3.tarusin.pro/",
+          "headers": {
+            "Host": "tarusin.pro"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 3,
+            "read": 18
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Frontend"
+          }
+        }
+      }
+    },
+    "/{sitePath+}": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://api3.tarusin.pro/{sitePath}",
+          "headers": {
+            "Host": "tarusin.pro"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 3,
+            "read": 18
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "sitePath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Frontend"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://api3.tarusin.pro/{sitePath}",
+          "headers": {
+            "Host": "tarusin.pro"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 3,
+            "read": 18
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "sitePath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Frontend"
+          }
+        }
+      }
+    }
+  }
+}
