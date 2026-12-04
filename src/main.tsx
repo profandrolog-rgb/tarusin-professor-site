@@ -8,6 +8,7 @@ import "./i18n";
 import "./index.css";
 
 if (typeof window !== "undefined") {
+  (window as Window & { __TARUSIN_BOOTED__?: boolean }).__TARUSIN_BOOTED__ = true;
   // Some nested SSG pages currently contain the index route's HTML and router
   // hydration payload. The build removes the SSR marker; also discard that
   // stale payload and markup before React Router creates the client router.

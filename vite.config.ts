@@ -1,4 +1,5 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
+import { bootWatchdogScript } from "./src/lib/bootWatchdog";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
@@ -44,6 +45,17 @@ const ssgRenderWithoutMarker = () => ({
   },
 });
 
+// Сторож основного бандла: inline в <head> до модулей, ключ — публичный
+// VITE_SUPABASE_PUBLISHABLE_KEY из окружения сборки.
+const bootWatchdog = (mode: string) => ({
+  name: "boot-watchdog",
+  apply: "build" as const,
+  transformIndexHtml() {
+    const key = loadEnv(mode, process.cwd(), "VITE_").VITE_SUPABASE_PUBLISHABLE_KEY || "";
+    return [{ tag: "script", children: bootWatchdogScript(key), injectTo: "head-prepend" as const }];
+  },
+});
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   server: {
@@ -55,6 +67,7 @@ export default defineConfig(({ mode }) => ({
   },
   plugins: [
     ssgRenderWithoutMarker(),
+    bootWatchdog(mode),
     react(),
     mcpPlugin(),
     // Keep Lovable's preview plugins in their supported order. The gate must
