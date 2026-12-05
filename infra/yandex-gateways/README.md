@@ -13,3 +13,7 @@
 ## Откат фронтенда на Минск
 
 В папке `rollback/` сохранены спецификации с фронтендом на api3. Для отката откройте нужный шлюз в консоли Yandex Cloud, вставьте всё содержимое соответствующего rollback-файла в редактор спецификации и сохраните изменения. Файл `tarusin-auth-pilot.minsk-frontend-2026-12-05.yaml` предназначен для первого шлюза, `tarusin-auth-pilot-2.minsk-frontend-2026-12-05.yaml` — для второго.
+
+## Редиректы
+
+Объединённые статьи перенаправляются постоянным 301 dummy-интеграцией (`get` и `head`) в начале `paths` обоих шлюзов. 05.12.2026: `/for-parents/prezhdevremennoe-ranee-polovoe-razvitie-malchikov` и `/en/for-parents/prezhdevremennoe-ranee-polovoe-razvitie-malchikov` (с завершающим `/` и без) → `https://tarusin.pro/for-parents/prezhdevremennoe-i-rannee-polovoe-razvitie-u-malchikov/`, `Cache-Control: public, max-age=86400`. Дубликат снят с публикации; копия основной статьи до объединения — `disease_articles` со slug `prezhdevremennoe-i-rannee-polovoe-razvitie-u-malchikov-backup-20261205` (`is_published=false`). Новые редиректы добавляются по тому же образцу в оба файла и в консоль.

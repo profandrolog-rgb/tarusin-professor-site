@@ -1,4 +1,4 @@
-import { readdir, readFile, realpath, stat, appendFile } from 'node:fs/promises';
+import { readdir, readFile, realpath, stat, appendFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { contentType, cacheControl, keysForFile, planCleanup, parseListObjectsXml } from './syncBucketLib.mjs';
 
@@ -98,6 +98,7 @@ async function main() {
   const phases = [[], [], []];
   for (const [key, entry] of current) phases[entry.html ? 2 : key.startsWith('assets/') ? 0 : 1].push([key, entry]);
   let uploaded = 0, skipped = 0, deleted = 0, bytes = 0;
+  const changedHtml = new Set();
   async function parallel(items, operation) {
     let cursor = 0;
     let failure;
@@ -120,6 +121,7 @@ async function main() {
       } });
       uploaded++;
       bytes += body.length;
+      if (entry.html) changedHtml.add(entry.file);
     });
   }
 
@@ -136,6 +138,8 @@ async function main() {
   await verify();
   const summary = `Bucket ${bucket}: uploaded ${uploaded}, skipped ${skipped}, deleted ${deleted}, uploaded bytes ${bytes}; index.html MD5 verified.`;
   console.log(summary);
+  // HTML files uploaded in this deploy, read by indexnow.mjs.
+  if (process.env.CHANGED_HTML_LIST) await writeFile(process.env.CHANGED_HTML_LIST, [...changedHtml].sort().join('\n'));
   if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
 }
 

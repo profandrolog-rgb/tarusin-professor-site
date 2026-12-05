@@ -72,4 +72,9 @@ jobs:
         env:
           YC_IAM_TOKEN: ${{ steps.iam.outputs.token }}
           BUCKET: tarusin-site
+          CHANGED_HTML_LIST: changed-html.txt
         run: node scripts/deploy/sync-bucket.mjs dist
+      - name: Notify IndexNow about changed pages
+        if: success()
+        continue-on-error: true
+        run: node scripts/deploy/indexnow.mjs dist changed-html.txt

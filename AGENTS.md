@@ -31,6 +31,9 @@
 - Every URL in the sitemap must have its own prerendered HTML with a matching canonical (`scripts/verify-sitemap-prerender.mjs` fails the build otherwise); new dynamic public routes ship only with `getStaticPaths` and a build-time loader, so crawlers never get a copy of the home page.
 - English pages are indexed only when listed in `src/lib/englishSeo.ts` (translated); other `/en/...` URLs are still prerendered but get `noindex, follow`, no EN hreflang and no sitemap entry, so untranslated copies do not compete with Russian pages.
 
+- Редиректы объединённых статей делаются dummy-интеграцией 301 в обоих шлюзах; новые — по тому же образцу (`infra/yandex-gateways/README.md`, «Редиректы»).
+- IndexNow (Yandex, Bing): `deploy-bucket.yml` after a successful sync sends only HTML pages uploaded in that deploy (`CHANGED_HTML_LIST` from `sync-bucket.mjs`) that are in `dist/sitemap.xml`; the key is `public/<32-hex>.txt`; failures only warn, so search pings never block a deploy.
+
 ## Аналитика сайта
 
 - Публичная аналитика находится в `src/lib/siteMetrics.ts` и подключается в `src/RootLayout.tsx`; начальный запрет загрузки счётчиков — в `index.html`. Каталог `src/lib/analytics/` относится только к административной аналитике клиники и не используется для целей сайта.

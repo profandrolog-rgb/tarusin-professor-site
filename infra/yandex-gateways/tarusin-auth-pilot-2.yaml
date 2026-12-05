@@ -10,6 +10,158 @@
     }
   ],
   "paths": {
+    "/for-parents/prezhdevremennoe-ranee-polovoe-razvitie-malchikov": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "dummy",
+          "http_code": 301,
+          "http_headers": {
+            "Location": "https://tarusin.pro/for-parents/prezhdevremennoe-i-rannee-polovoe-razvitie-u-malchikov/",
+            "Cache-Control": "public, max-age=86400"
+          },
+          "content": {
+            "*": ""
+          }
+        },
+        "responses": {
+          "301": {
+            "description": "Merged into prezhdevremennoe-i-rannee-polovoe-razvitie-u-malchikov (05.12.2026)"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "dummy",
+          "http_code": 301,
+          "http_headers": {
+            "Location": "https://tarusin.pro/for-parents/prezhdevremennoe-i-rannee-polovoe-razvitie-u-malchikov/",
+            "Cache-Control": "public, max-age=86400"
+          },
+          "content": {
+            "*": ""
+          }
+        },
+        "responses": {
+          "301": {
+            "description": "Merged into prezhdevremennoe-i-rannee-polovoe-razvitie-u-malchikov (05.12.2026)"
+          }
+        }
+      }
+    },
+    "/for-parents/prezhdevremennoe-ranee-polovoe-razvitie-malchikov/": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "dummy",
+          "http_code": 301,
+          "http_headers": {
+            "Location": "https://tarusin.pro/for-parents/prezhdevremennoe-i-rannee-polovoe-razvitie-u-malchikov/",
+            "Cache-Control": "public, max-age=86400"
+          },
+          "content": {
+            "*": ""
+          }
+        },
+        "responses": {
+          "301": {
+            "description": "Merged into prezhdevremennoe-i-rannee-polovoe-razvitie-u-malchikov (05.12.2026)"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "dummy",
+          "http_code": 301,
+          "http_headers": {
+            "Location": "https://tarusin.pro/for-parents/prezhdevremennoe-i-rannee-polovoe-razvitie-u-malchikov/",
+            "Cache-Control": "public, max-age=86400"
+          },
+          "content": {
+            "*": ""
+          }
+        },
+        "responses": {
+          "301": {
+            "description": "Merged into prezhdevremennoe-i-rannee-polovoe-razvitie-u-malchikov (05.12.2026)"
+          }
+        }
+      }
+    },
+    "/en/for-parents/prezhdevremennoe-ranee-polovoe-razvitie-malchikov": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "dummy",
+          "http_code": 301,
+          "http_headers": {
+            "Location": "https://tarusin.pro/for-parents/prezhdevremennoe-i-rannee-polovoe-razvitie-u-malchikov/",
+            "Cache-Control": "public, max-age=86400"
+          },
+          "content": {
+            "*": ""
+          }
+        },
+        "responses": {
+          "301": {
+            "description": "Merged into prezhdevremennoe-i-rannee-polovoe-razvitie-u-malchikov (05.12.2026)"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "dummy",
+          "http_code": 301,
+          "http_headers": {
+            "Location": "https://tarusin.pro/for-parents/prezhdevremennoe-i-rannee-polovoe-razvitie-u-malchikov/",
+            "Cache-Control": "public, max-age=86400"
+          },
+          "content": {
+            "*": ""
+          }
+        },
+        "responses": {
+          "301": {
+            "description": "Merged into prezhdevremennoe-i-rannee-polovoe-razvitie-u-malchikov (05.12.2026)"
+          }
+        }
+      }
+    },
+    "/en/for-parents/prezhdevremennoe-ranee-polovoe-razvitie-malchikov/": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "dummy",
+          "http_code": 301,
+          "http_headers": {
+            "Location": "https://tarusin.pro/for-parents/prezhdevremennoe-i-rannee-polovoe-razvitie-u-malchikov/",
+            "Cache-Control": "public, max-age=86400"
+          },
+          "content": {
+            "*": ""
+          }
+        },
+        "responses": {
+          "301": {
+            "description": "Merged into prezhdevremennoe-i-rannee-polovoe-razvitie-u-malchikov (05.12.2026)"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "dummy",
+          "http_code": 301,
+          "http_headers": {
+            "Location": "https://tarusin.pro/for-parents/prezhdevremennoe-i-rannee-polovoe-razvitie-u-malchikov/",
+            "Cache-Control": "public, max-age=86400"
+          },
+          "content": {
+            "*": ""
+          }
+        },
+        "responses": {
+          "301": {
+            "description": "Merged into prezhdevremennoe-i-rannee-polovoe-razvitie-u-malchikov (05.12.2026)"
+          }
+        }
+      }
+    },
     "/auth/v1/health": {
       "get": {
         "x-yc-apigateway-integration": {
