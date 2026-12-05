@@ -471,7 +471,7 @@
           },
           "timeouts": {
             "connect": 2,
-            "read": 150
+            "read": 600
           }
         },
         "responses": {
@@ -517,7 +517,7 @@
           },
           "timeouts": {
             "connect": 2,
-            "read": 150
+            "read": 600
           }
         },
         "responses": {
@@ -563,7 +563,7 @@
           },
           "timeouts": {
             "connect": 2,
-            "read": 150
+            "read": 600
           }
         },
         "responses": {
@@ -655,7 +655,7 @@
           },
           "timeouts": {
             "connect": 2,
-            "read": 150
+            "read": 600
           }
         },
         "responses": {
@@ -793,7 +793,7 @@
           },
           "timeouts": {
             "connect": 2,
-            "read": 150
+            "read": 600
           }
         },
         "responses": {
@@ -931,7 +931,7 @@
           },
           "timeouts": {
             "connect": 2,
-            "read": 150
+            "read": 600
           }
         },
         "responses": {

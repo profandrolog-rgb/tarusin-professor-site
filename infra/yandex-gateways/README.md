@@ -4,6 +4,12 @@
 
 Бакет наполняет GitHub Actions workflow `deploy-bucket.yml` после сборки сайта.
 
+## Таймауты потоковых ИИ-функций
+
+Потоковые ИИ-функции (STREAMING_AI_FUNCTIONS): read 600 с в обоих шлюзах, таймаут обработки шлюза 10 мин (05.12.2026). Это запасной путь: основной для SSE — api3, Яндекс отдаёт SSE одним куском.
+
+В спецификациях это `"read": 600` в `post`-маршрутах `/functions/v1/ai-chat`, `/functions/v1/ai-council`, `/functions/v1/ai-agent`, `/functions/v1/orchestrate-article`, `/functions/v1/patient-chat`, `/functions/v1/format-disease-article`; остальные функции и `options` остались без изменений. «Таймаут обработки запроса» 10 мин задаётся в настройках шлюза в консоли и в файл спецификации не попадает.
+
 ## Откат фронтенда на Минск
 
 В папке `rollback/` сохранены спецификации с фронтендом на api3. Для отката откройте нужный шлюз в консоли Yandex Cloud, вставьте всё содержимое соответствующего rollback-файла в редактор спецификации и сохраните изменения. Файл `tarusin-auth-pilot.minsk-frontend-2026-12-05.yaml` предназначен для первого шлюза, `tarusin-auth-pilot-2.minsk-frontend-2026-12-05.yaml` — для второго.
