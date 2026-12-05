@@ -3,6 +3,7 @@
 import { writeFileSync, mkdirSync, existsSync } from "fs";
 import { resolve } from "path";
 import { createClient } from "@supabase/supabase-js";
+import { hasEnglishTranslation } from "../src/lib/englishSeo";
 
 const BASE_URL = "https://tarusin.pro";
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || "https://bpbwkizvvythqotcyfii.supabase.co";
@@ -126,9 +127,12 @@ function enUrl(p: string) {
   return p === "/" ? `${BASE_URL}/en/` : `${BASE_URL}/en${p}`;
 }
 
+const blocks_count = (all: SitemapEntry[]) =>
+  all.length + all.filter((e) => hasEnglishTranslation(e.path)).length;
+
 const TODAY = new Date().toISOString().split("T")[0];
 
-function urlBlock(loc: string, e: SitemapEntry, alts: { ru: string; en: string }) {
+function urlBlock(loc: string, e: SitemapEntry, alts: { ru: string; en: string | null }) {
   return [
     `  <url>`,
     `    <loc>${loc}</loc>`,
@@ -136,7 +140,7 @@ function urlBlock(loc: string, e: SitemapEntry, alts: { ru: string; en: string }
     e.changefreq ? `    <changefreq>${e.changefreq}</changefreq>` : null,
     e.priority ? `    <priority>${e.priority}</priority>` : null,
     `    <xhtml:link rel="alternate" hreflang="ru" href="${alts.ru}"/>`,
-    `    <xhtml:link rel="alternate" hreflang="en" href="${alts.en}"/>`,
+    alts.en ? `    <xhtml:link rel="alternate" hreflang="en" href="${alts.en}"/>` : null,
     `    <xhtml:link rel="alternate" hreflang="x-default" href="${alts.ru}"/>`,
     `  </url>`,
   ]
@@ -147,9 +151,11 @@ function urlBlock(loc: string, e: SitemapEntry, alts: { ru: string; en: string }
 function generateSitemap(entries: SitemapEntry[]) {
   const blocks: string[] = [];
   for (const e of entries) {
-    const alts = { ru: ruUrl(e.path), en: enUrl(e.path) };
+    // EN-версия входит в sitemap и hreflang только при наличии перевода.
+    const translated = hasEnglishTranslation(e.path);
+    const alts = { ru: ruUrl(e.path), en: translated ? enUrl(e.path) : null };
     blocks.push(urlBlock(alts.ru, e, alts));
-    blocks.push(urlBlock(alts.en, e, alts));
+    if (alts.en) blocks.push(urlBlock(alts.en, e, alts));
   }
   return [
     `<?xml version="1.0" encoding="UTF-8"?>`,
@@ -224,8 +230,8 @@ async function writeVideoSitemap() {
   if (existsSync(distDir)) {
     if (!existsSync(distDir)) mkdirSync(distDir, { recursive: true });
     writeFileSync(resolve("dist/sitemap.xml"), xml);
-    console.log(`sitemap.xml written to public/ and dist/ (${all.length * 2} URLs)`);
+    console.log(`sitemap.xml written to public/ and dist/ (${blocks_count(all)} URLs)`);
   } else {
-    console.log(`sitemap.xml written to public/ (${all.length * 2} URLs)`);
+    console.log(`sitemap.xml written to public/ (${blocks_count(all)} URLs)`);
   }
 })();

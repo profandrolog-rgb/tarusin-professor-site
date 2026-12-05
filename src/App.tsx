@@ -9,6 +9,22 @@ import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 import { diseaseLoader, diseaseStaticPaths } from "./loaders/diseaseLoader";
 import { parentsLoader } from "./loaders/parentsLoader";
+import {
+  materialLoader,
+  materialStaticPaths,
+  materialStaticPathsEn,
+  selfCheckLoader,
+  selfCheckStaticPaths,
+  selfCheckStaticPathsEn,
+  blogLoader,
+  teamLoader,
+  qaLoader,
+  clinicalCasesLoader,
+  travelNotesLoader,
+  videoCasesLoader,
+} from "./loaders/publicContentLoader";
+
+const diseaseStaticPathsEn = async () => (await diseaseStaticPaths()).map((p) => `/en${p}`);
 import { RouteErrorBoundary } from "./components/RouteErrorBoundary";
 
 // ---------------------------------------------------------------------------
@@ -153,7 +169,7 @@ const EnRoot = () => (
 const ruPublicChildren: RouteRecord[] = [
   { index: true, Component: Index },
   { path: "for-parents", lazy: lazyForParents, entry: "src/pages/ForParents.tsx", loader: parentsLoader as any },
-  { path: "for-parents/materials/:slug", lazy: lazyParentsMaterialLanding, entry: "src/pages/ParentsMaterialLanding.tsx" },
+  { path: "for-parents/materials/:slug", lazy: lazyParentsMaterialLanding, entry: "src/pages/ParentsMaterialLanding.tsx", loader: materialLoader as any, getStaticPaths: materialStaticPaths },
   {
     path: "for-parents/:slug",
     lazy: lazyDiseaseDetail,
@@ -170,32 +186,32 @@ const ruPublicChildren: RouteRecord[] = [
   { path: "contacts", lazy: lazyContacts, entry: "src/pages/Contacts.tsx" },
   { path: "publications", lazy: lazyPublications, entry: "src/pages/Publications.tsx" },
   { path: "methodologies", lazy: lazyMethodologies, entry: "src/pages/Methodologies.tsx" },
-  { path: "travel-notes", lazy: lazyTravelNotes, entry: "src/pages/TravelNotes.tsx" },
+  { path: "travel-notes", lazy: lazyTravelNotes, entry: "src/pages/TravelNotes.tsx", loader: travelNotesLoader as any },
   { path: "masterclasses", lazy: lazyMasterclasses, entry: "src/pages/Masterclasses.tsx" },
-  { path: "clinical-cases", lazy: lazyClinicalCases, entry: "src/pages/ClinicalCases.tsx" },
-  { path: "blog", lazy: lazyBlog, entry: "src/pages/Blog.tsx" },
-  { path: "video-cases", lazy: lazyVideoCases, entry: "src/pages/VideoCases.tsx" },
-  { path: "team", lazy: lazyTeam, entry: "src/pages/Team.tsx" },
-  { path: "qa", lazy: lazyQA, entry: "src/pages/QA.tsx" },
+  { path: "clinical-cases", lazy: lazyClinicalCases, entry: "src/pages/ClinicalCases.tsx", loader: clinicalCasesLoader as any },
+  { path: "blog", lazy: lazyBlog, entry: "src/pages/Blog.tsx", loader: blogLoader as any },
+  { path: "video-cases", lazy: lazyVideoCases, entry: "src/pages/VideoCases.tsx", loader: videoCasesLoader as any },
+  { path: "team", lazy: lazyTeam, entry: "src/pages/Team.tsx", loader: teamLoader as any },
+  { path: "qa", lazy: lazyQA, entry: "src/pages/QA.tsx", loader: qaLoader as any },
   { path: "research", lazy: lazyResearch, entry: "src/pages/Research.tsx" },
   { path: "privacy-policy", lazy: lazyPrivacy, entry: "src/pages/PrivacyPolicy.tsx" },
   { path: "consent", lazy: lazyConsent, entry: "src/pages/Consent.tsx" },
   { path: "results", lazy: lazyResults, entry: "src/pages/Results.tsx" },
   { path: "self-check", lazy: lazySelfCheck, entry: "src/pages/SelfCheck.tsx" },
-  { path: "self-check/:slug", lazy: lazySelfCheckDetail, entry: "src/pages/SelfCheckDetail.tsx" },
+  { path: "self-check/:slug", lazy: lazySelfCheckDetail, entry: "src/pages/SelfCheckDetail.tsx", loader: selfCheckLoader as any, getStaticPaths: selfCheckStaticPaths },
   { path: "video", lazy: lazyVideoHub, entry: "src/pages/VideoHub.tsx" },
   { path: "video/search", lazy: lazyVideoSearch, entry: "src/pages/VideoSearchPage.tsx" },
   { path: "video/rubric/:slug", lazy: lazyVideoRubric, entry: "src/pages/VideoRubricPage.tsx" },
   { path: "video/:slug", lazy: lazyVideoDetail, entry: "src/pages/VideoDetailPage.tsx" },
 ];
 
-// Английские роуты — обслуживаются как SPA (без SSG-пре-рендеринга),
-// чтобы не дублировать 70+ страниц. Тоже ленивые.
+// Английские роуты — тоже пре-рендерятся (с теми же loaders и getStaticPaths).
+// Непереведённые EN-страницы получают noindex в PageMeta (src/lib/englishSeo.ts).
 const enPublicChildren: RouteRecord[] = [
   { index: true, Component: Index, entry: "src/pages/Index.tsx" },
-  { path: "for-parents", lazy: lazyForParents, entry: "src/pages/ForParents.tsx" },
-  { path: "for-parents/materials/:slug", lazy: lazyParentsMaterialLanding, entry: "src/pages/ParentsMaterialLanding.tsx" },
-  { path: "for-parents/:slug", lazy: lazyDiseaseDetail, entry: "src/pages/DiseaseDetailPage.tsx" },
+  { path: "for-parents", lazy: lazyForParents, entry: "src/pages/ForParents.tsx", loader: parentsLoader as any },
+  { path: "for-parents/materials/:slug", lazy: lazyParentsMaterialLanding, entry: "src/pages/ParentsMaterialLanding.tsx", loader: materialLoader as any, getStaticPaths: materialStaticPathsEn },
+  { path: "for-parents/:slug", lazy: lazyDiseaseDetail, entry: "src/pages/DiseaseDetailPage.tsx", loader: diseaseLoader as any, getStaticPaths: diseaseStaticPathsEn },
   { path: "for-doctors", lazy: lazyForDoctors, entry: "src/pages/ForDoctors.tsx" },
   { path: "for-doctors/research", lazy: lazyForDoctorsResearchList, entry: "src/pages/ForDoctorsResearchList.tsx" },
   { path: "for-doctors/research/:slug", lazy: lazyForDoctorsResearchDetail, entry: "src/pages/ForDoctorsResearchDetail.tsx" },
@@ -205,19 +221,19 @@ const enPublicChildren: RouteRecord[] = [
   { path: "contacts", lazy: lazyContacts, entry: "src/pages/Contacts.tsx" },
   { path: "publications", lazy: lazyPublications, entry: "src/pages/Publications.tsx" },
   { path: "methodologies", lazy: lazyMethodologies, entry: "src/pages/Methodologies.tsx" },
-  { path: "travel-notes", lazy: lazyTravelNotes, entry: "src/pages/TravelNotes.tsx" },
+  { path: "travel-notes", lazy: lazyTravelNotes, entry: "src/pages/TravelNotes.tsx", loader: travelNotesLoader as any },
   { path: "masterclasses", lazy: lazyMasterclasses, entry: "src/pages/Masterclasses.tsx" },
-  { path: "clinical-cases", lazy: lazyClinicalCases, entry: "src/pages/ClinicalCases.tsx" },
-  { path: "blog", lazy: lazyBlog, entry: "src/pages/Blog.tsx" },
-  { path: "video-cases", lazy: lazyVideoCases, entry: "src/pages/VideoCases.tsx" },
-  { path: "team", lazy: lazyTeam, entry: "src/pages/Team.tsx" },
-  { path: "qa", lazy: lazyQA, entry: "src/pages/QA.tsx" },
+  { path: "clinical-cases", lazy: lazyClinicalCases, entry: "src/pages/ClinicalCases.tsx", loader: clinicalCasesLoader as any },
+  { path: "blog", lazy: lazyBlog, entry: "src/pages/Blog.tsx", loader: blogLoader as any },
+  { path: "video-cases", lazy: lazyVideoCases, entry: "src/pages/VideoCases.tsx", loader: videoCasesLoader as any },
+  { path: "team", lazy: lazyTeam, entry: "src/pages/Team.tsx", loader: teamLoader as any },
+  { path: "qa", lazy: lazyQA, entry: "src/pages/QA.tsx", loader: qaLoader as any },
   { path: "research", lazy: lazyResearch, entry: "src/pages/Research.tsx" },
   { path: "privacy-policy", lazy: lazyPrivacy, entry: "src/pages/PrivacyPolicy.tsx" },
   { path: "consent", lazy: lazyConsent, entry: "src/pages/Consent.tsx" },
   { path: "results", lazy: lazyResults, entry: "src/pages/Results.tsx" },
   { path: "self-check", lazy: lazySelfCheck, entry: "src/pages/SelfCheck.tsx" },
-  { path: "self-check/:slug", lazy: lazySelfCheckDetail, entry: "src/pages/SelfCheckDetail.tsx" },
+  { path: "self-check/:slug", lazy: lazySelfCheckDetail, entry: "src/pages/SelfCheckDetail.tsx", loader: selfCheckLoader as any, getStaticPaths: selfCheckStaticPathsEn },
   { path: "video", lazy: lazyVideoHub, entry: "src/pages/VideoHub.tsx" },
   { path: "video/search", lazy: lazyVideoSearch, entry: "src/pages/VideoSearchPage.tsx" },
   { path: "video/rubric/:slug", lazy: lazyVideoRubric, entry: "src/pages/VideoRubricPage.tsx" },

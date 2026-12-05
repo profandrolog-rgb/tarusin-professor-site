@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLoaderData } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -36,7 +36,9 @@ export default function Team() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<TeamMember | null>(null);
 
-  const { data: members = [], isLoading } = useQuery({
+  const teamLoaderData = useLoaderData() as { members?: TeamMember[] | null } | undefined;
+  const loaderMembers = teamLoaderData?.members ?? undefined;
+  const { data: queryMembers, isLoading: membersLoading } = useQuery({
     queryKey: ["team-members"],
     queryFn: async () => {
       const { data, error } = await supabase.from("team_members").select("*").order("sort_order", { ascending: true });
@@ -44,6 +46,8 @@ export default function Team() {
       return data as TeamMember[];
     },
   });
+  const members: TeamMember[] = queryMembers ?? loaderMembers ?? [];
+  const isLoading = membersLoading && !loaderMembers;
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {

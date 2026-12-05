@@ -7,9 +7,8 @@ import { mcpPlugin } from "@lovable.dev/mcp-js/stacks/supabase/vite";
 import { devServerBridgePlugin } from "@lovable.dev/vite-plugin-dev-server-bridge";
 import { hmrGatePlugin } from "@lovable.dev/vite-plugin-hmr-gate";
 
-// Пути, которые НЕ нужно пре-рендерить: приватные разделы, SPA-страницы,
-// динамические ссылки и английская ветка. Это резко сокращает работу SSG
-// на Timeweb и не влияет на публичные SEO-страницы русского сайта.
+// Пути, которые НЕ нужно пре-рендерить: приватные и служебные разделы.
+// Английская ветка пре-рендерится: каждый URL из sitemap обязан иметь свой HTML.
 const isExcludedFromSsg = (pathName: string) =>
   pathName === "/auth" ||
   pathName.startsWith("/.lovable/") ||
@@ -18,9 +17,7 @@ const isExcludedFromSsg = (pathName: string) =>
   pathName.startsWith("/admin/") ||
   pathName === "/cabinet" ||
   pathName.startsWith("/cabinet/") ||
-  pathName.startsWith("/p/") ||
-  pathName === "/en" ||
-  pathName.startsWith("/en/");
+  pathName.startsWith("/p/");
 
 // URL, ANON-ключ и PROJECT_ID читаются из .env / переменных окружения хостинга
 // (Timeweb). Здесь их НЕ хардкодим, иначе не переключиться на прокси

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams, Navigate } from "react-router-dom";
+import { Link, useLoaderData, useParams, Navigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -44,9 +44,12 @@ const ParentsMaterialLanding = () => {
   const { i18n } = useTranslation();
   const isEn = i18n.language === "en";
 
-  const [item, setItem] = useState<ParentsMaterial | null>(null);
-  const [related, setRelated] = useState<ParentsMaterial[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Данные сборки (SSG) — первый кадр; клиентский запрос затем их обновляет.
+  const materialLoaderData = useLoaderData() as { item?: ParentsMaterial | null; related?: ParentsMaterial[] } | undefined;
+  const initialItem = materialLoaderData?.item && materialLoaderData.item.slug === slug ? materialLoaderData.item : null;
+  const [item, setItem] = useState<ParentsMaterial | null>(initialItem);
+  const [related, setRelated] = useState<ParentsMaterial[]>(initialItem ? materialLoaderData?.related ?? [] : []);
+  const [loading, setLoading] = useState(!initialItem);
   const [notFound, setNotFound] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
@@ -61,7 +64,7 @@ const ParentsMaterialLanding = () => {
 
     let cancelled = false;
     (async () => {
-      setLoading(true);
+      if (!initialItem) setLoading(true);
       const { data } = await supabase
         .from("parents_materials" as any)
         .select("*")

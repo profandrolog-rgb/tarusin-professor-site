@@ -4,7 +4,7 @@ import DOMPurify from "dompurify";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { Link } from "react-router-dom";
+import { Link, useLoaderData } from "react-router-dom";
 import { ArrowLeft, Plus, Edit2, Trash2, Eye, EyeOff, MessageSquare, Send, Check, X, Loader2, Upload, ArrowUp, ArrowDown, ChevronDown, ChevronUp, ThumbsUp, ThumbsDown, Move, LayoutGrid, List as ListIcon, Image as ImageIcon } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
 import JsonLd from "@/components/JsonLd";
@@ -113,7 +113,10 @@ const Blog = () => {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [lightboxUrl]);
 
-  const { data: posts = [], isLoading } = useQuery({
+  // Данные сборки (SSG): показываем их, пока клиентский запрос не ответил.
+  const blogLoaderData = useLoaderData() as { posts?: BlogPost[] | null } | undefined;
+  const loaderPosts = blogLoaderData?.posts ?? undefined;
+  const { data: queryPosts, isLoading: postsLoading } = useQuery({
     queryKey: ["blog-posts"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -124,6 +127,8 @@ const Blog = () => {
       return data as BlogPost[];
     },
   });
+  const posts: BlogPost[] = queryPosts ?? loaderPosts ?? [];
+  const isLoading = postsLoading && !loaderPosts;
 
   const { data: allPostImages = [] } = useQuery({
     queryKey: ["blog-post-images"],

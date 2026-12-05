@@ -1,4 +1,5 @@
-import { useParams, Link, Navigate } from "react-router-dom";
+import { useParams, Link, Navigate, useLoaderData } from "react-router-dom";
+import type { SelfCheckLoaderData } from "@/loaders/publicContentLoader";
 import { ArrowLeft } from "lucide-react";
 import { usePublicChecklists } from "@/hooks/useChecklists";
 import { Loader2 } from "lucide-react";
@@ -9,7 +10,11 @@ import Footer from "@/components/Footer";
 
 const SelfCheckDetail = () => {
   const { slug } = useParams<{ slug: string }>();
-  const { data: list, isLoading } = usePublicChecklists();
+  const { data: queryList, isLoading: queryLoading } = usePublicChecklists();
+  // Данные сборки (SSG) показываются, пока клиентский запрос не ответил.
+  const loaderData = useLoaderData() as SelfCheckLoaderData | undefined;
+  const list = queryList ?? loaderData?.checklists;
+  const isLoading = queryLoading && !loaderData?.checklists;
   if (isLoading) return <div className="min-h-screen flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
   const checklist = slug ? list?.find(c => c.slug === slug) : undefined;
 

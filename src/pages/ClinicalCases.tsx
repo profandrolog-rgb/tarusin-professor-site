@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { useHashOpen } from "@/hooks/useHashOpen";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, Plus, Loader2, Shield, ChevronDown, ChevronRight, Trash2, Edit, Image } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLoaderData } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -83,9 +83,11 @@ const categoryColors: Record<CaseCategory, string> = {
 const ClinicalCases = () => {
   const { i18n } = useTranslation();
   const isEn = i18n.language === "en";
-  const [cases, setCases] = useState<ClinicalCase[]>([]);
+  // Данные сборки (SSG) — первый кадр; клиентский запрос затем обновляет список.
+  const casesLoaderData = useLoaderData() as { cases?: ClinicalCase[] | null } | undefined;
+  const [cases, setCases] = useState<ClinicalCase[]>(() => casesLoaderData?.cases ?? []);
   const [caseImages, setCaseImages] = useState<Record<string, CaseImage[]>>({});
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !casesLoaderData?.cases);
   const [uploading, setUploading] = useState(false);
   const [expandedCases, setExpandedCases] = useState<Set<string>>(new Set());
   const [dialogOpen, setDialogOpen] = useState(false);

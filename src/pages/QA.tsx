@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { ArrowLeft, MessageCircle, Search } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLoaderData } from "react-router-dom";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -24,7 +24,8 @@ const QA = () => {
   const { t, i18n } = useTranslation();
   const isEn = i18n.language === "en";
 
-  const { data: questions = [] } = useQuery({
+  const qaLoaderData = useLoaderData() as { questions?: any[] | null } | undefined;
+  const { data: queryQuestions } = useQuery({
     queryKey: ["published-questions-all"],
     queryFn: async () => {
       const { data, error } = await supabase.from("questions_public" as any).select("*").eq("is_published", true).not("answer_text", "is", null).order("answered_at", { ascending: false });
@@ -33,6 +34,7 @@ const QA = () => {
     },
   });
 
+  const questions = queryQuestions ?? ((qaLoaderData?.questions ?? []) as NonNullable<typeof queryQuestions>);
   const filtered = questions.filter(q => q.question_text.toLowerCase().includes(search.toLowerCase()) || (q.answer_text && q.answer_text.toLowerCase().includes(search.toLowerCase())));
 
   const handleSubmitQuestion = async (e: React.FormEvent) => {

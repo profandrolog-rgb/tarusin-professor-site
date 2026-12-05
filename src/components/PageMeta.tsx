@@ -1,6 +1,7 @@
 import { Helmet } from "react-helmet-async";
 import { useLocation } from "react-router-dom";
 import { SITE_URL, getAlternates, getLangFromPath, stripLangPrefix } from "@/lib/i18nUrls";
+import { hasEnglishTranslation } from "@/lib/englishSeo";
 
 interface PageMetaProps {
   title: string;
@@ -44,6 +45,9 @@ const PageMeta = ({ title, description, path, image, type = "website", lang, key
   const url = `${SITE_URL}${canonicalPath}`;
 
   const alts = getAlternates(canonicalPath);
+  // EN-версия без перевода: не индексируется и не объявляется через hreflang.
+  const enTranslated = hasEnglishTranslation(normalized);
+  const robotsNoindex = noindex || (currentLang === "en" && !enTranslated);
   const ogImage = image || DEFAULT_IMAGE;
   const ogLocale = currentLang === "en" ? "en_US" : "ru_RU";
 
@@ -54,14 +58,14 @@ const PageMeta = ({ title, description, path, image, type = "website", lang, key
       {keywords && keywords.length > 0 && (
         <meta name="keywords" content={keywords.join(", ")} />
       )}
-      {noindex && <meta name="robots" content="noindex, follow" />}
+      {robotsNoindex && <meta name="robots" content="noindex, follow" />}
       <link rel="canonical" href={url} />
 
 
 
       {/* hreflang */}
       <link rel="alternate" hrefLang="ru" href={alts.ru} />
-      <link rel="alternate" hrefLang="en" href={alts.en} />
+      {enTranslated && <link rel="alternate" hrefLang="en" href={alts.en} />}
       <link rel="alternate" hrefLang="x-default" href={alts.xDefault} />
 
       <meta property="og:title" content={title} />

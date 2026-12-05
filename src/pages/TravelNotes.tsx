@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, Upload, Image, Trash2, Loader2, Shield, X, ChevronLeft, ChevronRight } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLoaderData } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -25,8 +25,10 @@ interface TravelPhoto {
 const TravelNotes = () => {
   const { i18n } = useTranslation();
   const isEn = i18n.language === "en";
-  const [photos, setPhotos] = useState<TravelPhoto[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Данные сборки (SSG) — первый кадр; клиентский запрос затем обновляет список.
+  const travelLoaderData = useLoaderData() as { photos?: TravelPhoto[] | null } | undefined;
+  const [photos, setPhotos] = useState<TravelPhoto[]>(() => travelLoaderData?.photos ?? []);
+  const [loading, setLoading] = useState(() => !travelLoaderData?.photos);
   const [uploading, setUploading] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);

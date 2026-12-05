@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, Play, Video, Trash2, Loader2, Shield, ThumbsUp, ThumbsDown, Plus, Link2, Pencil, X, ImagePlus } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLoaderData, useNavigate } from "react-router-dom";
 import "plyr/dist/plyr.css";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -85,8 +85,10 @@ interface VideoCase {
 const VideoCases = () => {
   const { i18n } = useTranslation();
   const isEn = i18n.language === "en";
-  const [cases, setCases] = useState<VideoCase[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Данные сборки (SSG) — первый кадр; клиентский запрос затем обновляет список.
+  const videoCasesLoaderData = useLoaderData() as { cases?: VideoCase[] | null } | undefined;
+  const [cases, setCases] = useState<VideoCase[]>(() => videoCasesLoaderData?.cases ?? []);
+  const [loading, setLoading] = useState(() => !videoCasesLoaderData?.cases);
   const [saving, setSaving] = useState(false);
   const [selectedVideo, setSelectedVideo] = useState<VideoCase | null>(null);
   const [addDialogOpen, setAddDialogOpen] = useState(false);
