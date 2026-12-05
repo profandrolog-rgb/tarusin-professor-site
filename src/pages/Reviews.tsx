@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "@/hooks/useAuth";
 import { useState, useEffect } from "react";
 import { toast } from "@/hooks/use-toast";
+import { trackGoal } from "@/lib/siteMetrics";
 
 import prodoctorovLogo from "@/assets/platforms/prodoctorov.png";
 import yandexHealthLogo from "@/assets/platforms/yandex-health.png";
@@ -181,7 +182,7 @@ const Reviews = () => {
                     : "За 42 года практики тысячи семей доверили мне здоровье своих детей. Каждый положительный отзыв — это история успешного лечения и благодарность, которая вдохновляет продолжать работу."
                   }
                 </p>
-                <Link to="/contacts"><Button size="lg" className="bg-accent hover:bg-accent/90 text-accent-foreground">{isEn ? "Book a Consultation" : "Записаться на консультацию"}</Button></Link>
+                <Link to="/contacts" onClick={() => trackGoal("click_booking")}><Button size="lg" className="bg-accent hover:bg-accent/90 text-accent-foreground">{isEn ? "Book a Consultation" : "Записаться на консультацию"}</Button></Link>
               </CardContent>
             </Card>
           </TabsContent>

@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useTranslation } from "react-i18next";
+import { trackGoal } from "@/lib/siteMetrics";
 
 const StickyBottomPanel = () => {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -32,6 +33,7 @@ const StickyBottomPanel = () => {
         question_text: formData.question.trim(),
       });
       if (error) throw error;
+      trackGoal("lead_submit", { form: "sticky_question" });
       toast({ title: t("sticky.questionSent"), description: t("sticky.questionSentDesc") });
       setFormData({ name: "", email: "", question: "" });
       setQuestionOpen(false);

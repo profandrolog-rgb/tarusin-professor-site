@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import ScoreScale from "./ScoreScale";
 import { levelInfo } from "@/data/checklists/levels";
+import { trackGoal } from "@/lib/siteMetrics";
 
 function getAnonymousId(): string {
   const KEY = "anonymous_id";
@@ -211,7 +212,7 @@ export default function ChecklistRunner({ checklist }: Props) {
 
                 {resultRule.level !== "low" && (
                   <Button asChild size="lg" className="w-full">
-                    <a href="/#contact">
+                    <a href="/#contact" onClick={() => trackGoal("click_booking")}>
                       <Calendar className="w-4 h-4 mr-2" /> Записаться на консультацию
                     </a>
                   </Button>

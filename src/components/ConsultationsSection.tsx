@@ -2,6 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Clock, MapPin, Phone, CheckCircle2, FileText, Stethoscope, Calendar } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { trackGoal } from "@/lib/siteMetrics";
 
 const ConsultationsSection = () => {
   const { t } = useTranslation();
@@ -16,6 +17,7 @@ const ConsultationsSection = () => {
   }));
 
   const scrollToContact = () => {
+    trackGoal("click_booking");
     const element = document.querySelector("#contact");
     if (element) element.scrollIntoView({ behavior: "smooth" });
   };

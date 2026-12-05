@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Loader2, Upload, X, FileText } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { trackGoal } from "@/lib/siteMetrics";
 
 interface ConsultationFormProps {
   userId: string;
@@ -111,6 +112,7 @@ export default function ConsultationForm({ userId, isEn, onCreated }: Consultati
         });
       }
 
+      trackGoal("consultation_submit", { form: "portal_consultation" });
       toast({ title: isEn ? "Consultation submitted!" : "Консультация отправлена!" });
       onCreated();
     } catch (err: any) {

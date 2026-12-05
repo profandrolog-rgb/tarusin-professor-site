@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CheckCircle, AlertTriangle, Info, ArrowRight, RotateCcw } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { trackGoal } from "@/lib/siteMetrics";
 
 const weights = [3, 2, 3, 2, 2, 3, 2, 2, 1, 2, 1, 2];
 
@@ -98,7 +99,7 @@ const DiagnosticChecklist = () => {
                   <p className="text-sm mb-3">{result.text}</p>
                   {result.level !== "low" && (
                     <Button asChild size="sm" className="mt-1">
-                      <a href="#contact">{t("nav.bookAppointmentFull")} <ArrowRight className="w-3 h-3 ml-1" /></a>
+                      <a href="#contact" onClick={() => trackGoal("click_booking")}>{t("nav.bookAppointmentFull")} <ArrowRight className="w-3 h-3 ml-1" /></a>
                     </Button>
                   )}
                 </div>

@@ -10,6 +10,7 @@ import DiseaseArticlesList from "@/components/parents/DiseaseArticlesList";
 import PublicationsList from "@/components/parents/PublicationsList";
 import PatientGuide from "@/components/parents/PatientGuide";
 import type { ParentsLoaderData } from "@/loaders/parentsLoader";
+import { trackGoal } from "@/lib/siteMetrics";
 
 const VALID_TABS = ["useful", "children", "adults", "guide", "publications"] as const;
 
@@ -73,7 +74,7 @@ const ForParents = () => {
             <p className="text-muted-foreground mb-8 max-w-xl mx-auto">
               {isEn ? "Come to me for a consultation and we'll figure everything out together" : "Приходите ко мне на консультацию, и мы всё решим"}
             </p>
-            <Link to="/#contact"><Button size="lg" className="bg-accent hover:bg-accent/90 text-accent-foreground">{isEn ? "Book an Appointment" : "Записаться на приём"}</Button></Link>
+            <Link to="/#contact" onClick={() => trackGoal("click_booking")}><Button size="lg" className="bg-accent hover:bg-accent/90 text-accent-foreground">{isEn ? "Book an Appointment" : "Записаться на приём"}</Button></Link>
           </div>
         </section>
       </div>

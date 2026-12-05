@@ -58,23 +58,31 @@
 
 
 
+    <!-- Аналитика не загружается в служебных и пациентских разделах. -->
+    <script>
+      var analyticsClosed = /^\/(?:admin|cabinet|p|portal|parent|s|auth|\.lovable)(?:\/|$)/.test(location.pathname);
+      window.__TARUSIN_ANALYTICS_CLOSED__ = analyticsClosed;
+      window["ga-disable-G-5M2VCL4QN5"] = analyticsClosed;
+      window["disableYaCounter107724120"] = analyticsClosed;
+    </script>
+
     <!-- Yandex.Metrika counter -->
     <script type="text/javascript">
-      if (location.hostname !== "localhost" && !location.hostname.startsWith("id-preview--")) {
+      if (!window.__TARUSIN_ANALYTICS_CLOSED__ && location.hostname !== "localhost" && !location.hostname.startsWith("id-preview--")) {
         (function(m,e,t,r,i,k,a){
           m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
           m[i].l=1*new Date();
           for (var j = 0; j < document.scripts.length; j++) {if (document.scripts[j].src === r) { return; }}
           k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)
         })(window, document,'script','https://mc.yandex.ru/metrika/tag.js?id=107724120', 'ym');
-        ym(107724120, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.referrer, url: location.href, accurateTrackBounce:true, trackLinks:true});
+        ym(107724120, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.referrer.split(/[?#]/, 1)[0], url: location.origin + location.pathname, accurateTrackBounce:true, trackLinks:true});
       }
     </script>
     <!-- /Yandex.Metrika counter -->
 
     <!-- Google tag (gtag.js) -->
     <script>
-      if (location.hostname !== "localhost" && !location.hostname.startsWith("id-preview--")) {
+      if (!window.__TARUSIN_ANALYTICS_CLOSED__ && location.hostname !== "localhost" && !location.hostname.startsWith("id-preview--")) {
         var googleTag = document.createElement("script");
         googleTag.async = true;
         googleTag.src = "https://www.googletagmanager.com/gtag/js?id=G-5M2VCL4QN5";
@@ -82,7 +90,7 @@
         window.dataLayer = window.dataLayer || [];
         function gtag(){dataLayer.push(arguments);}
         gtag('js', new Date());
-        gtag('config', 'G-5M2VCL4QN5');
+        gtag('config', 'G-5M2VCL4QN5', { send_page_view: false });
       }
     </script>
     <meta name="google-site-verification" content="j93yeu4lZVoOGHe0Okb_aaTNOgCmzW47uCbTjcI6tF8" />
@@ -91,7 +99,6 @@
   </head>
 
   <body>
-    <noscript><div><img src="https://mc.yandex.ru/watch/107724120" style="position:absolute; left:-9999px;" alt="" /></div></noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

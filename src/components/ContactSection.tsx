@@ -10,6 +10,7 @@ import { MapPin, Phone, Clock, Send, CheckCircle, Navigation, Train, Bus } from 
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
+import { trackGoal } from "@/lib/siteMetrics";
 
 interface TransportRoute { name: string; time: string; detail: string; }
 interface BusRoute { number: string; detail: string; }
@@ -132,6 +133,7 @@ const ContactSection = () => {
 
       if (error) throw error;
 
+      trackGoal("consultation_submit", { form: "contact_section" });
       setIsSubmitted(true);
       toast({ title: t("contact.sent"), description: t("contact.sentDesc") });
       setTimeout(() => { setFormData({ name: "", email: "", phone: "", message: "" }); setAgreed(false); setIsSubmitted(false); }, 3000);

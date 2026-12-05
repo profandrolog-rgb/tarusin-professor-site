@@ -24,6 +24,7 @@ import {
   pagesLabel,
 } from "@/lib/parentsMaterialsBucket";
 import { SITE_URL } from "@/lib/i18nUrls";
+import { trackGoal } from "@/lib/siteMetrics";
 
 const audienceLabelRu: Record<string, string> = {
   parent: "Памятка для родителей",
@@ -192,6 +193,7 @@ const ParentsMaterialLanding = () => {
         referrer: typeof document !== "undefined" ? document.referrer || null : null,
       } as any);
       if (error) throw error;
+      trackGoal("lead_submit", { form: "parents_material" });
       try { window.localStorage.setItem(unlockKey(item.id), "1"); } catch { /* ignore */ }
       setUnlocked(true);
       toast.success(isEn ? "Thanks! Starting download…" : "Спасибо! Начинаю скачивание…");
@@ -382,7 +384,7 @@ const ParentsMaterialLanding = () => {
           <p className="text-muted-foreground mb-4">
             {isEn ? "Book a consultation and we'll figure everything out together." : "Приходите ко мне на консультацию, и мы всё решим."}
           </p>
-          <Link to="/#contact">
+          <Link to="/#contact" onClick={() => trackGoal("click_booking")}>
             <Button size="lg" className="bg-accent hover:bg-accent/90 text-accent-foreground">
               {isEn ? "Book an Appointment" : "Записаться на приём"}
             </Button>

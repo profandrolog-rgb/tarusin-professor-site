@@ -9,6 +9,7 @@ import { Clock, Users, BookOpen, GraduationCap, Send, CheckCircle, ChevronLeft, 
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "react-i18next";
 import useEmblaCarousel from "embla-carousel-react";
+import { trackGoal } from "@/lib/siteMetrics";
 
 const CoursesSection = () => {
   const { toast } = useToast();
@@ -40,6 +41,7 @@ const CoursesSection = () => {
   const scrollNext = useCallback(() => emblaApi?.scrollNext(), [emblaApi]);
 
   const scrollToContact = () => {
+    trackGoal("click_booking");
     const element = document.querySelector("#contact");
     if (element) element.scrollIntoView({ behavior: "smooth" });
   };

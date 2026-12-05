@@ -13,6 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "react-i18next";
 import PageMeta from "@/components/PageMeta";
 import JsonLd from "@/components/JsonLd";
+import { trackGoal } from "@/lib/siteMetrics";
 
 const QA = () => {
   const [search, setSearch] = useState("");
@@ -44,6 +45,7 @@ const QA = () => {
     try {
       const { error } = await supabase.from("questions").insert({ author_name: formData.name.trim(), author_email: formData.email.trim(), question_text: formData.question.trim() });
       if (error) throw error;
+      trackGoal("lead_submit", { form: "qa_question" });
       toast({ title: t("sticky.questionSent"), description: t("sticky.questionSentDesc") });
       setFormData({ name: "", email: "", question: "" });
       setQuestionOpen(false);

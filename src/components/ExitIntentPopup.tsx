@@ -9,6 +9,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { CalendarCheck, Phone } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { trackGoal } from "@/lib/siteMetrics";
 
 const STORAGE_KEY = "exit_popup_shown";
 const COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24h
@@ -39,6 +40,7 @@ const ExitIntentPopup = () => {
   }, [show]);
 
   const scrollToContact = () => {
+    trackGoal("click_booking");
     setOpen(false);
     setTimeout(() => {
       document.querySelector("#contact")?.scrollIntoView({ behavior: "smooth" });

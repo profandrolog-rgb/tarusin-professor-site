@@ -27,3 +27,11 @@
 - Edge functions that call AI models return their SSE `Response` immediately and run model attempts inside the stream with heartbeats (`ai-chat`, `ai-council`), so no gateway or client sees a silent connection.
 - Visit protocol save is single-flight: a save requested while one is running is queued once and runs after it, so a late response cannot write an older protocol.
 - The api2 Cloudflare Worker uses only HTTPS upstreams (requests carry user JWTs and patient data) and gives each read attempt an 8 s timeout.
+
+## Аналитика сайта
+
+- Публичная аналитика находится в `src/lib/siteMetrics.ts` и подключается в `src/RootLayout.tsx`; начальный запрет загрузки счётчиков — в `index.html`. Каталог `src/lib/analytics/` относится только к административной аналитике клиники и не используется для целей сайта.
+- Закрытые префиксы: `/admin`, `/cabinet`, `/p`, `/portal`, `/parent`, `/s`, `/auth`, `/.lovable`. На первой загрузке там Яндекс Метрика и GA4 не инициализируются; при SPA-переходе сбор обеих систем отключается. `/en` — публичный маршрут.
+- Первый просмотр Метрики отправляет `init`; GA4 настроен с `send_page_view:false`, его первый и SPA-просмотры отправляет `siteMetrics.ts`. Повторный публичный маршрут после закрытого снова отправляет просмотр.
+- Цели в обеих системах: `consultation_submit`, `lead_submit`, `click_phone`, `click_telegram`, `click_whatsapp`, `click_max`, `click_email`, `click_youtube`, `click_booking`. Отправки форм отмечаются только после успешного ответа сервера.
+- В параметрах разрешены только публичный `page` без query/hash и статический тип `form`. Не передавать имена, телефоны, e-mail, тексты форм, идентификаторы пациентов, токены или другие персональные данные.

@@ -8,6 +8,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useTranslation } from "react-i18next";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { trackGoal } from "@/lib/siteMetrics";
 
 const Header = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -157,7 +158,7 @@ const Header = () => {
           <div className="flex items-center gap-2">
             <LanguageSwitcher />
             <ThemeToggle />
-            <Link to="/contacts">
+            <Link to="/contacts" onClick={() => trackGoal("click_booking")}>
               <Button className="hidden sm:flex bg-accent hover:bg-accent/90 text-accent-foreground">
                 {t("nav.bookAppointment")}
               </Button>
@@ -189,7 +190,7 @@ const Header = () => {
                   {item.label}
                 </Link>
               ))}
-              <Link to="/contacts" onClick={() => setIsMenuOpen(false)}>
+              <Link to="/contacts" onClick={() => { trackGoal("click_booking"); setIsMenuOpen(false); }}>
                 <Button className="mt-2 w-full bg-accent hover:bg-accent/90 text-accent-foreground">
                   {t("nav.bookAppointmentFull")}
                 </Button>

@@ -1,5 +1,5 @@
-import { Outlet, useNavigation } from "react-router-dom";
-import { Suspense, useEffect } from "react";
+import { Outlet, useLocation, useNavigation } from "react-router-dom";
+import { Suspense, useEffect, useRef } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -13,6 +13,7 @@ import AdminPressFeedback from "@/components/admin/AdminPressFeedback";
 import AiActivityDock from "@/components/AiActivityDock";
 import { installAiActivityHooks } from "@/lib/installAiActivityHooks";
 import { scheduleBackendKeepAlive } from "@/lib/backendKeepAlive";
+import { createSiteMetricsTracker, installSiteLinkTracking } from "@/lib/siteMetrics";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -54,7 +55,19 @@ const NavigationBar = () => {
 };
 
 const RootLayout = () => {
-  useEffect(() => { installAiActivityHooks(); scheduleBackendKeepAlive(); }, []);
+  const location = useLocation();
+  const metricsRef = useRef<ReturnType<typeof createSiteMetricsTracker> | null>(null);
+
+  useEffect(() => {
+    if (!metricsRef.current) metricsRef.current = createSiteMetricsTracker();
+    metricsRef.current.trackLocation(location.pathname, document.title);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    installAiActivityHooks();
+    scheduleBackendKeepAlive();
+    return installSiteLinkTracking();
+  }, []);
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
