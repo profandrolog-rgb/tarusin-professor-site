@@ -124,8 +124,9 @@ describe("потоковые ИИ-функции в бою: api3 первым", 
     await cascadeFetch(c, f as any, "/functions/v1/ai-chat", { method: "POST", body: "{}" });
     expect((f.mock.calls[0] as any[])[0]).toBe(API3 + "/functions/v1/ai-chat");
   });
-  it("api3 down — текущий Яндекс-шлюз", async () => {
-    const c = prod(YANDEX2_HOST);
+  it("api3 не прошёл свежую проверку — текущий Яндекс-шлюз", async () => {
+    // Старая пометка «недоступен» для потоков не учитывается: решает свежая проверка api3.
+    const c = prod(YANDEX2_HOST, async (b) => b !== API3);
     c.markDown(API3, "send");
     const f = vi.fn(async () => ok());
     await cascadeFetch(c, f as any, "/functions/v1/ai-council", { method: "POST", body: "{}" });

@@ -106,3 +106,25 @@ describe("вход и обновление сессии при недоступ�
     expect(f).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("потоковые ИИ-функции на боевом сайте", () => {
+  it("api3 проверяется заново и выбирается, даже если был помечен недоступным", async () => {
+    const { API3, productionSupports } = await import("@/lib/cascadeRoutes");
+    const probe = vi.fn(async () => true);
+    const c = createCascade({ bases: [YANDEX1, YANDEX2, API3, API2], supports: productionSupports, probe });
+    c.markDown(API3, "send");
+    const f = vi.fn<typeof fetch>(async () => new Response("{}"));
+    await cascadeFetch(c, f, "/functions/v1/orchestrate-article", { method: "POST", body: "{}" });
+    expect(String(f.mock.calls[0][0])).toContain(API3);
+    expect(probe).toHaveBeenCalledWith(API3);
+  });
+
+  it("если api3 не прошёл свежую проверку — запасной маршрут", async () => {
+    const { API3, productionSupports } = await import("@/lib/cascadeRoutes");
+    const probe = vi.fn(async (b: string) => b !== API3);
+    const c = createCascade({ bases: [YANDEX1, YANDEX2, API3, API2], supports: productionSupports, probe });
+    const f = vi.fn<typeof fetch>(async () => new Response("{}"));
+    await cascadeFetch(c, f, "/functions/v1/clean-dictation", { method: "POST", body: "{}" });
+    expect(String(f.mock.calls[0][0])).toContain(YANDEX1);
+  });
+});

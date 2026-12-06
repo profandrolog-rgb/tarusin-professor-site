@@ -122,7 +122,7 @@ export function productionBasesWithDirect(hostname: string): string[] {
 }
 
 /** Функции, отдающие text/event-stream. */
-export const STREAMING_AI_FUNCTIONS = new Set(["ai-chat", "ai-council", "ai-agent", "orchestrate-article", "patient-chat", "format-disease-article"]);
+export const STREAMING_AI_FUNCTIONS = new Set(["ai-chat", "ai-council", "ai-agent", "orchestrate-article", "patient-chat", "format-disease-article", "clean-dictation"]);
 
 /** POST на потоковую ИИ-функцию (с учётом ?query). */
 export function isStreamingAiPost(method: string, path: string): boolean {
@@ -430,8 +430,12 @@ export async function cascadeFetch(
   } else {
     // Проверки идут параллельно, но ждём их строго по приоритету: если первый
     // маршрут ответил — не ждём самую медленную проверку остальных.
-    const live = cands.filter((b) => !c.isDown(b, "send"));
-    const checks = live.map((b) => (c.isVerified(b) ? Promise.resolve(true) : c.probe(b).catch(() => false)));
+    // Потоковые ИИ-функции: api3 проверяется заново, даже если его пометил
+    // недоступным чужой сбой. Шлюз Яндекса копит поток целиком и рвёт его
+    // через 150 с, поэтому уходить туда можно только при реальном отказе api3.
+    const streaming = isStreamingAiPost(method, path) && cands[0] === API3;
+    const live = cands.filter((b, i) => (streaming && i === 0) || !c.isDown(b, "send"));
+    const checks = live.map((b, i) => (c.isVerified(b) && !(streaming && i === 0) ? Promise.resolve(true) : c.probe(b).catch(() => false)));
     checks.forEach((p, i) => { void p.then((ok) => { if (!ok) c.markDown(live[i], "send"); }); });
     for (let i = 0; i < live.length; i++) {
       if (await checks[i]) { chosen = live[i]; break; }
