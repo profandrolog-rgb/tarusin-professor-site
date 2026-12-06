@@ -1,0 +1,1 @@
+- The RU-only pediatric appointment landing uses a build-time published-article loader and sitemap entry so crawlers receive real content; `src/lib/pediatricLanding.ts` controls clinic visibility and MedicalClinic JSON-LD together, and published reviews are reused without AggregateRating.

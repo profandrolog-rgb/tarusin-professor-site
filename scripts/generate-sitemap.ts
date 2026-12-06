@@ -22,6 +22,7 @@ interface SitemapEntry {
 
 const staticEntries: SitemapEntry[] = [
   { path: "/", changefreq: "weekly", priority: "1.0" },
+  { path: "/detskiy-urolog-androlog-moskva/", changefreq: "monthly", priority: "0.9" },
   { path: "/for-parents/", changefreq: "weekly", priority: "0.9" },
   { path: "/for-doctors/", changefreq: "weekly", priority: "0.8" },
   { path: "/team/", changefreq: "monthly", priority: "0.7" },

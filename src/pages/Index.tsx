@@ -19,6 +19,8 @@ import ResultsCTA from "@/components/ResultsCTA";
 import PatientJourney from "@/components/PatientJourney";
 import ExitIntentPopup from "@/components/ExitIntentPopup";
 import SmartSearch from "@/components/SmartSearch";
+import { Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 // JSON-LD: Physician + worksFor MedicalClinics. Рейтинг не публикуем без расчёта из отзывов.
 const jsonLd = {
   "@context": "https://schema.org",
@@ -74,6 +76,7 @@ const jsonLd = {
 };
 
 const Index = () => {
+  const { i18n } = useTranslation();
   return (
     <div className="min-h-screen bg-background pb-14">
       <PageMeta
@@ -97,6 +100,7 @@ const Index = () => {
         <ResultsCTA />
         <PatientJourney />
         <ConsultationsSection />
+        {i18n.language !== "en" && <div className="container mx-auto px-4 pb-6 text-center"><Link to="/detskiy-urolog-androlog-moskva/" className="text-primary hover:underline">детский уролог-андролог в Москве</Link></div>}
         <CoursesSection />
         <ReviewsSection />
         <QASection />

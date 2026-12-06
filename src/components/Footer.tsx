@@ -94,6 +94,7 @@ const Footer = () => {
             <h4 className="font-semibold mb-4">{t("footer.specializations")}</h4>
             <ul className="space-y-2 text-sm text-background/70">
               <li>{t("lang") === "en" ? "Pediatric Urology-Andrology" : "Детская урология-андрология"}</li>
+              {t("lang") !== "en" && <li><Link to="/detskiy-urolog-androlog-moskva/" className="hover:text-background hover:underline">детский уролог-андролог в Москве</Link></li>}
               <li>{t("lang") === "en" ? "Adult Urology" : "Урология взрослых"}</li>
               <li>{t("lang") === "en" ? "Pediatrics" : "Педиатрия"}</li>
               <li>{t("lang") === "en" ? "Microsurgery" : "Микрохирургия"}</li>

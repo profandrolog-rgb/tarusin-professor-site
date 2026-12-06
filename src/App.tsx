@@ -9,6 +9,7 @@ import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 import { diseaseLoader, diseaseStaticPaths } from "./loaders/diseaseLoader";
 import { parentsLoader } from "./loaders/parentsLoader";
+import { pediatricLandingLoader } from "./loaders/pediatricLandingLoader";
 import {
   materialLoader,
   materialStaticPaths,
@@ -46,6 +47,7 @@ const lazyMedia = page(() => import("./pages/Media"));
 const lazyVideos = page(() => import("./pages/Videos"));
 const lazyReviews = page(() => import("./pages/Reviews"));
 const lazyContacts = page(() => import("./pages/Contacts"));
+const lazyPediatricUrologist = page(() => import("./pages/PediatricUrologist"));
 const lazyPublications = page(() => import("./pages/Publications"));
 const lazyMethodologies = page(() => import("./pages/Methodologies"));
 const lazyTravelNotes = page(() => import("./pages/TravelNotes"));
@@ -168,6 +170,7 @@ const EnRoot = () => (
 // Index остаётся eager (LCP), остальные — lazy + entry (каждая в своём чанке).
 const ruPublicChildren: RouteRecord[] = [
   { index: true, Component: Index },
+  { path: "detskiy-urolog-androlog-moskva", lazy: lazyPediatricUrologist, entry: "src/pages/PediatricUrologist.tsx", loader: pediatricLandingLoader },
   { path: "for-parents", lazy: lazyForParents, entry: "src/pages/ForParents.tsx", loader: parentsLoader as any },
   { path: "for-parents/materials/:slug", lazy: lazyParentsMaterialLanding, entry: "src/pages/ParentsMaterialLanding.tsx", loader: materialLoader as any, getStaticPaths: materialStaticPaths },
   {

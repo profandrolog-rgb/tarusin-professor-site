@@ -21,7 +21,7 @@ interface Review {
   source: string;
 }
 
-const reviews: Review[] = [
+export const reviews: Review[] = [
   {
     name: "Отзыв родителя",
     nameEn: "Parent's review",
