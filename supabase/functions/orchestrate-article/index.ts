@@ -414,9 +414,13 @@ async function callModel(
   const maxTokens = maxTokensForPurpose(purpose);
   const heavyReasoning = /(gpt-5|claude-.*-opus|gemini-.*-pro|deepseek-r1|qwen.*max|grok-4)/i.test(model);
   const baseTimeout = purpose === "rewrite" ? 320_000 : purpose === "consolidate" ? 280_000 : 200_000;
-  const timeoutMs = baseTimeout + (heavyReasoning ? 60_000 : 0);
+  // Ревью: максимум 60 секунд на модель, без повторов при отказе провайдера.
+  // Арбитраж и переписывание сохраняют прежние лимиты для длинных статей.
+  const timeoutMs = purpose === "review" ? 60_000 : baseTimeout + (heavyReasoning ? 60_000 : 0);
   const fastTimeout = Math.min(timeoutMs, 180_000);
-  const attempts: Array<{ useReasoning: boolean; useJsonObject: boolean; useThroughput: boolean; maxTokens?: number; timeoutMs?: number }> = isQwenMax(model) ? [
+  const attempts: Array<{ useReasoning: boolean; useJsonObject: boolean; useThroughput: boolean; maxTokens?: number; timeoutMs?: number }> = purpose === "review" ? [
+    { useReasoning: !isQwenMax(model), useJsonObject: true, useThroughput: true, maxTokens: isQwenMax(model) ? Math.min(maxTokens, 10_000) : maxTokens, timeoutMs },
+  ] : isQwenMax(model) ? [
     // Qwen Max через общий пул Alibaba/OpenRouter часто уходит в 429/долгую очередь.
     // Не держим весь оркестратор: один быстрый проход, без reasoning и без backend-ретраев.
     { useReasoning: false, useJsonObject: true, useThroughput: true, maxTokens: Math.min(maxTokens, 10_000), timeoutMs: 75_000 },
@@ -439,7 +443,7 @@ async function callModel(
             return await invoke();
           } catch (e: any) {
             const m = String(e?.message || e);
-            if (!is429(m)) throw e;
+            if (purpose === "review" || !is429(m)) throw e;
             console.warn(`[orchestrator] qwen-max 429 — retry once in 8s`);
             recordAttempt({
               model, purpose, attempt: i + 1, duration_ms: Date.now() - startedAt,
@@ -461,7 +465,7 @@ async function callModel(
         model, purpose, attempt: i + 1, duration_ms: Date.now() - startedAt,
         ok: false, error_kind: classifyError(msg), error_message: msg.slice(0, 500),
       });
-      const retryable = !isQwenMax(model) && /empty content|empty response body|invalid JSON response|Unexpected end of JSON input|terminated|fetch failed|HTTP 5\d\d|INVALID_REQUEST_BODY|timeout after/i.test(msg);
+      const retryable = purpose !== "review" && !isQwenMax(model) && /empty content|empty response body|invalid JSON response|Unexpected end of JSON input|terminated|fetch failed|HTTP 5\d\d|INVALID_REQUEST_BODY|timeout after/i.test(msg);
       if (!retryable) break;
       console.warn(`[orchestrator] retry ${i + 1} for ${model}: ${msg.slice(0, 160)}`);
     }
