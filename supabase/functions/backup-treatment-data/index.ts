@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { isCronRequest } from "../_shared/cronAuth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -20,7 +21,6 @@ const TABLES = [
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const CRON_KEY = Deno.env.get("CRON_INVOKE_KEY") || "";
 const RETENTION_DAYS = 30;
 
 function admin() {
@@ -149,7 +149,7 @@ Deno.serve(async (req) => {
 
   try {
     const url = new URL(req.url);
-    const isCron = !!CRON_KEY && req.headers.get("x-cron-key") === CRON_KEY;
+    const isCron = await isCronRequest(req);
     const isAdmin = isCron || await isAdminFromAuth(req);
     if (!isAdmin) {
       return new Response(JSON.stringify({ error: "forbidden" }), {

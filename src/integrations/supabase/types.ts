@@ -7386,6 +7386,7 @@ export type Database = {
           severity_severe: number
         }[]
       }
+      cron_invoke_key: { Args: Record<PropertyKey, never>; Returns: string }
       delete_email: {
         Args: { message_id: number; queue_name: string }
         Returns: boolean
@@ -7540,6 +7541,7 @@ export type Database = {
       show_limit: { Args: Record<PropertyKey, never>; Returns: number }
       show_trgm: { Args: { "": string }; Returns: string[] }
       unaccent: { Args: { "": string }; Returns: string }
+      verify_cron_key: { Args: { p_key: string }; Returns: boolean }
       video_search_doc: {
         Args: {
           _faq: string[]

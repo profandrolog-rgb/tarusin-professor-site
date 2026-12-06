@@ -8,10 +8,11 @@
 // internal chain step — clients can't impersonate that.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { isCronRequest } from "../_shared/cronAuth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-key",
 };
 
 const STALE_MINUTES = 4;
@@ -19,12 +20,10 @@ const TARGET_FN = "analyze-documents-batch";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  const cronKey = Deno.env.get("CRON_INVOKE_KEY");
   const serviceKey0 = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const providedCron = req.headers.get("x-cron-key");
   const auth = req.headers.get("Authorization") || "";
   const bearer = auth.startsWith("Bearer ") ? auth.slice(7) : "";
-  const ok = (cronKey && providedCron === cronKey) || (serviceKey0 && bearer === serviceKey0);
+  const ok = (await isCronRequest(req)) || (serviceKey0 && bearer === serviceKey0);
   if (!ok) {
     return new Response(JSON.stringify({ error: "Forbidden" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   }

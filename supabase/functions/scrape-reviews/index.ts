@@ -1,3 +1,4 @@
+import { isCronRequest } from "../_shared/cronAuth.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
@@ -69,7 +70,26 @@ function extractFromMarkdown(markdown: string, config: PlatformConfig): { rating
     }
   }
 
+  // Отбрасываем явно неверные значения: рейтинг вне 0–5 не обновляем.
+  if (rating !== null) {
+    const n = Number(rating);
+    if (!Number.isFinite(n) || n <= 0 || n > 5) {
+      console.warn(`${config.logo_key}: rejected rating ${rating}; context: ${ratingContext(markdown)}`);
+      rating = null;
+    }
+  }
+
   return { rating, reviewCount };
+}
+
+function ratingContext(markdown: string): string {
+  const out: string[] = [];
+  const re = /(рейтинг|оценк|из 5|отзыв)/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(markdown)) && out.length < 8) {
+    out.push(markdown.slice(Math.max(0, m.index - 80), m.index + 80).replace(/\s+/g, " "));
+  }
+  return out.join(" | ");
 }
 
 Deno.serve(async (req) => {
@@ -79,8 +99,7 @@ Deno.serve(async (req) => {
 
   try {
     // Allow the scheduled cron key, service_role, or authenticated admin users
-    const cronKey = Deno.env.get("CRON_INVOKE_KEY");
-    const isCron = !!cronKey && req.headers.get("x-cron-key") === cronKey;
+    const isCron = await isCronRequest(req);
     const authHeader = req.headers.get("Authorization");
     if (!isCron && !authHeader?.startsWith("Bearer ")) {
       return new Response(

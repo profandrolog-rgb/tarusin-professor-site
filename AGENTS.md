@@ -45,3 +45,4 @@
 - Video sitemap: scripts/video-sitemap.ts; postbuild checks it.
 - SSG JSON-LD: src/lib/medicalSchema.ts; no invented descriptions or ratings.
 - RU landings share config: src/pages/AGENTS.md.
+- cron → edge: x-cron-key = public.cron_invoke_key() (private.cron_keys), проверка verify_cron_key (`_shared/cronAuth.ts`); ключей в cron.job не хранить.

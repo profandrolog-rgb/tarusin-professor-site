@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 async function invoke(headers: HeadersInit) {
   const source = readFileSync("supabase/functions/scrape-reviews/index.ts", "utf8")
-    .replace(/^import .*;\s*/m, "");
+    .replace(/^import .*;\s*/gm, "");
   const code = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   }).outputText;
@@ -28,6 +28,10 @@ async function invoke(headers: HeadersInit) {
     Response,
     fetch,
     createClient,
+    isCronRequest: async (req: Request) => {
+      const k = req.headers.get("x-cron-key");
+      return k === secrets.CRON_INVOKE_KEY || k === "synthetic-db-key";
+    },
     console,
   });
   if (!handler) throw new Error("Handler not registered");
@@ -54,6 +58,11 @@ describe("scrape-reviews authorization", () => {
     const { response, fetch } = await invoke({ Authorization: "Bearer synthetic-admin-jwt" });
     expect(response.status).toBe(200);
     expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("accepts the database cron key", async () => {
+    const { response } = await invoke({ "x-cron-key": "synthetic-db-key" });
+    expect(response.status).toBe(200);
   });
 
   it("does not let an incorrect cron key bypass authentication", async () => {
