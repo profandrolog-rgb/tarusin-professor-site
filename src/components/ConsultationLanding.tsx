@@ -67,7 +67,7 @@ export default function ConsultationLanding({ page }: { page: LandingPageConfig 
       </section>}
       {page.ultrasound && <section className="border-b border-border py-8">
         <h2 className="mb-5 text-2xl font-semibold">УЗИ</h2>
-        <p className="mb-4">Я делаю УЗИ сам. УЗИ репродуктивной системы — {landingPrices.find(p => p.name === "УЗИ репродуктивной системы")?.rubles.toLocaleString("ru-RU")} ₽.</p>
+        <p className="mb-4">Я выполняю УЗИ сам. УЗИ репродуктивной системы — {landingPrices.find(p => p.name === "УЗИ репродуктивной системы")?.rubles.toLocaleString("ru-RU")} ₽.</p>
         <ul className="space-y-2">{page.ultrasound.map(name => <li key={name}>{name}</li>)}</ul>
         <p className="mt-4 text-sm text-muted-foreground">Стоимость уточняйте по телефону</p>
       </section>}
