@@ -272,6 +272,38 @@ export default function DictationStudio({ onAssembled, initialTitle }: Props) {
 
   useEffect(() => () => { if (recordingRef.current) stopRecording(); }, []);
 
+  // восстановление последней диктовки после перезагрузки страницы
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const { data: u } = await supabase.auth.getUser();
+      if (!u?.user) return;
+      const { data } = await supabase
+        .from("article_dictations")
+        .select("id, fragments")
+        .eq("user_id", u.user.id)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (cancelled || !data) return;
+      const restored = (Array.isArray(data.fragments) ? data.fragments : []) as unknown as Fragment[];
+      if (!restored.length) return;
+      setFragments((prev) => (prev.length ? prev : restored));
+      setDictationId((prev) => prev ?? data.id);
+      fragIdxRef.current = Math.max(fragIdxRef.current, ...restored.map((f) => Number(f.idx) || 0));
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  const startNewDictation = () => {
+    if (recordingRef.current) return;
+    setFragments([]);
+    setDictationId(null);
+    fragIdxRef.current = 0;
+    assembleQueuedRef.current = false;
+    setError(null);
+  };
+
   const runAssemble = async (didArg?: string) => {
     const did = didArg ?? dictationId;
     const raw = fragments.map((f) => f.text).join("\n").trim();
@@ -359,6 +391,11 @@ export default function DictationStudio({ onAssembled, initialTitle }: Props) {
             {assembling ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Sparkles className="w-4 h-4 mr-1" />}
             {assembling ? "Собираю…" : "Собрать статью (Claude Opus 4.8)"}
           </Button>
+          {!recording && fragments.length > 0 && (
+            <Button variant="ghost" onClick={startNewDictation} disabled={assembling}>
+              Новая диктовка
+            </Button>
+          )}
         </div>
 
         {error && (
