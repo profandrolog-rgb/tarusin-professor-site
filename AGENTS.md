@@ -46,3 +46,4 @@
 - SSG JSON-LD: src/lib/medicalSchema.ts; no invented descriptions or ratings.
 - RU landings share config: src/pages/AGENTS.md.
 - cron → edge: x-cron-key = public.cron_invoke_key() (private.cron_keys), проверка verify_cron_key (`_shared/cronAuth.ts`); ключей в cron.job не хранить.
+- Streaming AI POSTs (`STREAMING_AI_FUNCTIONS`, incl. clean-dictation) go api3 first on production and re-probe api3 before every send, ignoring stale down marks: Yandex gateways buffer SSE to the end and cut at 150 s, so they are used only when api3 fails a fresh probe.
