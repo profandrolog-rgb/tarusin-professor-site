@@ -76,6 +76,11 @@ Deno.serve(async (req) => {
             body: JSON.stringify({
               model,
               temperature: 0.2,
+              // Без max_tokens OpenRouter резервирует оплату под максимальный ответ
+              // модели и отвечает 402 даже при достаточном для этой диктовки балансе.
+              // Причёсанный текст по длине близок к исходному: ~1 токен на 2 знака
+              // русского текста плюс запас.
+              max_tokens: Math.min(32_000, Math.max(2_000, Math.ceil(raw.length / 2 * 1.3))),
               messages: [
                 { role: "system", content: SYSTEM_PROMPT },
                 { role: "user", content: `Сырая диктовка:\n\n${raw}` },
@@ -83,8 +88,13 @@ Deno.serve(async (req) => {
             }),
           });
           if (!resp.ok) {
-            await resp.text();
-            send({ error: `Cleaner HTTP ${resp.status}` });
+            const body = await resp.text().catch(() => "");
+            console.error("[clean-dictation] upstream error", resp.status, body.slice(0, 500));
+            send({
+              error: resp.status === 402
+                ? "На счёте OpenRouter недостаточно средств для этой модели. Пополните баланс на openrouter.ai/settings/credits и повторите."
+                : `Cleaner HTTP ${resp.status}`,
+            });
             return;
           }
           const json = await resp.json();
