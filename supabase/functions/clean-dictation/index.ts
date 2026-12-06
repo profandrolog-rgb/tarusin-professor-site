@@ -54,46 +54,59 @@ Deno.serve(async (req) => {
     const model = "anthropic/claude-opus-5";
     const origin = req.headers.get("origin") || "https://tarusin.pro";
 
-    const resp = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${openrouterKey}`,
-        "Content-Type": "application/json",
-        "HTTP-Referer": origin,
-        "X-Title": "Tarusin.pro Dictation Cleanup",
+    // Длинная диктовка чистится десятки секунд: сразу отдаём SSE-поток с пингами,
+    // чтобы ни шлюз, ни nginx не оборвали «молчащее» соединение (раньше — 502 через ~30 с).
+    const enc = new TextEncoder();
+    const stream = new ReadableStream({
+      async start(controller) {
+        const send = (obj: unknown) => controller.enqueue(enc.encode(`data: ${JSON.stringify(obj)}\n\n`));
+        controller.enqueue(enc.encode(": start\n\n"));
+        const ping = setInterval(() => { try { controller.enqueue(enc.encode(": ping\n\n")); } catch { /* closed */ } }, 8000);
+        try {
+          const resp = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${openrouterKey}`,
+              "Content-Type": "application/json",
+              "HTTP-Referer": origin,
+              "X-Title": "Tarusin.pro Dictation Cleanup",
+            },
+            body: JSON.stringify({
+              model,
+              temperature: 0.2,
+              messages: [
+                { role: "system", content: SYSTEM_PROMPT },
+                { role: "user", content: `Сырая диктовка:\n\n${raw}` },
+              ],
+            }),
+          });
+          if (!resp.ok) {
+            await resp.text();
+            send({ error: `Cleaner HTTP ${resp.status}` });
+            return;
+          }
+          const json = await resp.json();
+          const cleaned = String(json?.choices?.[0]?.message?.content ?? "").trim();
+          if (!cleaned) { send({ error: "empty cleaner response" }); return; }
+          if (dictationId) {
+            await supabase
+              .from("article_dictations")
+              .update({ cleaned_dictation: cleaned, cleaning_model: model, status: "cleaned" })
+              .eq("id", dictationId);
+          }
+          send({ cleaned, model });
+        } catch (e) {
+          send({ error: String((e as Error).message ?? e) });
+        } finally {
+          clearInterval(ping);
+          try { controller.close(); } catch { /* closed */ }
+        }
       },
-      body: JSON.stringify({
-        model,
-        temperature: 0.2,
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: `Сырая диктовка:\n\n${raw}` },
-        ],
-      }),
     });
 
-    if (!resp.ok) {
-      const errText = await resp.text();
-      return new Response(JSON.stringify({ error: `Cleaner HTTP ${resp.status}`, detail: errText.slice(0, 500) }), {
-        status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-    const json = await resp.json();
-    const cleaned = String(json?.choices?.[0]?.message?.content ?? "").trim();
-    if (!cleaned) {
-      return new Response(JSON.stringify({ error: "empty cleaner response" }), { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-    }
-
-    // Сохраняем в БД, если передан dictationId (RLS отдаст только владельцу/админу)
-    if (dictationId) {
-      await supabase
-        .from("article_dictations")
-        .update({ cleaned_dictation: cleaned, cleaning_model: model, status: "cleaned" })
-        .eq("id", dictationId);
-    }
-
-    return new Response(JSON.stringify({ cleaned, model }), {
-      status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    return new Response(stream, {
+      status: 200,
+      headers: { ...corsHeaders, "Content-Type": "text/event-stream", "Cache-Control": "no-cache", "X-Accel-Buffering": "no" },
     });
   } catch (e) {
     return new Response(JSON.stringify({ error: String((e as Error).message ?? e) }), {

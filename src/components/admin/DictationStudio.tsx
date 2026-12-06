@@ -130,8 +130,15 @@ export default function DictationStudio({ onAssembled, initialTitle }: Props) {
         headers: { Authorization: `Bearer ${session?.access_token ?? ""}` },
         body: fd,
       });
-      const json = await resp.json();
-      if (!resp.ok) throw new Error(json?.error || `HTTP ${resp.status}`);
+      const text = await resp.text();
+      let json: any = null;
+      if ((resp.headers.get("content-type") || "").includes("text/event-stream")) {
+        const events = text.split("\n").filter((l) => l.startsWith("data: "));
+        if (events.length) json = JSON.parse(events[events.length - 1].slice(6));
+      } else {
+        try { json = JSON.parse(text); } catch { /* not json */ }
+      }
+      if (!resp.ok || !json || json.error || !json.cleaned) throw new Error(json?.error || `HTTP ${resp.status}`);
       let text = String(json.text || "").trim();
       if (!text) { setPendingFragments((n) => n - 1); return; }
 
@@ -290,8 +297,15 @@ export default function DictationStudio({ onAssembled, initialTitle }: Props) {
         headers: { Authorization: `Bearer ${session?.access_token ?? ""}`, "Content-Type": "application/json" },
         body: JSON.stringify({ raw: finalRaw, dictationId: did }),
       });
-      const json = await resp.json();
-      if (!resp.ok) throw new Error(json?.error || `HTTP ${resp.status}`);
+      const text = await resp.text();
+      let json: any = null;
+      if ((resp.headers.get("content-type") || "").includes("text/event-stream")) {
+        const events = text.split("\n").filter((l) => l.startsWith("data: "));
+        if (events.length) json = JSON.parse(events[events.length - 1].slice(6));
+      } else {
+        try { json = JSON.parse(text); } catch { /* not json */ }
+      }
+      if (!resp.ok || !json || json.error || !json.cleaned) throw new Error(json?.error || `HTTP ${resp.status}`);
       const cleaned: string = json.cleaned;
       onAssembled(cleaned, finalRaw);
       toast({ title: "Статья собрана и причёсана", description: "Текст вставлен в поле №1. Можно запускать ревью." });
