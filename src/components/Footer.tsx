@@ -96,6 +96,8 @@ const Footer = () => {
               <li>{t("lang") === "en" ? "Pediatric Urology-Andrology" : "Детская урология-андрология"}</li>
               {t("lang") !== "en" && <li><Link to="/detskiy-urolog-androlog-moskva/" className="hover:text-background hover:underline">детский уролог-андролог в Москве</Link></li>}
               {t("lang") !== "en" && <li><Link to="/urolog-androlog-moskva/" className="hover:text-background hover:underline">уролог-андролог в Москве</Link></li>}
+              {t("lang") !== "en" && <li><Link to="/detskiy-khirurg-moskva/" className="hover:text-background hover:underline">детский хирург в Москве</Link></li>}
+              {t("lang") !== "en" && <li><Link to="/uzi-moshonki-moskva/" className="hover:text-background hover:underline">УЗИ мошонки и яичек в Москве</Link></li>}
               <li>{t("lang") === "en" ? "Adult Urology" : "Урология взрослых"}</li>
               <li>{t("lang") === "en" ? "Pediatrics" : "Педиатрия"}</li>
               <li>{t("lang") === "en" ? "Microsurgery" : "Микрохирургия"}</li>

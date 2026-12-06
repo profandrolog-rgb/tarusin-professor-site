@@ -44,7 +44,7 @@ export default function ConsultationLanding({ page }: { page: LandingPageConfig 
       </div>
     </header>
     <main className="mx-auto max-w-4xl px-4">
-      <section className="border-b border-border py-8">
+      {page.topics.length > 0 && <section className="border-b border-border py-8">
         <h2 className="mb-5 text-2xl font-semibold">С чем обращаются</h2>
         <ul className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
           {page.topics.map(topic => {
@@ -55,11 +55,14 @@ export default function ConsultationLanding({ page }: { page: LandingPageConfig 
             </li>;
           })}
         </ul>
-      </section>
+      </section>}
       {page.operations && <section className="border-b border-border py-8">
-        <h2 className="mb-5 text-2xl font-semibold">Операции у взрослых</h2>
-        {page.operations.requiresInPersonConsultation && <p className="mb-4 font-semibold">Операции у взрослых — ТОЛЬКО после очной консультации, никогда без неё.</p>}
-        <ul className="grid gap-x-8 gap-y-3 sm:grid-cols-2">{page.operations.items.map(operation => <li key={operation.title}>{operation.title}</li>)}</ul>
+        <h2 className="mb-5 text-2xl font-semibold">{page.operations.heading ?? "Операции у взрослых"}</h2>
+        {page.operations.requiresInPersonConsultation && <p className="mb-4 font-semibold">{page.operations.notice ?? "Операции у взрослых — ТОЛЬКО после очной консультации, никогда без неё."}</p>}
+        <ul className="grid gap-x-8 gap-y-3 sm:grid-cols-2">{page.operations.items.map(operation => {
+          const article = page.operations?.linkArticles ? diseases.find(d => d.slug === operation.articleSlug) : undefined;
+          return <li key={operation.title}>{article ? <Link to={`/for-parents/${article.slug}/`} className="text-primary underline-offset-4 hover:underline">{operation.title}</Link> : operation.title}</li>;
+        })}</ul>
         {page.operations.pricing === "after-consultation" && <p className="mt-4 text-muted-foreground">Стоимость операций — по итогам консультации.</p>}
       </section>}
       {page.ultrasound && <section className="border-b border-border py-8">

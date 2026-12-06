@@ -95,7 +95,7 @@ const Index = () => {
         <ResultsCTA />
         <PatientJourney />
         <ConsultationsSection />
-        {i18n.language !== "en" && <div className="container mx-auto flex flex-wrap justify-center gap-x-6 gap-y-3 px-4 pb-6 text-center"><Link to="/detskiy-urolog-androlog-moskva/" className="text-primary hover:underline">детский уролог-андролог в Москве</Link><Link to="/urolog-androlog-moskva/" className="text-primary hover:underline">уролог-андролог в Москве</Link></div>}
+        {i18n.language !== "en" && <div className="container mx-auto flex flex-wrap justify-center gap-x-6 gap-y-3 px-4 pb-6 text-center"><Link to="/detskiy-urolog-androlog-moskva/" className="text-primary hover:underline">детский уролог-андролог в Москве</Link><Link to="/urolog-androlog-moskva/" className="text-primary hover:underline">уролог-андролог в Москве</Link><Link to="/detskiy-khirurg-moskva/" className="text-primary hover:underline">детский хирург в Москве</Link><Link to="/uzi-moshonki-moskva/" className="text-primary hover:underline">УЗИ мошонки и яичек в Москве</Link></div>}
         <CoursesSection />
         <ReviewsSection />
         <QASection />

@@ -9,6 +9,9 @@ export interface LandingPageConfig {
   introduction: string[];
   topics: LandingTopic[];
   operations?: {
+    heading?: string;
+    notice?: string;
+    linkArticles?: boolean;
     requiresInPersonConsultation: boolean;
     pricing: "after-consultation";
     items: LandingTopic[];
@@ -53,6 +56,51 @@ export const adultPage: LandingPageConfig = {
       { title: "Гинекомастия", articleSlug: "ginekomastiya" },
     ],
   },
+  ultrasound: [
+    "УЗИ полового члена с фармакодопплерографией", "УЗИ простаты", "УЗИ почек", "УЗИ мочевого пузыря",
+    "Комплексное УЗИ (яички, придатки, простата, семенной канатик, вены семенного канатика)",
+  ],
+};
+
+export const surgeonPage: LandingPageConfig = {
+  path: "/detskiy-khirurg-moskva/",
+  title: "Детский хирург в Москве — проф. Тарусин Д.И. | Консультация и операции",
+  description: "Детский хирург, профессор Тарусин Д.И. Операции у детей — только после очной консультации. Приём в Москве и онлайн. Консультация 10 000 ₽.",
+  h1: "Детский хирург в Москве",
+  introduction: [
+    "Я — Дмитрий Игоревич Тарусин, профессор, доктор медицинских наук. Уролог-андролог детский и взрослый, детский хирург, специалист УЗИ.",
+    "Принимаю в Москве в Клинике доктора Матара. Провожу и онлайн-консультации — записаться можно по тому же телефону.",
+  ],
+  topics: [],
+  operations: {
+    heading: "Операции у детей",
+    notice: "Операции — ТОЛЬКО после очной консультации, никогда без неё.",
+    linkArticles: true,
+    requiresInPersonConsultation: true,
+    pricing: "after-consultation",
+    items: [
+      { title: "Паховая грыжа", articleSlug: "pahovaya-gryzha-u-detey" },
+      { title: "Пупочная грыжа" },
+      { title: "Водянка яичка", articleSlug: "gidrotsele-vodyanka-obolochek-yaichka" },
+      { title: "Низведение яичка при крипторхизме", articleSlug: "kriptorhizm" },
+      { title: "Орхэктомия" },
+      { title: "Фимоз — обрезание и пластика с сохранением крайней плоти", articleSlug: "fimoz-u-malchikov" },
+      { title: "Удаление новообразований" },
+      { title: "Вросший ноготь", articleSlug: "vrosshiy-nogot-u-rebenka-prichiny-simptomy-lechenie" },
+    ],
+  },
+};
+
+export const scrotalUltrasoundPage: LandingPageConfig = {
+  path: "/uzi-moshonki-moskva/",
+  title: "УЗИ мошонки и яичек в Москве — проф. Тарусин Д.И. | Детям и взрослым",
+  description: "УЗИ мошонки и яичек детям и взрослым проводит сам врач — профессор Тарусин Д.И., уролог-андролог. УЗИ репродуктивной системы 5 900 ₽. Запись по телефону.",
+  h1: "УЗИ мошонки и яичек в Москве",
+  introduction: [
+    "УЗИ проводит сам врач — Дмитрий Игоревич Тарусин, профессор, уролог-андролог детский и взрослый. Обследую детей и взрослых.",
+    "Принимаю в Москве в Клинике доктора Матара. Записаться можно по телефону.",
+  ],
+  topics: [],
   ultrasound: [
     "УЗИ полового члена с фармакодопплерографией", "УЗИ простаты", "УЗИ почек", "УЗИ мочевого пузыря",
     "Комплексное УЗИ (яички, придатки, простата, семенной канатик, вены семенного канатика)",

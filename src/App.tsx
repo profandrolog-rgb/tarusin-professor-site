@@ -49,6 +49,8 @@ const lazyReviews = page(() => import("./pages/Reviews"));
 const lazyContacts = page(() => import("./pages/Contacts"));
 const lazyPediatricUrologist = page(() => import("./pages/PediatricUrologist"));
 const lazyAdultUrologist = page(() => import("./pages/AdultUrologist"));
+const lazyPediatricSurgeon = page(() => import("./pages/PediatricSurgeon"));
+const lazyScrotalUltrasound = page(() => import("./pages/ScrotalUltrasound"));
 const lazyPublications = page(() => import("./pages/Publications"));
 const lazyMethodologies = page(() => import("./pages/Methodologies"));
 const lazyTravelNotes = page(() => import("./pages/TravelNotes"));
@@ -172,6 +174,8 @@ const EnRoot = () => (
 const ruPublicChildren: RouteRecord[] = [
   { index: true, Component: Index },
   { path: "urolog-androlog-moskva", lazy: lazyAdultUrologist, entry: "src/pages/AdultUrologist.tsx", loader: adultLandingLoader },
+  { path: "detskiy-khirurg-moskva", lazy: lazyPediatricSurgeon, entry: "src/pages/PediatricSurgeon.tsx", loader: adultLandingLoader },
+  { path: "uzi-moshonki-moskva", lazy: lazyScrotalUltrasound, entry: "src/pages/ScrotalUltrasound.tsx", loader: adultLandingLoader },
   { path: "detskiy-urolog-androlog-moskva", lazy: lazyPediatricUrologist, entry: "src/pages/PediatricUrologist.tsx", loader: pediatricLandingLoader },
   { path: "for-parents", lazy: lazyForParents, entry: "src/pages/ForParents.tsx", loader: parentsLoader as any },
   { path: "for-parents/materials/:slug", lazy: lazyParentsMaterialLanding, entry: "src/pages/ParentsMaterialLanding.tsx", loader: materialLoader as any, getStaticPaths: materialStaticPaths },
