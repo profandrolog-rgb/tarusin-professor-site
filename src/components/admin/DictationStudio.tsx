@@ -287,7 +287,7 @@ export default function DictationStudio({ onAssembled, initialTitle }: Props) {
       const { data: { session } } = await supabase.auth.getSession();
       const resp = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/clean-dictation`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${session?.access_token ?? ""}`, "Content-Type": "application/json" },
+        headers: { Authorization: `Bearer ${session?.access_token ?? ""}`, "Content-Type": "application/json", Accept: "text/event-stream" },
         body: JSON.stringify({ raw: finalRaw, dictationId: did }),
       });
       const text = await resp.text();

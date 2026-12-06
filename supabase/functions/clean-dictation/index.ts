@@ -56,6 +56,8 @@ Deno.serve(async (req) => {
 
     // Длинная диктовка чистится десятки секунд: сразу отдаём SSE-поток с пингами,
     // чтобы ни шлюз, ни nginx не оборвали «молчащее» соединение (раньше — 502 через ~30 с).
+    // Старые вкладки (до обновления сайта) ждут обычный JSON.
+    const wantsStream = (req.headers.get("accept") || "").includes("text/event-stream");
     const enc = new TextEncoder();
     const stream = new ReadableStream({
       async start(controller) {
@@ -104,6 +106,15 @@ Deno.serve(async (req) => {
       },
     });
 
+    if (!wantsStream) {
+      const text = await new Response(stream).text();
+      const events = text.split("\n").filter((l) => l.startsWith("data: "));
+      const payload = events.length ? JSON.parse(events[events.length - 1].slice(6)) : { error: "empty" };
+      return new Response(JSON.stringify(payload), {
+        status: payload.error ? 502 : 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
     return new Response(stream, {
       status: 200,
       headers: { ...corsHeaders, "Content-Type": "text/event-stream", "Cache-Control": "no-cache", "X-Accel-Buffering": "no" },
