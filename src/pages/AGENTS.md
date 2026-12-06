@@ -1,1 +1,2 @@
-- The RU-only pediatric appointment landing uses a build-time published-article loader and sitemap entry so crawlers receive real content; `src/lib/pediatricLanding.ts` controls clinic visibility and MedicalClinic JSON-LD together, and published reviews are reused without AggregateRating.
+- RU-only appointment landings use `ConsultationLanding` with `landingPages.ts` configs, build-time published-article loaders and sitemap entries; `pediatricLanding.ts` shares clinic visibility and MedicalClinic JSON-LD, so pages and structured data cannot disagree. Reuse published reviews without AggregateRating.
+- All #person nodes share `physicianProfile.ts` specialties; describe ultrasound via knowsAbout because MedicalSpecialty has no ultrasound member.

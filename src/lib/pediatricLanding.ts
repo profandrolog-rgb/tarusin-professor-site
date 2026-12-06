@@ -1,3 +1,4 @@
+import { PHYSICIAN_DESCRIPTION, PHYSICIAN_SPECIALTIES, PHYSICIAN_KNOWS_ABOUT } from "./physicianProfile";
 // Contact details copied from /contacts; the paused clinic is retained verbatim
 // from the existing patient-chat reference, without modifying that function.
 export const PEDIATRIC_PATH = "/detskiy-urolog-androlog-moskva/";
@@ -43,8 +44,8 @@ export function selectLandingDiseases(rows: LandingDisease[]) {
   });
 }
 
-export function pediatricLandingSchema() {
-  const url = `https://tarusin.pro${PEDIATRIC_PATH}`;
+export function pediatricLandingSchema(page = { path: PEDIATRIC_PATH, h1: "Детский уролог-андролог в Москве", description: PEDIATRIC_DESCRIPTION }) {
+  const url = `https://tarusin.pro${page.path}`;
   const clinics = activeLandingClinics().map(c => ({
     "@type": "MedicalClinic", "@id": `https://tarusin.pro/#clinic-${c.id}`,
     name: c.name, telephone: c.phone,
@@ -54,12 +55,12 @@ export function pediatricLandingSchema() {
   return {
     "@context": "https://schema.org",
     "@graph": [
-      { "@type": "MedicalWebPage", "@id": `${url}#webpage`, url, name: "Детский уролог-андролог в Москве", description: PEDIATRIC_DESCRIPTION, inLanguage: "ru", author: { "@id": "https://tarusin.pro/#person" }, mainEntity: { "@id": "https://tarusin.pro/#person" } },
-      { "@type": "Physician", "@id": "https://tarusin.pro/#person", name: "Тарусин Дмитрий Игоревич", url: "https://tarusin.pro/", telephone: landingClinics[0]?.phone, worksFor: locations, location: locations },
+      { "@type": "MedicalWebPage", "@id": `${url}#webpage`, url, name: page.h1, description: page.description, breadcrumb: { "@id": `${url}#breadcrumb` }, inLanguage: "ru", author: { "@id": "https://tarusin.pro/#person" }, mainEntity: { "@id": "https://tarusin.pro/#person" } },
+      { "@type": "Physician", "@id": "https://tarusin.pro/#person", name: "Тарусин Дмитрий Игоревич", description: PHYSICIAN_DESCRIPTION, medicalSpecialty: PHYSICIAN_SPECIALTIES, knowsAbout: PHYSICIAN_KNOWS_ABOUT, url: "https://tarusin.pro/", telephone: landingClinics[0]?.phone, worksFor: locations, location: locations },
       ...clinics,
-      { "@type": "BreadcrumbList", itemListElement: [
+      { "@type": "BreadcrumbList", "@id": `${url}#breadcrumb`, itemListElement: [
         { "@type": "ListItem", position: 1, name: "Главная", item: "https://tarusin.pro/" },
-        { "@type": "ListItem", position: 2, name: "Детский уролог-андролог в Москве", item: url },
+        { "@type": "ListItem", position: 2, name: page.h1, item: url },
       ] },
     ],
   };

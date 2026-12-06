@@ -44,4 +44,4 @@
 
 - Video sitemap: scripts/video-sitemap.ts; postbuild checks it.
 - SSG JSON-LD: src/lib/medicalSchema.ts; no invented descriptions or ratings.
-- RU landing: see src/pages/AGENTS.md.
+- RU landings share config: src/pages/AGENTS.md.

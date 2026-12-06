@@ -1,3 +1,4 @@
+import { PHYSICIAN_DESCRIPTION, PHYSICIAN_SPECIALTIES, PHYSICIAN_KNOWS_ABOUT } from "./physicianProfile";
 import { SITE_URL } from "@/lib/i18nUrls";
 
 export const PHYSICIAN_ID = `${SITE_URL}/#person`;
@@ -34,8 +35,9 @@ const physicianNode = (): JsonLdNode => ({
   "@id": PHYSICIAN_ID,
   name: "Тарусин Дмитрий Игоревич",
   honorificPrefix: "проф.",
-  description: "Детский уролог-андролог, доктор медицинских наук, профессор, член-корреспондент РАЕН",
-  medicalSpecialty: ["Urologic", "Pediatric"],
+  description: PHYSICIAN_DESCRIPTION,
+  medicalSpecialty: PHYSICIAN_SPECIALTIES,
+  knowsAbout: PHYSICIAN_KNOWS_ABOUT,
   url: `${SITE_URL}/`,
   sameAs: [
     "https://www.instagram.com/androlog_di",

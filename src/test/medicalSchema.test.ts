@@ -56,7 +56,7 @@ describe("medical article JSON-LD", () => {
       "@id": PHYSICIAN_ID,
       name: "Тарусин Дмитрий Игоревич",
       honorificPrefix: "проф.",
-      medicalSpecialty: ["Urologic", "Pediatric"],
+      medicalSpecialty: ["Urologic", "Pediatric", "Surgical"],
     });
 
     const breadcrumb = nodeOfType(schema, "BreadcrumbList");

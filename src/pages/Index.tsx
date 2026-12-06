@@ -21,6 +21,7 @@ import ExitIntentPopup from "@/components/ExitIntentPopup";
 import SmartSearch from "@/components/SmartSearch";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { HOME_TITLE, HOME_DESCRIPTION, PHYSICIAN_DESCRIPTION, PHYSICIAN_SPECIALTIES, PHYSICIAN_KNOWS_ABOUT } from "@/lib/physicianProfile";
 // JSON-LD: Physician + worksFor MedicalClinics. Рейтинг не публикуем без расчёта из отзывов.
 const jsonLd = {
   "@context": "https://schema.org",
@@ -33,15 +34,9 @@ const jsonLd = {
       "image": "https://tarusin.pro/assets/professor-photo-DpatXHVQ.png",
       "url": "https://tarusin.pro/",
       "telephone": "+7-495-303-00-00",
-      "medicalSpecialty": [
-        "PediatricUrology",
-        "Andrology",
-        "PediatricSurgery",
-        "Microsurgery",
-        "Ultrasound",
-        "Sexology"
-      ],
-      "description": "Профессор, доктор медицинских наук, основатель детской урологии-андрологии в России. 42 года клинического опыта.",
+      "medicalSpecialty": PHYSICIAN_SPECIALTIES,
+      "description": PHYSICIAN_DESCRIPTION,
+      "knowsAbout": PHYSICIAN_KNOWS_ABOUT,
       "knowsLanguage": ["ru", "en"],
       "memberOf": {
         "@type": "Organization",
@@ -80,8 +75,8 @@ const Index = () => {
   return (
     <div className="min-h-screen bg-background pb-14">
       <PageMeta
-        title="Проф. Тарусин Д.И. — детский уролог-андролог | Москва"
-        description="Профессор Тарусин Дмитрий Игоревич — основатель детской урологии-андрологии в России. Доктор медицинских наук, 42 года опыта. Запись на приём."
+        title={HOME_TITLE}
+        description={HOME_DESCRIPTION}
         path="/"
       />
       <Helmet>
@@ -100,7 +95,7 @@ const Index = () => {
         <ResultsCTA />
         <PatientJourney />
         <ConsultationsSection />
-        {i18n.language !== "en" && <div className="container mx-auto px-4 pb-6 text-center"><Link to="/detskiy-urolog-androlog-moskva/" className="text-primary hover:underline">детский уролог-андролог в Москве</Link></div>}
+        {i18n.language !== "en" && <div className="container mx-auto flex flex-wrap justify-center gap-x-6 gap-y-3 px-4 pb-6 text-center"><Link to="/detskiy-urolog-androlog-moskva/" className="text-primary hover:underline">детский уролог-андролог в Москве</Link><Link to="/urolog-androlog-moskva/" className="text-primary hover:underline">уролог-андролог в Москве</Link></div>}
         <CoursesSection />
         <ReviewsSection />
         <QASection />
