@@ -32,7 +32,7 @@
 - English pages are indexed only when listed in `src/lib/englishSeo.ts` (translated); other `/en/...` URLs are still prerendered but get `noindex, follow`, no EN hreflang and no sitemap entry, so untranslated copies do not compete with Russian pages.
 
 - Редиректы объединённых статей делаются dummy-интеграцией 301 в обоих шлюзах; новые — по тому же образцу (`infra/yandex-gateways/README.md`, «Редиректы»).
-- IndexNow (Yandex, Bing): `deploy-bucket.yml` after a successful sync sends only HTML pages uploaded in that deploy (`CHANGED_HTML_LIST` from `sync-bucket.mjs`) that are in `dist/sitemap.xml`; the key is `public/<32-hex>.txt`; failures only warn, so search pings never block a deploy.
+- IndexNow: `deploy-bucket.yml` sends uploaded HTML (`CHANGED_HTML_LIST`) in `dist/sitemap.xml` to Yandex/Bing; key: `public/<32-hex>.txt`. Failures warn, never block deploy.
 
 ## Аналитика сайта
 
@@ -41,3 +41,5 @@
 - Первый просмотр Метрики отправляет `init`; GA4 настроен с `send_page_view:false`, его первый и SPA-просмотры отправляет `siteMetrics.ts`. Повторный публичный маршрут после закрытого снова отправляет просмотр.
 - Цели в обеих системах: `consultation_submit`, `lead_submit`, `click_phone`, `click_telegram`, `click_whatsapp`, `click_max`, `click_email`, `click_youtube`, `click_booking`. Отправки форм отмечаются только после успешного ответа сервера.
 - В параметрах разрешены только публичный `page` без query/hash и статический тип `form`. Не передавать имена, телефоны, e-mail, тексты форм, идентификаторы пациентов, токены или другие персональные данные.
+
+- Video sitemap: `scripts/video-sitemap.ts` exports public videos with stable media/previews; postbuild checks XML and sitemap.

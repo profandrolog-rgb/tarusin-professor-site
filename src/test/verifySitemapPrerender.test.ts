@@ -15,6 +15,7 @@ const page = (canonical: string) => `<html><head><link rel="canonical" href="${c
 async function dist(urls: string[], files: Record<string, string>) {
   dir = await mkdtemp(join(tmpdir(), "sitemap-"));
   await writeFile(join(dir, "sitemap.xml"), `<urlset>${urls.map((u) => `<url><loc>${u}</loc></url>`).join("")}</urlset>`);
+  await writeFile(join(dir, "video-sitemap.xml"), '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1"/>');
   for (const [path, html] of Object.entries(files)) {
     await mkdir(join(dir, path), { recursive: true });
     await writeFile(join(dir, path, "index.html"), html);

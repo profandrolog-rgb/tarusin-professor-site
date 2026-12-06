@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { JSDOM } from "jsdom";
 
 export function sitemapUrls(xml) {
   return [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map((m) => m[1]);
@@ -18,6 +19,33 @@ export function canonicalOf(html) {
     }
   }
   return null;
+}
+
+export function verifyVideoSitemap(xml, mainUrls) {
+  let dom;
+  try {
+    dom = new JSDOM(xml, { contentType: "application/xml" });
+    const doc = dom.window.document;
+    const ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
+    const videoNs = "http://www.google.com/schemas/sitemap-video/1.1";
+    if (doc.documentElement.localName !== "urlset" || doc.documentElement.namespaceURI !== ns) return ["video-sitemap: неверный корневой элемент/namespace"];
+    const problems = [];
+    for (const entry of doc.getElementsByTagNameNS(ns, "url")) {
+      const loc = entry.getElementsByTagNameNS(ns, "loc")[0]?.textContent?.trim();
+      if (!loc || !mainUrls.has(loc)) problems.push(`video-sitemap: ${loc ?? "loc отсутствует"} — нет в sitemap.xml`);
+      const videos = entry.getElementsByTagNameNS(videoNs, "video");
+      if (!videos.length) problems.push(`video-sitemap: ${loc} — нет video:video`);
+      for (const video of videos) {
+        for (const field of ["thumbnail_loc", "title", "description"]) {
+          if (!video.getElementsByTagNameNS(videoNs, field)[0]?.textContent?.trim()) problems.push(`video-sitemap: ${loc} — нет video:${field}`);
+        }
+        if (!["player_loc", "content_loc"].some(f => video.getElementsByTagNameNS(videoNs, f)[0]?.textContent?.trim())) problems.push(`video-sitemap: ${loc} — нет плеера/файла`);
+      }
+    }
+    return problems;
+  } catch (error) {
+    return [`video-sitemap: невалидный XML — ${error.message}`];
+  } finally { dom?.window.close(); }
 }
 
 export async function verifySitemapPrerender(distDir) {
@@ -35,6 +63,9 @@ export async function verifySitemapPrerender(distDir) {
     const canonical = canonicalOf(await readFile(file, "utf8"));
     if (canonical !== url) problems.push(`${url} — canonical ${canonical ?? "отсутствует"}`);
   }
+  const videoPath = join(distDir, "video-sitemap.xml");
+  if (!existsSync(videoPath)) problems.push(`video-sitemap: нет файла ${videoPath}`);
+  else problems.push(...verifyVideoSitemap(await readFile(videoPath, "utf8"), new Set(urls)));
   return { total: urls.length, problems };
 }
 

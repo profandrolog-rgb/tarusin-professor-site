@@ -4,6 +4,7 @@ import { writeFileSync, mkdirSync, existsSync } from "fs";
 import { resolve } from "path";
 import { createClient } from "@supabase/supabase-js";
 import { hasEnglishTranslation } from "../src/lib/englishSeo";
+import { cloudMetadata, cloudPlayer, generateVideoSitemap, type SitemapVideo } from "./video-sitemap";
 
 const BASE_URL = "https://tarusin.pro";
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || "https://bpbwkizvvythqotcyfii.supabase.co";
@@ -166,61 +167,55 @@ function generateSitemap(entries: SitemapEntry[]) {
 }
 
 
-/** Отдельный video-sitemap.xml с расширением Google Video для опубликованных видео. */
-async function writeVideoSitemap() {
-  try {
-    const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
-    const { data } = await supabase
-      .from("videos")
-      .select("slug, title, summary_short, poster_url, video_url, duration_sec, published_at, updated_at")
-      .eq("is_published", true)
-      .eq("access_level", "public");
-    const rows = (data ?? []) as Array<Record<string, any>>;
-    const esc = (v: string) =>
-      v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-    const blocks = rows
-      .filter((v) => v.slug)
-      .map((v) => {
-        const loc = `${BASE_URL}/video/${v.slug}/`;
-        const lines = [
-          `  <url>`,
-          `    <loc>${loc}</loc>`,
-          v.updated_at ? `    <lastmod>${String(v.updated_at).slice(0, 10)}</lastmod>` : null,
-          `    <changefreq>monthly</changefreq>`,
-          `    <video:video>`,
-          v.poster_url ? `      <video:thumbnail_loc>${esc(v.poster_url)}</video:thumbnail_loc>` : null,
-          `      <video:title>${esc(v.title || "")}</video:title>`,
-          `      <video:description>${esc(v.summary_short || v.title || "")}</video:description>`,
-          v.video_url ? `      <video:content_loc>${esc(v.video_url)}</video:content_loc>` : null,
-          `      <video:player_loc>${loc}</video:player_loc>`,
-          v.duration_sec ? `      <video:duration>${v.duration_sec}</video:duration>` : null,
-          v.published_at ? `      <video:publication_date>${String(v.published_at).slice(0, 10)}</video:publication_date>` : null,
-          `      <video:family_friendly>yes</video:family_friendly>`,
-          `      <video:live>no</video:live>`,
-          `    </video:video>`,
-          `  </url>`,
-        ];
-        return lines.filter(Boolean).join("\n");
-      });
-    const xml = [
-      `<?xml version="1.0" encoding="UTF-8"?>`,
-      `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">`,
-      ...blocks,
-      `</urlset>`,
-    ].join("\n");
-    writeFileSync(resolve("public/video-sitemap.xml"), xml);
-    if (existsSync(resolve("dist"))) writeFileSync(resolve("dist/video-sitemap.xml"), xml);
-    console.log(`video-sitemap.xml written (${blocks.length} videos)`);
-  } catch (err) {
-    console.warn("video-sitemap: failed:", err);
+/** Query only anonymous/public data; fail visibly rather than publish an empty file on DB errors. */
+async function writeVideoSitemap(sitemap: string) {
+  const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+  const [videos, cases, articles] = await Promise.all([
+    supabase.from("videos").select("slug, title, summary_short, summary_plain, poster_url, video_url, duration_sec, published_at").eq("is_published", true).eq("access_level", "public"),
+    supabase.from("video_cases").select("title, description, video_path, thumbnail_path, created_at, category").eq("is_published", true),
+    supabase.from("disease_articles").select("slug, title, description, video_path, thumbnail_path, created_at").eq("is_published", true).not("video_path", "is", null).neq("video_path", ""),
+  ]);
+  for (const [name, result] of [["videos", videos], ["video_cases", cases], ["disease_articles", articles]] as const) {
+    if (result.error) throw new Error(`video-sitemap: ${name}: ${result.error.message}`);
   }
+  // Same visible case categories as the public page; legacy categories are not rendered there.
+  const visibleCategories = new Set(["hydrocele", "cryptorchidism", "hypospadias", "varicocele", "phimosis", "hernia", "spermatocele", "spermatic_cord_cyst", "short_frenulum", "hydatids", "penile_curvature", "nevi", "papillomas", "scars", "meatostenosis", "testicular_torsion", "preputial_synechiae", "paraphimosis", "buried_penis", "lymphocele", "scrotal_atheroma", "micro_tese", "orchiectomy", "rarities", "other"]);
+  const candidates: SitemapVideo[] = [
+    ...(videos.data ?? []).map(v => ({ source: `videos:${v.slug}`, page: `/video/${v.slug}/`, title: v.title, description: v.summary_plain || v.summary_short, thumbnail: v.poster_url, media: v.video_url, duration: v.duration_sec, publicationDate: v.published_at, published: true, public: true })),
+    ...(cases.data ?? []).map(v => ({ source: `video_cases:${v.title}`, page: "/video-cases/", title: v.title, description: v.description, thumbnail: v.thumbnail_path, media: v.video_path, publicationDate: v.created_at, published: true, public: visibleCategories.has(v.category) })),
+    ...(articles.data ?? []).map(v => ({ source: `disease_articles:${v.slug}`, page: `/for-parents/${v.slug}/`, title: v.title, description: v.description, thumbnail: v.thumbnail_path?.startsWith("https://") ? v.thumbnail_path : v.thumbnail_path ? `${SUPABASE_URL}/storage/v1/object/public/disease-media/${v.thumbnail_path}` : null, media: v.video_path, publicationDate: v.created_at, published: true, public: true })),
+  ];
+  const urls = new Set([...sitemap.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map(m => m[1]));
+  const metadata = new Map<string, Promise<Awaited<ReturnType<typeof cloudMetadata>>>>();
+  for (const video of candidates) {
+    const player = cloudPlayer(video.media);
+    if (!player || !video.public || !urls.has(`${BASE_URL}${video.page}`)) continue;
+    try {
+      let pending = metadata.get(player);
+      if (!pending) { pending = cloudMetadata(player); metadata.set(player, pending); }
+      const info = await pending;
+      video.thumbnail = info.thumbnail;
+      video.duration = video.duration ?? info.duration;
+      video.media = player;
+    } catch {
+      video.thumbnail = null;
+      console.warn(`video-sitemap: Cloud Video preview unavailable for ${video.source}`);
+    }
+  }
+  const result = generateVideoSitemap(candidates, urls);
+  writeFileSync(resolve("public/video-sitemap.xml"), result.xml);
+  if (existsSync(resolve("dist"))) writeFileSync(resolve("dist/video-sitemap.xml"), result.xml);
+  console.log(`video-sitemap.xml: ${result.included.length} videos; skipped ${result.skipped.length}`);
+  for (const item of result.included) console.log(`  included: ${item.source} — ${item.page}`);
+  for (const item of result.skipped) console.log(`  skipped: ${item.source} — ${item.reason}`);
+  console.log("video-sitemap: /videos/ uses authentication and signed Storage URLs; never exported. Empty videos table means rubric/detail pages have no candidates.");
 }
 
 (async () => {
   const dynamic = await fetchDynamicEntries();
-  await writeVideoSitemap();
   const all = [...staticEntries, ...dynamic];
   const xml = generateSitemap(all);
+  await writeVideoSitemap(xml);
 
   // Always write to public/ (source of truth, served by dev server).
   writeFileSync(resolve("public/sitemap.xml"), xml);
