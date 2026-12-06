@@ -130,15 +130,8 @@ export default function DictationStudio({ onAssembled, initialTitle }: Props) {
         headers: { Authorization: `Bearer ${session?.access_token ?? ""}` },
         body: fd,
       });
-      const text = await resp.text();
-      let json: any = null;
-      if ((resp.headers.get("content-type") || "").includes("text/event-stream")) {
-        const events = text.split("\n").filter((l) => l.startsWith("data: "));
-        if (events.length) json = JSON.parse(events[events.length - 1].slice(6));
-      } else {
-        try { json = JSON.parse(text); } catch { /* not json */ }
-      }
-      if (!resp.ok || !json || json.error || !json.cleaned) throw new Error(json?.error || `HTTP ${resp.status}`);
+      const json = await resp.json();
+      if (!resp.ok) throw new Error(json?.error || `HTTP ${resp.status}`);
       let text = String(json.text || "").trim();
       if (!text) { setPendingFragments((n) => n - 1); return; }
 
