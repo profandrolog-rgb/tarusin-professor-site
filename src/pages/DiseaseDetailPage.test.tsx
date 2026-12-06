@@ -33,6 +33,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ isAdmin: true }) }));
 vi.mock("@/hooks/useContentTranslation", () => ({ useContentTranslation: () => ({ translation: null, loading: false }) }));
 vi.mock("@/components/PageMeta", () => ({ default: () => null }));
+vi.mock("@/components/JsonLd", () => ({ default: () => null }));
 vi.mock("@/components/AgeConfirmationModal", () => ({ default: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock("@/components/parents/MarkdownArticle", () => ({ default: ({ content }: { content: string }) => { state.shown = content; return null; } }));
 vi.mock("@/components/parents/HtmlArticle", () => ({ default: () => null }));

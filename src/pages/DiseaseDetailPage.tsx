@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams, Link, useNavigate, useLoaderData, useLocation } from "react-router-dom";
 import { ChevronRight, ArrowLeft, Languages, Pencil } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
+import JsonLd from "@/components/JsonLd";
+import { buildDiseaseArticleJsonLd } from "@/lib/medicalSchema";
 import AgeConfirmationModal from "@/components/AgeConfirmationModal";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -211,6 +213,7 @@ const DiseaseDetailPage = () => {
           type="article"
           keywords={isEn ? translation?.keywords || undefined : undefined}
         />
+        {!isEn && <JsonLd data={buildDiseaseArticleJsonLd(article)} />}
 
         {(() => {
           const catalogTab = article.age_group === "adults" ? "adults" : "children";

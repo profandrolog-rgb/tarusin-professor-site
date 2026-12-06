@@ -101,6 +101,8 @@ export async function diseaseLoader({ params }: { params: { slug?: string } }): 
     "audio_path",
     "thumbnail_path",
     "keywords",
+    "created_at",
+    "updated_at",
   ].join(",");
   const articleUrl = `${SUPABASE_URL}/rest/v1/disease_articles?slug=eq.${encodeURIComponent(slug)}&is_published=eq.true&select=${columns}&limit=1`;
   const articles = (await fetchJson("article", articleUrl)) as any[] | null;

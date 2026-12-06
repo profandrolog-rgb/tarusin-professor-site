@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import PageMeta from "@/components/PageMeta";
 import JsonLd from "@/components/JsonLd";
+import { buildParentsMaterialJsonLd } from "@/lib/medicalSchema";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
@@ -212,7 +213,7 @@ const ParentsMaterialLanding = () => {
 
 
   const pageUrl = `${SITE_URL}/for-parents/materials/${item.slug}/`;
-  const jsonLd = {
+  const jsonLd = isEn ? {
     "@context": "https://schema.org",
     "@type": "Article",
     headline: seoTitle,
@@ -231,7 +232,7 @@ const ParentsMaterialLanding = () => {
       url: SITE_URL,
     },
     mainEntityOfPage: pageUrl,
-  };
+  } : buildParentsMaterialJsonLd(item);
 
   return (
     <div className="min-h-screen bg-background">

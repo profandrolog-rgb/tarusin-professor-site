@@ -19,7 +19,7 @@ import ResultsCTA from "@/components/ResultsCTA";
 import PatientJourney from "@/components/PatientJourney";
 import ExitIntentPopup from "@/components/ExitIntentPopup";
 import SmartSearch from "@/components/SmartSearch";
-// JSON-LD: Physician + worksFor MedicalClinics + AggregateRating
+// JSON-LD: Physician + worksFor MedicalClinics. Рейтинг не публикуем без расчёта из отзывов.
 const jsonLd = {
   "@context": "https://schema.org",
   "@graph": [
@@ -69,14 +69,6 @@ const jsonLd = {
         "https://dzen.ru/androlog_di",
         "https://www.youtube.com/@androlog_di"
       ]
-    },
-    {
-      "@type": "AggregateRating",
-      "itemReviewed": { "@id": "https://tarusin.pro/#person" },
-      "ratingValue": "4.9",
-      "bestRating": "5",
-      "ratingCount": "85",
-      "reviewCount": "85"
     }
   ]
 };

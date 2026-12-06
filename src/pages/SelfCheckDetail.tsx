@@ -5,6 +5,8 @@ import { usePublicChecklists } from "@/hooks/useChecklists";
 import { Loader2 } from "lucide-react";
 import ChecklistRunner from "@/components/self-check/ChecklistRunner";
 import PageMeta from "@/components/PageMeta";
+import JsonLd from "@/components/JsonLd";
+import { buildSelfCheckJsonLd } from "@/lib/medicalSchema";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 
@@ -27,6 +29,7 @@ const SelfCheckDetail = () => {
         description={checklist.description}
         path={`/self-check/${checklist.slug}`}
       />
+      <JsonLd data={buildSelfCheckJsonLd(checklist)} />
       <Header />
       <main className="min-h-screen bg-background">
         <section className="py-12 md:py-20">
