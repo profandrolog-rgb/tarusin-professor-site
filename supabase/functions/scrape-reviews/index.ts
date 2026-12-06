@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
+    "authorization, x-client-info, apikey, content-type, x-cron-key, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
 interface PlatformConfig {
@@ -78,18 +78,20 @@ Deno.serve(async (req) => {
   }
 
   try {
-    // Allow either service_role (scheduled jobs) or authenticated admin users
+    // Allow the scheduled cron key, service_role, or authenticated admin users
+    const cronKey = Deno.env.get("CRON_INVOKE_KEY");
+    const isCron = !!cronKey && req.headers.get("x-cron-key") === cronKey;
     const authHeader = req.headers.get("Authorization");
-    if (!authHeader?.startsWith("Bearer ")) {
+    if (!isCron && !authHeader?.startsWith("Bearer ")) {
       return new Response(
         JSON.stringify({ success: false, error: "Unauthorized" }),
         { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
-    const token = authHeader.replace("Bearer ", "");
+    const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : "";
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     const supabaseUrlEarly = Deno.env.get("SUPABASE_URL")!;
-    let allowed = !!serviceKey && token === serviceKey;
+    let allowed = isCron || (!!serviceKey && token === serviceKey);
     if (!allowed) {
       // Try to validate as a user JWT and check admin role
       const userClient = createClient(supabaseUrlEarly, Deno.env.get("SUPABASE_ANON_KEY")!, {
