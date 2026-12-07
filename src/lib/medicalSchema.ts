@@ -95,13 +95,13 @@ function buildMedicalPageJsonLd(input: MedicalPageInput) {
       {
         "@type": "ListItem",
         position: 2,
-        name: input.sectionName,
+        name: input.sectionName || "Раздел",
         item: `${SITE_URL}${input.sectionPath}`,
       },
       {
         "@type": "ListItem",
         position: 3,
-        name: input.breadcrumbTitle || input.title,
+        name: input.breadcrumbTitle || input.title || "Статья",
         item: url,
       },
     ],

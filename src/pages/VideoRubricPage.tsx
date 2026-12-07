@@ -12,7 +12,9 @@ import { SITE_URL } from "@/lib/i18nUrls";
 
 const VideoRubricPage = () => {
   const { slug = "" } = useParams();
-  const [title, setTitle] = useState("");
+  // Название рубрики сразу из встроенного списка: пустое имя в строке навигации
+  // Google считает ошибкой («Укажите name в itemListElement»).
+  const [title, setTitle] = useState(() => VIDEO_RUBRIC_FALLBACK.find((x) => x.slug === slug)?.title ?? "Видео");
   const [description, setDescription] = useState<string | null>(null);
   const [videos, setVideos] = useState<VideoCardData[]>([]);
   const [loading, setLoading] = useState(true);
@@ -60,7 +62,7 @@ const VideoRubricPage = () => {
           "@type": "BreadcrumbList",
           itemListElement: [
             { "@type": "ListItem", position: 1, name: "Видео", item: `${SITE_URL}/video/` },
-            { "@type": "ListItem", position: 2, name: title, item: `${SITE_URL}/video/rubric/${slug}/` },
+            { "@type": "ListItem", position: 2, name: title || "Видео", item: `${SITE_URL}/video/rubric/${slug}/` },
           ],
         }}
       />
