@@ -79,6 +79,21 @@ export function galleryUploadFormat(source: Blob): Omit<ProcessedGalleryImage, "
   return { contentType, extension };
 }
 
+export function isHeicImage(source: Blob): boolean {
+  const mime = source.type.toLowerCase().split(";", 1)[0];
+  const name = typeof File !== "undefined" && source instanceof File ? source.name : "";
+  return mime === "image/heic" || mime === "image/heif" || /\.(heic|heif)$/i.test(name);
+}
+
+export async function normalizeHeicImage(source: Blob): Promise<Blob> {
+  if (!isHeicImage(source)) return source;
+  const { heicTo } = await import("heic-to");
+  const result = await heicTo({ blob: source, type: "image/jpeg", quality: 0.92 });
+  const converted = Array.isArray(result) ? result[0] : result;
+  if (!converted) throw new Error("HEIC/HEIF: пустой результат преобразования");
+  return converted;
+}
+
 /**
  * Автокадрирование по правилу типа.
  * Без кадрирования сохраняет исходный файл, если уменьшение не требуется:
@@ -86,18 +101,19 @@ export function galleryUploadFormat(source: Blob): Omit<ProcessedGalleryImage, "
  */
 export async function processImageByKind(source: Blob, kind: GalleryKind): Promise<ProcessedGalleryImage> {
   const rule = GALLERY_KINDS[kind] || GALLERY_KINDS.default;
-  const originalFormat = galleryUploadFormat(source);
+  const normalizedSource = await normalizeHeicImage(source);
+  const originalFormat = galleryUploadFormat(normalizedSource);
 
   if (rule.ratio === null && originalFormat.contentType === "image/svg+xml") {
-    return { blob: source, ...originalFormat };
+    return { blob: normalizedSource, ...originalFormat };
   }
 
-  const img = await loadImageFromBlob(source);
+  const img = await loadImageFromBlob(normalizedSource);
   const srcW = img.naturalWidth;
   const srcH = img.naturalHeight;
 
   if (rule.ratio === null && srcW <= rule.maxW && originalFormat.extension !== "bin") {
-    return { blob: source, ...originalFormat };
+    return { blob: normalizedSource, ...originalFormat };
   }
 
   let sx = 0, sy = 0, sw = srcW, sh = srcH;

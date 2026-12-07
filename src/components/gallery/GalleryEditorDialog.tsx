@@ -26,7 +26,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import {
   GalleryKind, GALLERY_KINDS, GALLERY_KIND_OPTIONS, KIND_SEGMENT_RE,
-  galleryUploadFormat, processImageByKind,
+  galleryUploadFormat, isHeicImage, processImageByKind,
 } from "./galleryKinds";
 
 const ImageAnnotator = lazy(() => import("@/components/annotations/ImageAnnotator"));
@@ -239,7 +239,12 @@ export default function GalleryEditorDialog({
 
   async function uploadOne(file: File, kind: GalleryKind): Promise<GalleryImage | null> {
     let processed = { blob: file as Blob, ...galleryUploadFormat(file) };
-    try { processed = await processImageByKind(file, kind); } catch { /* fallback: raw file */ }
+    try { processed = await processImageByKind(file, kind); } catch {
+      if (isHeicImage(file)) {
+        toast.error(`${file.name}: не удалось преобразовать HEIC/HEIF`);
+        return null;
+      }
+    }
     const uuid = crypto.randomUUID().slice(0, 8);
     const filename = `${safeSlugPart(ownerSlug)}-${kind}-${uuid}.${processed.extension}`;
     const path = `${folder}/${filename}`;
@@ -256,7 +261,7 @@ export default function GalleryEditorDialog({
     setUploading(true);
     const added: GalleryImage[] = [];
     for (const f of arr) {
-      if (!f.type.startsWith("image/")) { toast.error(`${f.name}: не изображение`); continue; }
+      if (!f.type.startsWith("image/") && !isHeicImage(f)) { toast.error(`${f.name}: не изображение`); continue; }
       const item = await uploadOne(f, defaultKind);
       if (item) added.push(item);
     }
