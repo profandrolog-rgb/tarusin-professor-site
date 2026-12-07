@@ -68,8 +68,31 @@ export interface ProcessedGalleryImage {
   extension: string;
 }
 
+const GALLERY_IMAGE_MIME_RE = /^image\/(?:jpeg|jpg|png|webp|avif|gif|bmp|x-ms-bmp|svg\+xml|heic|heif)$/i;
+const GALLERY_IMAGE_EXTENSION_RE = /\.(?:jpe?g|png|webp|avif|gif|bmp|svg|heic|heif)$/i;
+
+function sourceName(source: Blob): string {
+  return typeof File !== "undefined" && source instanceof File ? source.name : "";
+}
+
+export function isSupportedGalleryImage(source: Blob): boolean {
+  const mime = source.type.toLowerCase().split(";", 1)[0];
+  return GALLERY_IMAGE_MIME_RE.test(mime) || GALLERY_IMAGE_EXTENSION_RE.test(sourceName(source));
+}
+
 export function galleryUploadFormat(source: Blob): Omit<ProcessedGalleryImage, "blob"> {
   const contentType = source.type.toLowerCase().split(";", 1)[0] || "application/octet-stream";
+  if (contentType === "image/jpg") return { contentType: "image/jpeg", extension: "jpg" };
+  if (contentType === "image/x-ms-bmp") return { contentType: "image/bmp", extension: "bmp" };
+  if (contentType === "application/octet-stream") {
+    const extension = sourceName(source).split(".").pop()?.toLowerCase();
+    const formats: Record<string, string> = {
+      jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp",
+      avif: "image/avif", gif: "image/gif", bmp: "image/bmp", svg: "image/svg+xml",
+    };
+    const inferredType = extension ? formats[extension] : undefined;
+    if (inferredType) return { contentType: inferredType, extension: extension === "jpeg" ? "jpg" : extension! };
+  }
   if (!contentType.startsWith("image/")) {
     return { contentType, extension: "bin" };
   }
@@ -81,8 +104,7 @@ export function galleryUploadFormat(source: Blob): Omit<ProcessedGalleryImage, "
 
 export function isHeicImage(source: Blob): boolean {
   const mime = source.type.toLowerCase().split(";", 1)[0];
-  const name = typeof File !== "undefined" && source instanceof File ? source.name : "";
-  return mime === "image/heic" || mime === "image/heif" || /\.(heic|heif)$/i.test(name);
+  return mime === "image/heic" || mime === "image/heif" || /\.(heic|heif)$/i.test(sourceName(source));
 }
 
 export async function normalizeHeicImage(source: Blob): Promise<Blob> {

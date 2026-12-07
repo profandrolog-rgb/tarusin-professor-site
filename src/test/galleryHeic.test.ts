@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { heicToMock } = vi.hoisted(() => ({ heicToMock: vi.fn() }));
 vi.mock("heic-to", () => ({ heicTo: heicToMock }));
 
-import { isHeicImage, normalizeHeicImage } from "@/components/gallery/galleryKinds";
+import { galleryUploadFormat, isHeicImage, isSupportedGalleryImage, normalizeHeicImage } from "@/components/gallery/galleryKinds";
 
 function imageFile(name: string, type = ""): File {
   return new File([new Uint8Array([1, 2, 3])], name, { type });
@@ -49,5 +49,33 @@ describe("HEIC/HEIF в галерее", () => {
     );
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toBe("HEIC/HEIF: пустой результат преобразования");
+  });
+});
+
+describe("распространённые форматы галереи", () => {
+  it.each([
+    ["photo.jpg", "image/jpeg", "image/jpeg", "jpg"],
+    ["photo.jpeg", "", "image/jpeg", "jpg"],
+    ["photo.png", "", "image/png", "png"],
+    ["photo.webp", "image/webp", "image/webp", "webp"],
+    ["photo.avif", "image/avif", "image/avif", "avif"],
+    ["photo.gif", "image/gif", "image/gif", "gif"],
+    ["photo.bmp", "image/x-ms-bmp", "image/bmp", "bmp"],
+    ["photo.svg", "image/svg+xml", "image/svg+xml", "svg"],
+    ["photo.heic", "", "application/octet-stream", "bin"],
+    ["photo.heif", "image/heif", "image/heif", "heif"],
+  ])("%s принимается и получает корректный формат", (name, mime, expectedType, expectedExtension) => {
+    const file = imageFile(name, mime);
+    expect(isSupportedGalleryImage(file)).toBe(true);
+    expect(galleryUploadFormat(file)).toEqual({ contentType: expectedType, extension: expectedExtension });
+  });
+
+  it("нормализует нестандартный MIME image/jpg", () => {
+    expect(galleryUploadFormat(imageFile("photo.bin", "image/jpg"))).toEqual({ contentType: "image/jpeg", extension: "jpg" });
+  });
+
+  it("не принимает TIFF и произвольный бинарный файл как поддерживаемое изображение", () => {
+    expect(isSupportedGalleryImage(imageFile("photo.tiff", "image/tiff"))).toBe(false);
+    expect(isSupportedGalleryImage(imageFile("document.pdf", "application/pdf"))).toBe(false);
   });
 });

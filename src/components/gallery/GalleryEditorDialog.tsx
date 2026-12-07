@@ -26,7 +26,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import {
   GalleryKind, GALLERY_KINDS, GALLERY_KIND_OPTIONS, KIND_SEGMENT_RE,
-  galleryUploadFormat, isHeicImage, processImageByKind,
+  galleryUploadFormat, isSupportedGalleryImage, processImageByKind,
 } from "./galleryKinds";
 
 const ImageAnnotator = lazy(() => import("@/components/annotations/ImageAnnotator"));
@@ -127,6 +127,7 @@ function SortableRow({
           className="w-full h-full"
           style={{ objectFit: "cover", objectPosition: `${spec.x}% ${spec.y}%` }}
           onError={(e) => { (e.currentTarget as HTMLImageElement).style.opacity = "0.3"; }}
+          onLoad={(e) => { e.currentTarget.style.opacity = "1"; }}
         />
       </div>
       <div className="flex-1 min-w-0 space-y-1">
@@ -240,10 +241,8 @@ export default function GalleryEditorDialog({
   async function uploadOne(file: File, kind: GalleryKind): Promise<GalleryImage | null> {
     let processed = { blob: file as Blob, ...galleryUploadFormat(file) };
     try { processed = await processImageByKind(file, kind); } catch {
-      if (isHeicImage(file)) {
-        toast.error(`${file.name}: не удалось преобразовать HEIC/HEIF`);
-        return null;
-      }
+      toast.error(`${file.name}: не удалось прочитать изображение`);
+      return null;
     }
     const uuid = crypto.randomUUID().slice(0, 8);
     const filename = `${safeSlugPart(ownerSlug)}-${kind}-${uuid}.${processed.extension}`;
@@ -261,7 +260,7 @@ export default function GalleryEditorDialog({
     setUploading(true);
     const added: GalleryImage[] = [];
     for (const f of arr) {
-      if (!f.type.startsWith("image/") && !isHeicImage(f)) { toast.error(`${f.name}: не изображение`); continue; }
+      if (!isSupportedGalleryImage(f)) { toast.error(`${f.name}: поддерживаются JPEG, PNG, WebP, AVIF, GIF, BMP, SVG и HEIC/HEIF`); continue; }
       const item = await uploadOne(f, defaultKind);
       if (item) added.push(item);
     }
@@ -433,7 +432,7 @@ export default function GalleryEditorDialog({
             <input
               ref={fileInput}
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/bmp,image/svg+xml,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.avif,.gif,.bmp,.svg,.heic,.heif"
               multiple
               className="hidden"
               onChange={(e) => handleFiles(e.target.files)}
