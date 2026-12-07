@@ -36,13 +36,15 @@
 
 ## Аналитика сайта
 
-- Публичная аналитика находится в `src/lib/siteMetrics.ts` и подключается в `src/RootLayout.tsx`; начальный запрет загрузки счётчиков — в `index.html`. Каталог `src/lib/analytics/` относится только к административной аналитике клиники и не используется для целей сайта.
+- Public site metrics live in src/lib/siteMetrics.ts, mounted in RootLayout.tsx and initially gated in index.html; src/lib/analytics is clinical admin analytics only.
 - Закрытые префиксы: `/admin`, `/cabinet`, `/p`, `/portal`, `/parent`, `/s`, `/auth`, `/.lovable`. На первой загрузке там Яндекс Метрика и GA4 не инициализируются; при SPA-переходе сбор обеих систем отключается. `/en` — публичный маршрут.
 - Первый просмотр Метрики отправляет `init`; GA4 настроен с `send_page_view:false`, его первый и SPA-просмотры отправляет `siteMetrics.ts`. Повторный публичный маршрут после закрытого снова отправляет просмотр.
 - Цели в обеих системах: `consultation_submit`, `lead_submit`, `click_phone`, `click_telegram`, `click_whatsapp`, `click_max`, `click_email`, `click_youtube`, `click_booking`. Отправки форм отмечаются только после успешного ответа сервера.
-- В параметрах разрешены только публичный `page` без query/hash и статический тип `form`. Не передавать имена, телефоны, e-mail, тексты форм, идентификаторы пациентов, токены или другие персональные данные.
+- Site metric parameters allow only public page paths (no query/hash) and static form types; never send patient IDs, tokens, names, contacts or form text.
 
 - Video sitemap: scripts/video-sitemap.ts; postbuild checks it.
 - SSG JSON-LD: src/lib/medicalSchema.ts; no invented descriptions or ratings.
 - RU landings share config: src/pages/AGENTS.md.
 - cron → edge: x-cron-key = public.cron_invoke_key() (private.cron_keys), проверка verify_cron_key (`_shared/cronAuth.ts`); ключей в cron.job не хранить.
+
+- The /en/ home uses EN metadata, ru/en UI dictionaries and translated links with RU fallback; preserve reviews. Postbuild rejects Cyrillic metadata or >=5% Cyrillic words outside reviews.

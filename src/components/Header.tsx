@@ -9,13 +9,15 @@ import { useTranslation } from "react-i18next";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { trackGoal } from "@/lib/siteMetrics";
+import { localizePublicLink } from "@/lib/englishSeo";
 
 const Header = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const location = useLocation();
-  const isHomePage = location.pathname === "/";
+  const isHomePage = ["/", "/en", "/en/"].includes(location.pathname);
   const { user, isAdmin, isEditor, isSurgeon, signOut } = useAuth();
   const { t, i18n } = useTranslation();
+  const localize = (href: string) => localizePublicLink(href, i18n.language);
   const hasAdminPanelAccess = isAdmin || isEditor;
 
   const mainNavItems = [
@@ -52,7 +54,7 @@ const Header = () => {
 
   const scrollToSection = (href: string) => {
     if (!isHomePage) {
-      window.location.href = "/" + href;
+      window.location.href = localize("/" + href);
       return;
     }
     const element = document.querySelector(href);
@@ -64,7 +66,7 @@ const Header = () => {
     <header className="fixed top-0 left-0 right-0 z-50 bg-background/95 backdrop-blur-sm border-b border-border">
       <div className="container mx-auto px-4">
         <div className="flex items-center justify-between h-16 md:h-20">
-          <Link to="/" className="flex items-center gap-3">
+          <Link to={localize("/")} className="flex items-center gap-3">
             <img src={headerPhoto} alt="Professor Tarusin D.I." width={40} height={40} decoding="async" className="w-10 h-10 rounded-full object-cover" />
             <div className="hidden sm:block">
               <p className="font-semibold text-foreground">
@@ -84,7 +86,7 @@ const Header = () => {
                   {item.label}
                 </button>
               ) : (
-                <Link key={item.href} to={item.href} className="px-4 py-2 text-sm font-medium text-muted-foreground hover:text-primary transition-colors rounded-lg hover:bg-secondary">
+                <Link key={item.href} to={localize(item.href)} className="px-4 py-2 text-sm font-medium text-muted-foreground hover:text-primary transition-colors rounded-lg hover:bg-secondary">
                   {item.label}
                 </Link>
               )
@@ -146,7 +148,7 @@ const Header = () => {
                 <DropdownMenuSeparator />
                 {moreNavItems.map(item => (
                   <DropdownMenuItem key={item.href} asChild>
-                    <Link to={item.href} className="w-full">{item.label}</Link>
+                    <Link to={localize(item.href)} className="w-full">{item.label}</Link>
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>
@@ -158,7 +160,7 @@ const Header = () => {
           <div className="flex items-center gap-2">
             <LanguageSwitcher />
             <ThemeToggle />
-            <Link to="/contacts" onClick={() => trackGoal("click_booking")}>
+            <Link to={localize("/contacts")} onClick={() => trackGoal("click_booking")}>
               <Button className="hidden sm:flex bg-accent hover:bg-accent/90 text-accent-foreground">
                 {t("nav.bookAppointment")}
               </Button>
@@ -179,18 +181,18 @@ const Header = () => {
                     {item.label}
                   </button>
                 ) : (
-                  <Link key={item.href} to={item.href} onClick={() => setIsMenuOpen(false)} className="px-4 py-3 text-left text-sm font-medium text-muted-foreground hover:text-primary hover:bg-secondary rounded-lg transition-colors">
+                  <Link key={item.href} to={localize(item.href)} onClick={() => setIsMenuOpen(false)} className="px-4 py-3 text-left text-sm font-medium text-muted-foreground hover:text-primary hover:bg-secondary rounded-lg transition-colors">
                     {item.label}
                   </Link>
                 )
               )}
               <div className="border-t border-border my-2" />
               {moreNavItems.map(item => (
-                <Link key={item.href} to={item.href} onClick={() => setIsMenuOpen(false)} className="px-4 py-3 text-left text-sm font-medium text-muted-foreground hover:text-primary hover:bg-secondary rounded-lg transition-colors">
+                <Link key={item.href} to={localize(item.href)} onClick={() => setIsMenuOpen(false)} className="px-4 py-3 text-left text-sm font-medium text-muted-foreground hover:text-primary hover:bg-secondary rounded-lg transition-colors">
                   {item.label}
                 </Link>
               ))}
-              <Link to="/contacts" onClick={() => { trackGoal("click_booking"); setIsMenuOpen(false); }}>
+              <Link to={localize("/contacts")} onClick={() => { trackGoal("click_booking"); setIsMenuOpen(false); }}>
                 <Button className="mt-2 w-full bg-accent hover:bg-accent/90 text-accent-foreground">
                   {t("nav.bookAppointmentFull")}
                 </Button>

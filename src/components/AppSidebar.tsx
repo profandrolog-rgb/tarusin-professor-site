@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { localizePublicLink } from "@/lib/englishSeo";
 import { Link, useLocation } from "react-router-dom";
 import {
   Home,
@@ -35,50 +37,53 @@ import {
 import { Button } from "@/components/ui/button";
 
 const mainNavItems = [
-  { title: "Главная", url: "/", icon: Home },
-  { title: "Обо мне", url: "/#about", icon: User },
-  { title: "Консультации", url: "/#consultations", icon: Stethoscope },
-  { title: "Методики", url: "/methodologies", icon: Microscope },
+  { title: "sidebar.home", url: "/", icon: Home },
+  { title: "sidebar.about", url: "/#about", icon: User },
+  { title: "sidebar.consultations", url: "/#consultations", icon: Stethoscope },
+  { title: "sidebar.methods", url: "/methodologies", icon: Microscope },
 ];
 
 const pageNavItems = [
-  { title: "Команда профессора", url: "/team", icon: Users },
-  { title: "Для родителей и пациентов", url: "/for-parents", icon: Heart },
-  { title: "Для врачей", url: "/for-doctors", icon: GraduationCap },
-  { title: "СМИ и ТВ", url: "/media", icon: Tv },
-  { title: "Видео", url: "/videos", icon: Video },
-  { title: "Видеоответы (библиотека)", url: "/video", icon: Video },
-  { title: "Видео-кейсы", url: "/video-cases", icon: Clapperboard },
-  { title: "Публикации", url: "/publications", icon: BookOpen },
-  { title: "Клинические случаи", url: "/clinical-cases", icon: ClipboardList },
-  { title: "Наши исследования", url: "/research", icon: Microscope },
-  { title: "Путёвые заметки", url: "/travel-notes", icon: Camera },
-  { title: "Мастер-классы", url: "/masterclasses", icon: GraduationCap },
-  { title: "Размышлизмы", url: "/blog", icon: BookOpen },
-  { title: "Самодиагностика", url: "/self-check", icon: ClipboardCheck },
-  { title: "Отзывы", url: "/reviews", icon: Star },
-  { title: "Контакты", url: "/contacts", icon: Phone },
+  { title: "sidebar.team", url: "/team", icon: Users },
+  { title: "sidebar.forParents", url: "/for-parents", icon: Heart },
+  { title: "sidebar.forDoctors", url: "/for-doctors", icon: GraduationCap },
+  { title: "sidebar.media", url: "/media", icon: Tv },
+  { title: "sidebar.videos", url: "/videos", icon: Video },
+  { title: "sidebar.videoLibrary", url: "/video", icon: Video },
+  { title: "sidebar.videoCases", url: "/video-cases", icon: Clapperboard },
+  { title: "sidebar.publications", url: "/publications", icon: BookOpen },
+  { title: "sidebar.clinicalCases", url: "/clinical-cases", icon: ClipboardList },
+  { title: "sidebar.research", url: "/research", icon: Microscope },
+  { title: "sidebar.travelNotes", url: "/travel-notes", icon: Camera },
+  { title: "sidebar.masterclasses", url: "/masterclasses", icon: GraduationCap },
+  { title: "sidebar.blog", url: "/blog", icon: BookOpen },
+  { title: "sidebar.selfCheck", url: "/self-check", icon: ClipboardCheck },
+  { title: "sidebar.reviews", url: "/reviews", icon: Star },
+  { title: "sidebar.contacts", url: "/contacts", icon: Phone },
 ];
 
 export function AppSidebar() {
   const location = useLocation();
+  const { t, i18n } = useTranslation();
+  const homePath = i18n.language === "en" ? "/en/" : "/";
+  const localize = (url: string) => localizePublicLink(url, i18n.language);
   const { toggleSidebar, state } = useSidebar();
   const isCollapsed = state === "collapsed";
 
   const isActive = (url: string) => {
-    if (url === "/") {
-      return location.pathname === "/";
+    if (url === homePath) {
+      return location.pathname === homePath;
     }
-    if (url.startsWith("/#")) {
-      return location.pathname === "/" && location.hash === url.replace("/", "");
+    if (url.startsWith(`${homePath}#`)) {
+      return location.pathname === homePath && location.hash === url.slice(homePath.length);
     }
     return location.pathname === url;
   };
 
   const handleNavClick = (url: string) => {
-    if (url.startsWith("/#")) {
-      const hash = url.replace("/", "");
-      if (location.pathname === "/") {
+    if (url.startsWith(`${homePath}#`)) {
+      const hash = url.slice(homePath.length);
+      if (location.pathname === homePath) {
         const element = document.querySelector(hash);
         if (element) {
           element.scrollIntoView({ behavior: "smooth" });
@@ -92,12 +97,12 @@ export function AppSidebar() {
       <SidebarHeader className="p-4">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-full bg-primary flex items-center justify-center text-primary-foreground font-bold text-lg flex-shrink-0">
-            ТД
+            {t("sidebar.initials")}
           </div>
           {!isCollapsed && (
             <div className="overflow-hidden">
-              <p className="font-semibold text-foreground text-sm truncate">Профессор Тарусин</p>
-              <p className="text-xs text-muted-foreground truncate">Андролог, хирург</p>
+              <p className="font-semibold text-foreground text-sm truncate">{t("sidebar.name")}</p>
+              <p className="text-xs text-muted-foreground truncate">{t("sidebar.subtitle")}</p>
             </div>
           )}
         </div>
@@ -105,22 +110,22 @@ export function AppSidebar() {
 
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel>Навигация</SidebarGroupLabel>
+          <SidebarGroupLabel>{t("sidebar.navigation")}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               {mainNavItems.map((item) => (
                 <SidebarMenuItem key={item.title}>
                   <SidebarMenuButton
                     asChild
-                    isActive={isActive(item.url)}
-                    tooltip={item.title}
+                    isActive={isActive(localize(item.url))}
+                    tooltip={t(item.title)}
                   >
                     <Link
-                      to={item.url}
-                      onClick={() => handleNavClick(item.url)}
+                      to={localize(item.url)}
+                      onClick={() => handleNavClick(localize(item.url))}
                     >
                       <item.icon className="w-4 h-4" />
-                      <span>{item.title}</span>
+                      <span>{t(item.title)}</span>
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -130,19 +135,19 @@ export function AppSidebar() {
         </SidebarGroup>
 
         <SidebarGroup>
-          <SidebarGroupLabel>Разделы</SidebarGroupLabel>
+          <SidebarGroupLabel>{t("sidebar.sections")}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               {pageNavItems.map((item) => (
                 <SidebarMenuItem key={item.title}>
                   <SidebarMenuButton
                     asChild
-                    isActive={isActive(item.url)}
-                    tooltip={item.title}
+                    isActive={isActive(localize(item.url))}
+                    tooltip={t(item.title)}
                   >
-                    <Link to={item.url}>
+                    <Link to={localize(item.url)}>
                       <item.icon className="w-4 h-4" />
-                      <span>{item.title}</span>
+                      <span>{t(item.title)}</span>
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -160,7 +165,7 @@ export function AppSidebar() {
           onClick={toggleSidebar}
         >
           <ChevronLeft className={`w-4 h-4 transition-transform ${isCollapsed ? "rotate-180" : ""}`} />
-          {!isCollapsed && <span>Свернуть</span>}
+          {!isCollapsed && <span>{t("sidebar.collapse")}</span>}
         </Button>
       </SidebarFooter>
     </Sidebar>

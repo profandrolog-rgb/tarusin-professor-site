@@ -1,5 +1,6 @@
 // Shared social media icons and links
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import maxQrCode from "@/assets/max-qr.webp";
 import maxIconImg from "@/assets/icons/max-icon.webp";
 
@@ -57,6 +58,7 @@ export const MaxIcon = ({ className }: { className?: string }) => (
 
 // QR code modal for MAX messenger
 export const MaxQrModal = ({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) => {
+  const { t } = useTranslation();
   if (!isOpen) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={onClose}>
@@ -65,10 +67,10 @@ export const MaxQrModal = ({ isOpen, onClose }: { isOpen: boolean; onClose: () =
           ✕
         </button>
         <div className="text-center mb-3">
-          <p className="font-semibold text-foreground">Мессенджер MAX</p>
-          <p className="text-sm text-muted-foreground">Отсканируйте QR-код</p>
+          <p className="font-semibold text-foreground">{t("footer.maxTitle")}</p>
+          <p className="text-sm text-muted-foreground">{t("footer.maxScan")}</p>
         </div>
-        <img src={maxQrCode} alt="QR-код MAX мессенджера Дмитрия Тарусина" width={256} height={256} decoding="async" className="w-64 h-64 object-contain rounded-xl" />
+        <img src={maxQrCode} alt={t("footer.maxQrAlt")} width={256} height={256} decoding="async" className="w-64 h-64 object-contain rounded-xl" />
       </div>
     </div>
   );

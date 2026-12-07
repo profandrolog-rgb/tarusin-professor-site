@@ -13,8 +13,7 @@ import { trackGoal } from "@/lib/siteMetrics";
 
 const CoursesSection = () => {
   const { toast } = useToast();
-  const { t, i18n } = useTranslation();
-  const isEn = i18n.language === "en";
+  const { t } = useTranslation();
 
   const courses = [1, 2, 3, 4, 5, 6].map(n => ({
     title: t(`courses.course${n}Title`),
@@ -60,9 +59,9 @@ const CoursesSection = () => {
     setIsSubmitting(false);
   };
 
-  const freeBadge = isEn ? "Free" : "Бесплатно";
-  const uniqueBadge = isEn ? "Unique Author's Course" : "Уникальный авторский курс";
-  const authorBadge = isEn ? "Author's Course" : "Авторский курс";
+  const freeBadge = t("courses.freeBadge");
+  const uniqueBadge = t("courses.uniqueBadge");
+  const authorBadge = t("courses.authorBadge");
 
   return (
     <section id="courses" className="py-16 md:py-24 bg-background">
@@ -156,7 +155,7 @@ const CoursesSection = () => {
               </div>
             ) : (
               <form onSubmit={handleSubmitRequest} className="space-y-3 border-t border-border pt-4">
-                <h4 className="font-semibold text-foreground">{isEn ? "Submit Request" : "Оставить заявку"}</h4>
+                <h4 className="font-semibold text-foreground">{t("courses.requestTitle")}</h4>
                 <div className="space-y-2">
                   <Label htmlFor="course-name">{t("courses.courseName")}</Label>
                   <Input id="course-name" placeholder="..." value={form.name} onChange={(e) => setForm(p => ({ ...p, name: e.target.value }))} />

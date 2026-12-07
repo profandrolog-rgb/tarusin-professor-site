@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useState, useEffect, useRef, FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Sparkles, Search, Loader2, BookOpen, Video, Stethoscope, FileText, Microscope, ArrowRight, TrendingUp, Headphones, Film } from "lucide-react";
@@ -5,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { saveTrail, loadTrail } from "@/lib/smartSearchTrail";
+import { localizePublicLink } from "@/lib/englishSeo";
 
 type SmartResult = {
   kind: "disease" | "blog" | "video" | "clinical" | "research" | "podcast" | "video_file";
@@ -23,27 +25,18 @@ type Suggestion = {
 };
 
 const KIND_META: Record<SmartResult["kind"], { label: string; icon: typeof BookOpen }> = {
-  disease: { label: "Заболевание", icon: Stethoscope },
-  blog: { label: "Статья", icon: FileText },
-  video: { label: "Видео", icon: Video },
-  clinical: { label: "Клинический случай", icon: BookOpen },
-  research: { label: "Исследование", icon: Microscope },
-  podcast: { label: "Подкаст", icon: Headphones },
-  video_file: { label: "Видео", icon: Film },
+  disease: { label: "smartSearch.kinds.disease", icon: Stethoscope },
+  blog: { label: "smartSearch.kinds.blog", icon: FileText },
+  video: { label: "smartSearch.kinds.video", icon: Video },
+  clinical: { label: "smartSearch.kinds.clinical", icon: BookOpen },
+  research: { label: "smartSearch.kinds.research", icon: Microscope },
+  podcast: { label: "smartSearch.kinds.podcast", icon: Headphones },
+  video_file: { label: "smartSearch.kinds.video_file", icon: Film },
 };
 
-const POPULAR = [
-  "У ребёнка не опустилось яичко",
-  "Когда оперировать варикоцеле?",
-  "Преждевременная эякуляция, лечение",
-  "Фимоз у мальчика 5 лет",
-  "Водянка яичка у новорождённого",
-  "Гипоспадия — когда оперировать",
-  "Боль в мошонке у подростка",
-  "Энурез у ребёнка 7 лет",
-];
-
 const SmartSearch = () => {
+  const { t, i18n } = useTranslation();
+  const popular = t("smartSearch.popular", { returnObjects: true }) as string[];
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<SmartResult[] | null>(null);
@@ -108,7 +101,7 @@ const SmartSearch = () => {
         });
       }
     } catch (e: any) {
-      setError("Не удалось выполнить поиск. Попробуйте чуть позже.");
+      setError(t("smartSearch.error"));
     } finally {
       setLoading(false);
     }
@@ -141,7 +134,7 @@ const SmartSearch = () => {
   // Build dropdown items: filtered popular + autocomplete
   const popularFiltered = (() => {
     const q = query.trim().toLowerCase();
-    const base = q ? POPULAR.filter((p) => p.toLowerCase().includes(q)) : POPULAR;
+    const base = q ? popular.filter((p) => p.toLowerCase().includes(q)) : popular;
     return base.slice(0, 5);
   })();
 
@@ -154,7 +147,7 @@ const SmartSearch = () => {
 
   const pickItem = (item: Suggestion) => {
     if (item.url) {
-      window.location.href = item.url;
+      window.location.href = localizePublicLink(item.url, i18n.language);
       return;
     }
     setQuery(item.title);
@@ -186,17 +179,15 @@ const SmartSearch = () => {
           <div className="flex items-center gap-2 mb-3">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold uppercase tracking-wider">
               <Sparkles className="w-3.5 h-3.5" />
-              Умный поиск
+              {t("smartSearch.badge")}
             </div>
           </div>
 
           <h2 className="text-2xl md:text-3xl font-bold text-foreground mb-2">
-            Не тратьте время на поиски — спросите своими словами
+            {t("smartSearch.title")}
           </h2>
           <p className="text-muted-foreground mb-6 max-w-2xl">
-            На сайте собран большой объём материалов о заболеваниях и методах лечения: статьи,
-            видео, клинические случаи и исследования. Напишите свой вопрос — я подберу для Вас
-            самые подходящие материалы.
+            {t("smartSearch.description")}
           </p>
 
           <form onSubmit={onSubmit} className="flex flex-col sm:flex-row gap-2">
@@ -207,7 +198,7 @@ const SmartSearch = () => {
                 onChange={(e) => { setQuery(e.target.value); setActiveIdx(-1); }}
                 onFocus={() => setFocused(true)}
                 onKeyDown={onKeyDown}
-                placeholder="Например: водянка яичка у ребёнка 3 лет"
+                placeholder={t("smartSearch.placeholder")}
                 className="pl-10 h-12 text-base"
                 maxLength={300}
                 autoComplete="off"
@@ -217,7 +208,7 @@ const SmartSearch = () => {
                 <div className="absolute z-50 left-0 right-0 top-[calc(100%+6px)] rounded-xl border border-border bg-popover shadow-2xl overflow-hidden">
                   {autocomplete.length > 0 && (
                     <div className="px-3 pt-2 pb-1 text-[10px] uppercase tracking-wider font-semibold text-muted-foreground">
-                      Подходящие материалы
+                      {t("smartSearch.matching")}
                     </div>
                   )}
                   {autocomplete.map((item, idx) => {
@@ -234,7 +225,7 @@ const SmartSearch = () => {
                       >
                         <Icon className="w-4 h-4 text-primary shrink-0" />
                         <span className="flex-1 truncate">{item.title}</span>
-                        <span className="text-[10px] uppercase tracking-wider text-muted-foreground">{Meta?.label}</span>
+                        <span className="text-[10px] uppercase tracking-wider text-muted-foreground">{Meta && t(Meta.label)}</span>
                       </button>
                     );
                   })}
@@ -243,7 +234,7 @@ const SmartSearch = () => {
                     <>
                       {autocomplete.length > 0 && <div className="h-px bg-border" />}
                       <div className="px-3 pt-2 pb-1 text-[10px] uppercase tracking-wider font-semibold text-muted-foreground">
-                        Популярные вопросы
+                        {t("smartSearch.popularTitle")}
                       </div>
                       {popularFiltered.map((title, i) => {
                         const idx = autocomplete.length + i;
@@ -268,7 +259,7 @@ const SmartSearch = () => {
             </div>
             <Button type="submit" size="lg" className="h-12 px-6" disabled={loading || query.trim().length < 3}>
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-              {loading ? "Подбираю..." : "Найти"}
+              {loading ? t("smartSearch.loading") : t("smartSearch.submit")}
             </Button>
           </form>
 
@@ -286,13 +277,12 @@ const SmartSearch = () => {
             <div className="mt-6">
               {results.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
-                  По Вашему запросу подходящих материалов не нашлось. Попробуйте переформулировать вопрос
-                  или воспользуйтесь чатом внизу страницы.
+                  {t("smartSearch.empty")}
                 </p>
               ) : (
                 <>
                   <div className="text-xs text-muted-foreground mb-3">
-                    Нашёл {results.length} подходящих материалов:
+                    {t("smartSearch.found", { count: results.length })}
                   </div>
                   <ul className="space-y-3">
                     {results.map((r) => {
@@ -301,7 +291,7 @@ const SmartSearch = () => {
                       return (
                         <li key={`${r.kind}-${r.id}`}>
                           <Link
-                            to={r.url}
+                            to={localizePublicLink(r.url, i18n.language)}
                             className="group flex gap-4 p-4 rounded-xl border border-border bg-background hover:border-primary/50 hover:bg-accent/5 transition-all"
                           >
                             <div className="shrink-0 w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
@@ -310,7 +300,7 @@ const SmartSearch = () => {
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-2 mb-1">
                                 <span className="text-[10px] uppercase tracking-wider font-semibold text-primary/80">
-                                  {Meta.label}
+                                  {t(Meta.label)}
                                 </span>
                                 {r.category && (
                                   <span className="text-[10px] text-muted-foreground">· {r.category}</span>

@@ -24,3 +24,11 @@ export function normalizeBarePath(pathname: string): string {
 export function hasEnglishTranslation(pathname: string): boolean {
   return TRANSLATED_EN_PATHS.includes(normalizeBarePath(pathname));
 }
+
+/** Public navigation only: translated EN pages, unchanged RU fallback and suffixes. */
+export function localizePublicLink(href: string, language: string): string {
+  if (language !== "en" || !href.startsWith("/") || href.startsWith("//")) return href;
+  const [pathname] = href.split(/[?#]/);
+  if (!hasEnglishTranslation(pathname)) return href;
+  return `/en${normalizeBarePath(pathname)}${href.slice(pathname.length)}`;
+}

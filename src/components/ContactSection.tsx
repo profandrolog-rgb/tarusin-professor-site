@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { MapPin, Phone, Clock, Send, CheckCircle, Navigation, Train, Bus } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { z } from "zod";
 import { trackGoal } from "@/lib/siteMetrics";
 
@@ -75,8 +75,7 @@ const ClinicCard = ({ name, address, phones, schedule, directions, labels }: Cli
 
 const ContactSection = () => {
   const { toast } = useToast();
-  const { t, i18n } = useTranslation();
-  const isEn = i18n.language === "en";
+  const { t } = useTranslation();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [agreed, setAgreed] = useState(false);
@@ -84,10 +83,10 @@ const ContactSection = () => {
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const contactSchema = z.object({
-    name: z.string().trim().min(2, isEn ? "Name must be at least 2 characters" : "Имя должно содержать минимум 2 символа").max(100),
-    email: z.string().trim().email(isEn ? "Enter a valid email" : "Введите корректный email").max(255),
-    phone: z.string().trim().min(10, isEn ? "Enter a valid phone number" : "Введите корректный номер телефона").max(20),
-    message: z.string().trim().min(10, isEn ? "Message must be at least 10 characters" : "Сообщение должно содержать минимум 10 символов").max(1000)
+    name: z.string().trim().min(2, t("contact.nameError")).max(100),
+    email: z.string().trim().email(t("contact.emailError")).max(255),
+    phone: z.string().trim().min(10, t("contact.phoneError")).max(20),
+    message: z.string().trim().min(10, t("contact.messageError")).max(1000)
   });
 
   const labels = {
@@ -98,15 +97,15 @@ const ContactSection = () => {
 
   const mataraDirections: DirectionsData = {
     metro: [
-      { name: isEn ? "Seligerskaya Station" : "М Селигерская", time: isEn ? "15 min" : "15 мин", detail: isEn ? "Bus 672, 179 to 'Korovinskoye Hwy'" : "Авт. 672, 179 до «Коровинское ш.»" },
-      { name: isEn ? "Khovrino Station" : "М Ховрино", time: isEn ? "10 min" : "10 мин", detail: isEn ? "Bus 672 to 'Korovinskoye Hwy'" : "Авт. 672 до «Коровинское ш.»" },
+      { name: t("contact.seligerskaya"), time: t("contact.fifteenMinutes"), detail: t("contact.seligerskayaBus") },
+      { name: t("contact.khovrino"), time: t("contact.tenMinutes"), detail: t("contact.khovrinoBus") },
     ],
     buses: [
-      { number: "672", detail: isEn ? "from Khovrino / Seligerskaya" : "от м. Ховрино / Селигерская" },
-      { number: "179", detail: isEn ? "from Seligerskaya" : "от м. Селигерская" },
+      { number: "672", detail: t("contact.bus672") },
+      { number: "179", detail: t("contact.bus179") },
     ],
-    extras: [{ emoji: "🚶", title: isEn ? "Walk from Khovrino" : "Пешком от м. Ховрино", description: isEn ? "~20 min (1.5 km). Exit #3, along Korovinskoye Hwy towards the suburbs to Bldg 9/2" : "~20 мин (1.5 км). Выход №3, по Коровинскому шоссе в сторону области до д. 9 к. 2" }],
-    parking: { emoji: "🚗", title: isEn ? "Parking" : "Парковка", description: isEn ? <>Enter from the outer side (not the courtyard). Gates <span className="font-semibold">#1</span> and <span className="font-semibold">#3</span> — call the clinic to open.</> : <>Въезд к наружной стороне дома (не во двор). Шлагбаумы <span className="font-semibold">№1</span> и <span className="font-semibold">№3</span> — для открытия позвоните по одному из телефонов клиники.</> },
+    extras: [{ emoji: "🚶", title: t("contact.walkTitle"), description: t("contact.walkDescription") }],
+    parking: { emoji: "🚗", title: t("contact.parking"), description: <Trans i18nKey="contact.parkingDescription" components={{ gate1: <span className="font-semibold" />, gate3: <span className="font-semibold" /> }} /> },
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -143,7 +142,7 @@ const ContactSection = () => {
         error.errors.forEach((err) => { if (err.path[0]) newErrors[err.path[0] as string] = err.message; });
         setErrors(newErrors);
       } else {
-        toast({ title: isEn ? "Error sending" : "Ошибка отправки", description: isEn ? "Please try again or contact us by phone" : "Попробуйте ещё раз или свяжитесь по телефону", variant: "destructive" });
+        toast({ title: t("contact.sendError"), description: t("contact.sendErrorDescription"), variant: "destructive" });
       }
     } finally { setIsSubmitting(false); }
   };
@@ -158,14 +157,14 @@ const ContactSection = () => {
 
         <div className="mb-12 max-w-2xl mx-auto">
           <ClinicCard
-            name={isEn ? "Dr. Matara's Clinic" : "Клиника доктора Матара"}
-            address={isEn ? "Moscow, Korovinskoye Hwy 9, Bldg 2" : "г. Москва, Коровинское шоссе д. 9 к. 2"}
+            name={t("contact.clinicName")}
+            address={t("contact.clinicAddress")}
             phones={[
-              { number: "+7 (495) 303-00-00", href: "+74953030000", label: isEn ? "reception" : "регистратура" },
-              { number: "+7 (926) 303-01-11", href: "+79263030111", label: isEn ? "booking" : "запись" },
-              { number: "+7 (916) 030-30-31", href: "+79160303031", label: isEn ? "booking" : "запись" },
+              { number: "+7 (495) 303-00-00", href: "+74953030000", label: t("contact.phoneReception") },
+              { number: "+7 (926) 303-01-11", href: "+79263030111", label: t("contact.phoneBooking") },
+              { number: "+7 (916) 030-30-31", href: "+79160303031", label: t("contact.phoneBooking") },
             ]}
-            schedule={isEn ? "By appointment only" : "Только по предварительной записи"}
+            schedule={t("contact.appointmentOnly")}
             directions={mataraDirections}
             labels={labels}
           />

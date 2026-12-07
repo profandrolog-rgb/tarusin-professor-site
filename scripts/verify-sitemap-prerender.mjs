@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { JSDOM } from "jsdom";
+import { verifyEnglishHome } from "./verify-english-home.mjs";
 
 export function sitemapUrls(xml) {
   return [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map((m) => m[1]);
@@ -60,8 +61,10 @@ export async function verifySitemapPrerender(distDir) {
       problems.push(`${url} — нет ${file}`);
       continue;
     }
-    const canonical = canonicalOf(await readFile(file, "utf8"));
+    const html = await readFile(file, "utf8");
+    const canonical = canonicalOf(html);
     if (canonical !== url) problems.push(`${url} — canonical ${canonical ?? "отсутствует"}`);
+    if (path === "/en/") problems.push(...verifyEnglishHome(html).problems);
   }
   const videoPath = join(distDir, "video-sitemap.xml");
   if (!existsSync(videoPath)) problems.push(`video-sitemap: нет файла ${videoPath}`);

@@ -22,7 +22,11 @@ type Certificate = {
 const MAX_PUBLIC_CERTIFICATES = 60;
 
 const AboutSection = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const certificateTitles = t("about.certificateTitles", { returnObjects: true }) as Record<string, string>;
+  const certificateTitle = (title: string) => i18n.language === "en"
+    ? certificateTitles[title] ?? t("about.certificateLabel")
+    : title;
   const [lightboxOpen, setLightboxOpen] = React.useState(false);
   const [lightboxIndex, setLightboxIndex] = React.useState(0);
 
@@ -78,8 +82,8 @@ const AboutSection = () => {
   };
 
   const certImages = React.useMemo(
-    () => certificates.map((c) => ({ id: c.id, title: c.title, url: getImageUrl(c.image_path, "full") })),
-    [certificates]
+    () => certificates.map((c) => ({ id: c.id, title: certificateTitle(c.title), url: getImageUrl(c.image_path, "full") })),
+    [certificates, i18n.language, t]
   );
 
   return (
@@ -179,10 +183,10 @@ const AboutSection = () => {
                 >
                   <CardContent className="p-0">
                     <div className="aspect-[4/3] bg-muted flex items-center justify-center overflow-hidden">
-                      <img src={getImageUrl(cert.image_path, "thumb")} alt={cert.title} loading="lazy" decoding="async" width={480} height={360} className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300" />
+                      <img src={getImageUrl(cert.image_path, "thumb")} alt={certificateTitle(cert.title)} loading="lazy" decoding="async" width={480} height={360} className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300" />
                     </div>
                     <div className="p-3 text-center">
-                      <p className="text-sm font-medium text-foreground truncate">{cert.title}</p>
+                      <p className="text-sm font-medium text-foreground truncate">{certificateTitle(cert.title)}</p>
                     </div>
                   </CardContent>
                 </Card>

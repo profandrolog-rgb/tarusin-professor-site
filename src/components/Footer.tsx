@@ -3,20 +3,27 @@ import { MapPin, Phone } from "lucide-react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { FOOTER_SOCIAL_LINKS, MaxQrModal } from "./SocialLinks";
 import { useTranslation } from "react-i18next";
+import { localizePublicLink } from "@/lib/englishSeo";
 
 const Footer = () => {
   const currentYear = new Date().getFullYear();
   const navigate = useNavigate();
   const location = useLocation();
   const [showMaxQr, setShowMaxQr] = useState(false);
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const localize = (href: string) => localizePublicLink(href, i18n.language);
+  const socialLabels = t("footer.socialLabels", { returnObjects: true }) as Record<string, string>;
+  const socialLabel = (social: { title?: string; label: string }) => {
+    const original = social.title || social.label;
+    return i18n.language === "en" ? socialLabels[original] ?? original : original;
+  };
 
   const handleNavClick = (href: string) => {
-    if (location.pathname === "/") {
+    if (["/", "/en", "/en/"].includes(location.pathname)) {
       const element = document.querySelector(href);
       if (element) element.scrollIntoView({ behavior: "smooth" });
     } else {
-      navigate("/" + href);
+      navigate(localize("/" + href));
     }
   };
 
@@ -49,22 +56,22 @@ const Footer = () => {
           <div>
             <div className="flex items-center gap-3 mb-4">
               <div className="w-10 h-10 rounded-full bg-primary flex items-center justify-center text-primary-foreground font-bold text-lg">
-                {t("lang") === "en" ? "TD" : "ТД"}
+                {t("footer.initials")}
               </div>
-              <p className="font-semibold">{t("lang") === "en" ? "Professor Tarusin D.I." : "Профессор Тарусин Д.И."}</p>
+              <p className="font-semibold">{t("footer.professorName")}</p>
             </div>
             <p className="text-background/70 text-sm mb-4">{t("footer.desc")}</p>
             <div className="flex flex-wrap gap-2">
               {FOOTER_SOCIAL_LINKS.map((social, i) => {
                 if ((social as any).isQr) {
                   return (
-                    <button key={`${social.label}-${i}`} onClick={() => setShowMaxQr(true)} className="w-9 h-9 rounded-full bg-background/10 hover:bg-primary hover:text-primary-foreground flex items-center justify-center transition-colors" aria-label={social.title || social.label} title={social.title || social.label}>
+                    <button key={`${social.label}-${i}`} onClick={() => setShowMaxQr(true)} className="w-9 h-9 rounded-full bg-background/10 hover:bg-primary hover:text-primary-foreground flex items-center justify-center transition-colors" aria-label={socialLabel(social)} title={socialLabel(social)}>
                       <social.icon className="w-4 h-4" />
                     </button>
                   );
                 }
                 return (
-                  <a key={`${social.label}-${i}`} href={social.href} target="_blank" rel="noopener noreferrer" className="w-9 h-9 rounded-full bg-background/10 hover:bg-primary hover:text-primary-foreground flex items-center justify-center transition-colors" aria-label={social.title || social.label} title={social.title || social.label}>
+                  <a key={`${social.label}-${i}`} href={social.href} target="_blank" rel="noopener noreferrer" className="w-9 h-9 rounded-full bg-background/10 hover:bg-primary hover:text-primary-foreground flex items-center justify-center transition-colors" aria-label={socialLabel(social)} title={socialLabel(social)}>
                     <social.icon className="w-4 h-4" />
                   </a>
                 );
@@ -83,7 +90,7 @@ const Footer = () => {
                   </li>
                 ) : (
                   <li key={item.href}>
-                    <Link to={item.href} className="text-background/70 hover:text-background transition-colors text-sm">{item.label}</Link>
+                    <Link to={localize(item.href)} className="text-background/70 hover:text-background transition-colors text-sm">{item.label}</Link>
                   </li>
                 )
               )}
@@ -93,23 +100,23 @@ const Footer = () => {
           <div>
             <h4 className="font-semibold mb-4">{t("footer.specializations")}</h4>
             <ul className="space-y-2 text-sm text-background/70">
-              <li>{t("lang") === "en" ? "Pediatric Urology-Andrology" : "Детская урология-андрология"}</li>
+              <li>{t("footer.pediatricUrology")}</li>
               {t("lang") !== "en" && <li><Link to="/detskiy-urolog-androlog-moskva/" className="hover:text-background hover:underline">детский уролог-андролог в Москве</Link></li>}
               {t("lang") !== "en" && <li><Link to="/urolog-androlog-moskva/" className="hover:text-background hover:underline">уролог-андролог в Москве</Link></li>}
               {t("lang") !== "en" && <li><Link to="/detskiy-khirurg-moskva/" className="hover:text-background hover:underline">детский хирург в Москве</Link></li>}
               {t("lang") !== "en" && <li><Link to="/uzi-moshonki-moskva/" className="hover:text-background hover:underline">УЗИ мошонки и яичек в Москве</Link></li>}
-              <li>{t("lang") === "en" ? "Adult Urology" : "Урология взрослых"}</li>
-              <li>{t("lang") === "en" ? "Pediatrics" : "Педиатрия"}</li>
-              <li>{t("lang") === "en" ? "Microsurgery" : "Микрохирургия"}</li>
-              <li>{t("lang") === "en" ? "Plastic Surgery" : "Пластическая хирургия"}</li>
-              <li>{t("lang") === "en" ? "Ultrasound Diagnostics" : "УЗИ-диагностика"}</li>
-              <li>{t("lang") === "en" ? "Rehabilitation" : "Реабилитация"}</li>
-              <li>{t("lang") === "en" ? "Sexology" : "Сексология"}</li>
-              <li>{t("lang") === "en" ? "Reproductive Psychology" : "Репродуктивная психология"}</li>
-              <li>{t("lang") === "en" ? "Reproductive Endocrinology" : "Репродуктивная эндокринология"}</li>
-              <li>{t("lang") === "en" ? "Functional Orthopedics" : "Функциональная ортопедия"}</li>
-              <li>{t("lang") === "en" ? "Pediatric Surgery" : "Детская хирургия"}</li>
-              <li>{t("lang") === "en" ? "General Surgery" : "Хирургия"}</li>
+              <li>{t("footer.adultUrology")}</li>
+              <li>{t("footer.pediatrics")}</li>
+              <li>{t("footer.microsurgery")}</li>
+              <li>{t("footer.plasticSurgery")}</li>
+              <li>{t("footer.ultrasound")}</li>
+              <li>{t("footer.rehabilitation")}</li>
+              <li>{t("footer.sexology")}</li>
+              <li>{t("footer.reproductivePsychology")}</li>
+              <li>{t("footer.reproductiveEndocrinology")}</li>
+              <li>{t("footer.orthopedics")}</li>
+              <li>{t("footer.pediatricSurgery")}</li>
+              <li>{t("footer.surgery")}</li>
             </ul>
           </div>
 
@@ -122,7 +129,7 @@ const Footer = () => {
                   <li className="flex items-center gap-3 text-sm"><Phone className="w-4 h-4 flex-shrink-0 text-background/70" /><a href="tel:+74953030000" className="text-background/70 hover:text-background transition-colors">+7 (495) 303-00-00</a></li>
                   <li className="flex items-center gap-3 text-sm"><Phone className="w-4 h-4 flex-shrink-0 text-background/70" /><a href="tel:+79263030111" className="text-background/70 hover:text-background transition-colors">+7 (926) 303-01-11</a></li>
                   <li className="flex items-center gap-3 text-sm"><Phone className="w-4 h-4 flex-shrink-0 text-background/70" /><a href="tel:+79160303031" className="text-background/70 hover:text-background transition-colors">+7 (916) 030-30-31</a></li>
-                  <li className="flex items-start gap-3 text-sm"><MapPin className="w-4 h-4 flex-shrink-0 mt-0.5 text-background/70" /><span className="text-background/70">{t("lang") === "en" ? "Moscow, Korovinskoye Hwy 9, Bldg 2" : "Москва, Коровинское шоссе, 9 к2"}</span></li>
+                  <li className="flex items-start gap-3 text-sm"><MapPin className="w-4 h-4 flex-shrink-0 mt-0.5 text-background/70" /><span className="text-background/70">{t("footer.address")}</span></li>
                 </ul>
               </div>
             </div>

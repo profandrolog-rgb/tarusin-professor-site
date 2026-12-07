@@ -49,4 +49,13 @@ describe("verifySitemapPrerender", () => {
     expect(canonicalOf('<link href="https://x/" rel="canonical">')).toBe("https://x/");
     expect(canonicalOf('<link rel="alternate" href="https://y/">')).toBeNull();
   });
+
+  it("runs the English language guard on the sitemap's /en/ home", async () => {
+    const d = await dist(["https://tarusin.pro/en/"], {
+      en: page("https://tarusin.pro/en/").replace("<head>", '<head><title>Русская главная</title><meta name="description" content="Приём в Москве">'),
+    });
+    const r = await verifySitemapPrerender(d);
+    expect(r.problems).toContain("/en/: Cyrillic in title");
+    expect(r.problems).toContain("/en/: Cyrillic in description");
+  });
 });

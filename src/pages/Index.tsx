@@ -21,7 +21,7 @@ import ExitIntentPopup from "@/components/ExitIntentPopup";
 import SmartSearch from "@/components/SmartSearch";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { HOME_TITLE, HOME_DESCRIPTION, PHYSICIAN_DESCRIPTION, PHYSICIAN_SPECIALTIES, PHYSICIAN_KNOWS_ABOUT } from "@/lib/physicianProfile";
+import { HOME_TITLE, HOME_DESCRIPTION, HOME_TITLE_EN, HOME_DESCRIPTION_EN, PHYSICIAN_DESCRIPTION, PHYSICIAN_SPECIALTIES, PHYSICIAN_KNOWS_ABOUT } from "@/lib/physicianProfile";
 // JSON-LD: Physician + worksFor MedicalClinics. Рейтинг не публикуем без расчёта из отзывов.
 const jsonLd = {
   "@context": "https://schema.org",
@@ -75,8 +75,8 @@ const Index = () => {
   return (
     <div className="min-h-screen bg-background pb-14">
       <PageMeta
-        title={HOME_TITLE}
-        description={HOME_DESCRIPTION}
+        title={i18n.language === "en" ? HOME_TITLE_EN : HOME_TITLE}
+        description={i18n.language === "en" ? HOME_DESCRIPTION_EN : HOME_DESCRIPTION}
         path="/"
       />
       <Helmet>

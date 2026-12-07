@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Sparkles, Stethoscope, FileText, Video, BookOpen, Microscope, Headphones, Film } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { loadTrail, type SmartTrail, type SmartTrailItem } from "@/lib/smartSearchTrail";
+import { stripLangPrefix } from "@/lib/i18nUrls";
 
 const KIND_ICON = {
   disease: Stethoscope,
@@ -55,7 +56,7 @@ const SmartSearchEndCTA = () => {
   );
 
   if (!trail || trail.results.length === 0) return null;
-  if (location.pathname === "/" || location.pathname === "") return null;
+  if (stripLangPrefix(location.pathname) === "/" || location.pathname === "") return null;
   if (currentIdx < 0) return null;
 
   // up to 3 other recommendations (skipping the current one)

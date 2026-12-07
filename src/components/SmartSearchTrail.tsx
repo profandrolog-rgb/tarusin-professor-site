@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Sparkles, X, List, ArrowUp, Stethoscope, Fil
 import { Button } from "@/components/ui/button";
 import { loadTrail, clearTrail, type SmartTrail, type SmartTrailItem } from "@/lib/smartSearchTrail";
 import { cn } from "@/lib/utils";
+import { stripLangPrefix } from "@/lib/i18nUrls";
 
 const KIND_ICON = {
   disease: Stethoscope,
@@ -63,7 +64,7 @@ const SmartSearchTrail = () => {
 
   // Hide on the homepage (results are already visible there) and when no trail.
   if (!trail || trail.results.length === 0) return null;
-  if (location.pathname === "/" || location.pathname === "") return null;
+  if (stripLangPrefix(location.pathname) === "/" || location.pathname === "") return null;
 
   const prev = currentIdx > 0 ? trail.results[currentIdx - 1] : null;
   const next = currentIdx >= 0 && currentIdx < trail.results.length - 1 ? trail.results[currentIdx + 1] : null;
