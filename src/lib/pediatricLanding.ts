@@ -60,7 +60,7 @@ export function pediatricLandingSchema(page = { path: PEDIATRIC_PATH, h1: "Де�
       ...clinics,
       { "@type": "BreadcrumbList", "@id": `${url}#breadcrumb`, itemListElement: [
         { "@type": "ListItem", position: 1, name: "Главная", item: "https://tarusin.pro/" },
-        { "@type": "ListItem", position: 2, name: page.h1, item: url },
+        { "@type": "ListItem", position: 2, name: page.h1 || "Страница", item: url },
       ] },
     ],
   };
