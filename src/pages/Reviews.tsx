@@ -13,17 +13,16 @@ import { useAuth } from "@/hooks/useAuth";
 import { useState, useEffect } from "react";
 import { toast } from "@/hooks/use-toast";
 import { trackGoal } from "@/lib/siteMetrics";
+import { calculatePlatformReviewMetrics } from "@/lib/reviewMetrics";
 
 import prodoctorovLogo from "@/assets/platforms/prodoctorov.png";
 import yandexHealthLogo from "@/assets/platforms/yandex-health.png";
-import docdocLogo from "@/assets/platforms/docdoc.png";
 
-const logoMap: Record<string, string> = { prodoctorov: prodoctorovLogo, "yandex-health": yandexHealthLogo, docdoc: docdocLogo };
+const logoMap: Record<string, string> = { prodoctorov: prodoctorovLogo, "yandex-health": yandexHealthLogo };
 
 const fallbackPlatforms = [
   { platform_name: "ProDoctorov", rating: "5.0", review_count: "26", description_ru: "Крупнейший сервис поиска врачей в России", description_en: "Russia's largest doctor search service", url: "https://prodoctorov.ru/moskva/vrach/32554-tarusin/", logo_key: "prodoctorov" },
   { platform_name: "Yandex Health", rating: "5.0", review_count: "40", description_ru: "Медицинский сервис Яндекса", description_en: "Yandex medical service", url: "https://yandex.ru/medicine/doctor/tarusin_dmitriy_FoTXtQPJy5wOJ", logo_key: "yandex-health" },
-  { platform_name: "DocDoc", rating: "4.5", review_count: "13", description_ru: "Сервис записи к врачам онлайн", description_en: "Online doctor booking service", url: "https://docdoc.ru/doctor/Tarusin_Dmitriy", logo_key: "docdoc" },
 ];
 
 const Reviews = () => {
@@ -75,9 +74,8 @@ const Reviews = () => {
     ? platforms.map(p => ({ ...p, description_ru: p.description, description_en: p.description }))
     : fallbackPlatforms);
 
-  const ratingPlatforms = reviewPlatforms.filter(p => p.logo_key !== "docdoc");
-  const totalReviews = reviewPlatforms.reduce((sum, p) => sum + parseInt(p.review_count || "0", 10), 0);
-  const avgRating = "4.92";
+  const { totalReviews, averageRating } = calculatePlatformReviewMetrics(reviewPlatforms);
+  const avgRating = averageRating.toFixed(2);
   const lastScraped = (platforms || []).reduce((max: number, p: any) => {
     const t = p.last_scraped_at ? new Date(p.last_scraped_at).getTime() : 0;
     return t > max ? t : max;

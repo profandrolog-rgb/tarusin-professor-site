@@ -27,5 +27,4 @@ CREATE POLICY "Admins can manage review platforms"
 
 INSERT INTO public.review_platforms (platform_name, rating, review_count, description, url, logo_key) VALUES
   ('ProDoctorov', '5.0', '26', 'Крупнейший сервис поиска врачей в России', 'https://prodoctorov.ru/moskva/vrach/32554-tarusin/', 'prodoctorov'),
-  ('Яндекс.Здоровье', '5.0', '40', 'Медицинский сервис Яндекса', 'https://yandex.ru/medicine/doctor/tarusin_dmitriy_FoTXtQPJy5wOJ', 'yandex-health'),
-  ('DocDoc', '4.5', '13', 'Сервис записи к врачам онлайн', 'https://docdoc.ru/doctor/Tarusin_Dmitriy', 'docdoc');
+  ('Яндекс.Здоровье', '5.0', '40', 'Медицинский сервис Яндекса', 'https://yandex.ru/medicine/doctor/tarusin_dmitriy_FoTXtQPJy5wOJ', 'yandex-health');

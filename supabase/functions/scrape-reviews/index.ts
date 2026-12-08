@@ -30,13 +30,6 @@ const platformConfigs: PlatformConfig[] = [
     ratingRegex: /(\d+)\s*%\s*(?:рекоменд|пациент)/i,
     countRegex: /(\d+)\s*отзыв/i,
   },
-  {
-    platform_name: "DocDoc",
-    logo_key: "docdoc",
-    url: "https://docdoc.ru/doctor/Tarusin_Dmitriy",
-    ratingRegex: /(\d+[.,]\d+)/,
-    countRegex: /(\d+)\s*отзыв/i,
-  },
 ];
 
 function extractFromMarkdown(markdown: string, config: PlatformConfig): { rating: string | null; reviewCount: string | null } {

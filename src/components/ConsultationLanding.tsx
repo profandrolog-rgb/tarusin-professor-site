@@ -13,7 +13,6 @@ import type { LandingPageConfig } from "@/lib/landingPages";
 const profiles = [
   { name: "ПроДокторов", url: "https://prodoctorov.ru/moskva/vrach/32554-tarusin/" },
   { name: "Яндекс", url: "https://yandex.ru/medicine/doctor/tarusin_dmitriy_FoTXtQPJy5wOJ" },
-  { name: "DocDoc", url: "https://docdoc.ru/doctor/Tarusin_Dmitriy" },
 ];
 
 function BookingActions({ details = false }: { details?: boolean }) {

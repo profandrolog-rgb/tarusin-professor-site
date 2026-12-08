@@ -3,6 +3,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Star, ChevronLeft, ChevronRight, Quote } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { calculatePatientReviewMetrics } from "@/lib/reviewMetrics";
 import {
   Dialog,
   DialogContent,
@@ -70,15 +71,6 @@ export const reviews: Review[] = [
     text: "После постановки диагноза сыну очень долго искали врача — были на консультациях у 5 врачей. Обратились к доктору по рекомендации знакомых врачей. Дмитрий Игоревич — специалист уникальный. Проводит операции по своим авторским методикам. От первого осмотра до операции прошло ровно трое суток. На приёме доктор самостоятельно проводит все необходимые УЗИ. Доктор создаёт доверительные и безопасные отношения с ребёнком. Работает используя микроскоп, первоклассные материалы и медикаменты.",
     textEn: "After our son was diagnosed, we spent a long time searching for a doctor — we consulted 5 physicians. We came to Dr. Tarusin on the recommendation of fellow doctors. Dmitry Igorevich is a unique specialist. He performs surgeries using his own proprietary techniques. From the first examination to the surgery, only three days passed. During the appointment, the doctor personally performs all necessary ultrasounds. He builds trusting and safe relationships with children. He works with a microscope, first-class materials and medications.",
     source: "ПроДокторов",
-  },
-  {
-    name: "Любовь",
-    date: "Февраль 2026",
-    dateEn: "February 2026",
-    rating: 5,
-    text: "После постановки диагноза сыну очень долго искали врача. Обратились к доктору по рекомендации знакомых врачей. Дмитрий Игоревич — специалист уникальный. Доктор проводит операции по своим авторским методикам. Врач, обладающий многолетним опытом, сделавший тысячи подобных операций, готовый брать ответственность и вести ребёнка от операции до выздоровления. Оборудование и методика — всё на высшем уровне.",
-    textEn: "After our son's diagnosis, we searched for a long time for a doctor. We came on the recommendation of fellow physicians. Dmitry Igorevich is a unique specialist who performs surgeries using his own proprietary techniques. A doctor with many years of experience, having performed thousands of similar operations, ready to take responsibility and guide the child from surgery to recovery. Equipment and methodology — everything is at the highest level.",
-    source: "DocDoc",
   },
   {
     name: "Олеся Р.",
@@ -725,57 +717,6 @@ export const reviews: Review[] = [
     textEn: "Excellent specialist, responsive and attentive. I recommend to everyone.",
     source: "ПроДокторов",
   },
-  // DocDoc reviews
-  {
-    name: "Галина",
-    nameEn: "Galina",
-    date: "5 июля 2025",
-    dateEn: "July 5, 2025",
-    rating: 5,
-    text: "Дмитрий Игоревич врач высочайшего уровня! Великолепно провёл осмотр моего сына, сам сделал УЗИ, всё понятно и подробно объяснил. Операцию сделал очень аккуратно. Обезболивающие после неё сын вообще не пил ни разу, ни синяков, ни отёков не было. У Дмитрия Игоревича всё выверено и отработано за годы его сложнейшей работы. Человек он весёлый, очень деликатный, любящий свою работу. Только к нему, он разберётся в любых, даже самых запутанных случаях.",
-    textEn: "Dmitry Igorevich is a doctor of the highest level! He examined my son brilliantly, performed ultrasound himself, explained everything clearly and in detail. The surgery was done very neatly. My son never needed painkillers after it — no bruises, no swelling. Everything with Dmitry Igorevich is refined and perfected over years of complex work. He's a cheerful, very delicate person who loves his work. Go only to him — he'll figure out even the most complicated cases.",
-    source: "DocDoc",
-  },
-  {
-    name: "Вил",
-    nameEn: "Vil",
-    date: "2 февраля 2025",
-    dateEn: "February 2, 2025",
-    rating: 5,
-    text: "В декабре обратились к врачу за консультацией, т.к. с марта месяца куда только не обращались — нам не могли помочь. Дмитрий Игоревич на первом приёме внимательно нас выслушал, сделал тщательное УЗИ, дал заключение на операцию. Через неделю была назначена дата. Утром приехали на операцию, вечером уже выписали. Хочу выразить огромную благодарность Дмитрию Игоревичу за его профессионализм и человечность. Всем смело его рекомендую как врача от бога и профессионала своего дела.",
-    textEn: "In December, we consulted the doctor because since March we'd been everywhere — nobody could help. At the first appointment, Dmitry Igorevich listened attentively, performed a thorough ultrasound, and gave the conclusion for surgery. A week later, the date was set. We arrived in the morning for surgery and were discharged by evening. I want to express enormous gratitude to Dmitry Igorevich for his professionalism and humanity. I boldly recommend him to everyone as a God-given doctor and a professional.",
-    source: "DocDoc",
-  },
-  {
-    name: "Елена",
-    nameEn: "Elena",
-    date: "31 января 2025",
-    dateEn: "January 31, 2025",
-    rating: 5,
-    text: "Тарусин Дмитрий Игоревич врач от Бога! Только он обнаружил, что у нас слева не опустилось яичко. Наши врачи не видели данной проблемы, говорили всё хорошо. 29.01.25г нам провели операцию по низведению и фиксации яичка в мошонку. После того как сын пришёл в себя, доктор зашёл в палату, объяснил доступным языком, как прошла операция, показал медиафайл. Дмитрий Игоревич — врач с большой буквы. Отношение в клинике к пациентам на высшем уровне.",
-    textEn: "Tarusin Dmitry Igorevich is a God-given doctor! Only he discovered that our left testicle hadn't descended. Our doctors didn't see the problem, said everything was fine. On 01/29/2025, he performed surgery to bring down and fix the testicle. After our son came to, the doctor came to the ward, explained in simple language how the operation went, and showed a media file. Dmitry Igorevich is a Doctor with a capital D. The clinic's attitude toward patients is at the highest level.",
-    source: "DocDoc",
-  },
-  {
-    name: "Елена",
-    nameEn: "Elena",
-    date: "13 декабря 2023",
-    dateEn: "December 13, 2023",
-    rating: 5,
-    text: "Год назад Дмитрий Игоревич провёл потрясающую операцию моему сыну. В 10 лет был запущенный рубцовый фимоз. Консультацию провёл подробно, в основном разговаривал с сыном, объясняя, как можно ему помочь. Ребёнок доверился сразу. В день операции доктор ещё раз объяснил всё. Несколько раз заходил в палату, интересовался самочувствием. Послеоперационный период прошёл без осложнений. Дмитрий Игоревич — превосходный доктор с золотыми руками и сердцем.",
-    textEn: "A year ago, Dmitry Igorevich performed an amazing surgery on my son. At 10, he had advanced cicatricial phimosis. The consultation was thorough — he mainly talked to my son, explaining how he could help. The child trusted him immediately. On surgery day, the doctor explained everything again. He came to check on us in the ward multiple times. Recovery was complication-free. Dmitry Igorevich is an outstanding doctor with golden hands and heart.",
-    source: "DocDoc",
-  },
-  {
-    name: "Максим",
-    nameEn: "Maxim",
-    date: "27 июля 2023",
-    dateEn: "July 27, 2023",
-    rating: 5,
-    text: "С Дмитрием Игоревичем мы знакомы с 2004 года, когда впервые попали с диагнозом крипторхизм. Провёл блестящую консультацию. Мы полностью доверились доктору, который не только отличный специалист, но и приятный человек с чувством юмора, вселяющий уверенность в результат. В 2021 году возник диагноз варикоцеле. И снова блестяще проведённая операция. Вердикт: «полностью здоров». Выражаем бесконечную благодарность профессору Тарусину Дмитрию Игоревичу!",
-    textEn: "We've known Dmitry Igorevich since 2004, when we first came with a cryptorchidism diagnosis. He gave a brilliant consultation. We fully trusted the doctor, who is not only an excellent specialist but a pleasant person with humor, inspiring confidence in the outcome. In 2021, varicocele was diagnosed. Another brilliantly performed surgery. Verdict: 'completely healthy.' We express endless gratitude to Professor Tarusin!",
-    source: "DocDoc",
-  },
   // Doctu reviews
   {
     name: "Пациент",
@@ -864,6 +805,7 @@ const ReviewsSection = () => {
   const { t, i18n } = useTranslation();
   const isEn = i18n.language === "en";
   const [currentIndex, setCurrentIndex] = useState(0);
+  const { averageRating } = calculatePatientReviewMetrics(reviews);
   const reviewsPerPage = 3;
   const maxIndex = reviews.length - reviewsPerPage;
 
@@ -900,7 +842,7 @@ const ReviewsSection = () => {
                 <Star key={i} className="w-5 h-5 fill-accent text-accent" />
               ))}
             </div>
-            <span className="text-lg font-semibold text-foreground">5.0</span>
+            <span className="text-lg font-semibold text-foreground">{averageRating.toFixed(1)}</span>
             <span className="text-muted-foreground">{reviews.length}+ {t("reviews.reviewsCount")}</span>
           </div>
         </div>
@@ -989,9 +931,6 @@ const ReviewsSection = () => {
             </Button>
             <Button variant="outline" size="sm" onClick={() => window.open("https://prodoctorov.ru/moskva/vrach/32554-tarusin/otzivi/", "_blank")}>
               {isEn ? "Read on ProDoctors" : "Читать на ПроДокторов"}
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => window.open("https://docdoc.ru/doctor/Tarusin_Dmitriy#reviews", "_blank")}>
-              {isEn ? "Read on DocDoc" : "Читать на DocDoc"}
             </Button>
             <Button variant="outline" size="sm" onClick={() => window.open("https://doctu.ru/msk/doctor/tarusin-d-i#feedback", "_blank")}>
               {isEn ? "Read on Doctu" : "Читать на Докту"}

@@ -10,7 +10,7 @@ async function invoke(headers: HeadersInit) {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   }).outputText;
   let handler: ((req: Request) => Promise<Response>) | undefined;
-  const fetch = vi.fn(async () => new Response(JSON.stringify({ data: { markdown: "" } }), { status: 200 }));
+  const fetch = vi.fn(async (_url: string, _options: { body: string }) => new Response(JSON.stringify({ data: { markdown: "" } }), { status: 200 }));
   const maybeSingle = vi.fn(async () => ({ data: { role: "admin" }, error: null }));
   const createClient = vi.fn(() => ({
     auth: { getUser: async () => ({ data: { user: { id: "admin-user" } }, error: null }) },
@@ -43,7 +43,11 @@ describe("scrape-reviews authorization", () => {
   it("accepts the configured x-cron-key without an Authorization header", async () => {
     const { response, fetch, createClient } = await invoke({ "x-cron-key": "synthetic-cron-key" });
     expect(response.status).toBe(200);
-    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls.map(([url, options]) => JSON.parse(options.body).url)).toEqual([
+      "https://prodoctorov.ru/moskva/vrach/32554-tarusin/",
+      "https://yandex.ru/medicine/doctor/tarusin_dmitriy_FoTXtQPJy5wOJ",
+    ]);
     expect(createClient).toHaveBeenCalledTimes(1);
     expect(createClient).toHaveBeenCalledWith("https://example.test", "synthetic-service-key");
   });
@@ -51,13 +55,13 @@ describe("scrape-reviews authorization", () => {
   it("preserves service_role access", async () => {
     const { response, fetch } = await invoke({ Authorization: "Bearer synthetic-service-key" });
     expect(response.status).toBe(200);
-    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it("preserves authenticated administrator access", async () => {
     const { response, fetch } = await invoke({ Authorization: "Bearer synthetic-admin-jwt" });
     expect(response.status).toBe(200);
-    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it("accepts the database cron key", async () => {

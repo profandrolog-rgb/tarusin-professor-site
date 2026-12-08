@@ -48,3 +48,5 @@
 - cron → edge: x-cron-key = public.cron_invoke_key() (private.cron_keys), проверка verify_cron_key (`_shared/cronAuth.ts`); ключей в cron.job не хранить.
 
 - The /en/ home uses EN metadata, ru/en UI dictionaries and translated links with RU fallback; preserve reviews. Postbuild rejects Cyrillic metadata or >=5% Cyrillic words outside reviews.
+
+- `reviewMetrics.ts` derives scores; scraper/fallbacks use ProDoctorov and Yandex only.
