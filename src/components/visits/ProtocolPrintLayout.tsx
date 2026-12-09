@@ -9,6 +9,7 @@ import { RichText, hasAnyValue, isTemplateStub } from "@/lib/visits/richText";
 import { calcDiary, fmtMin, isNight, type DiaryRow } from "@/lib/visits/voidingDiary";
 import { GIRL_LOCAL_FIELDS, GIRL_PELVIS_FIELDS } from "@/lib/visits/girlExam";
 import { abdominalPrintFields } from "@/lib/visits/abdominalUzi";
+import { buildLabTables, formatLabDate, isLabValueOut, labTableHeading } from "@/lib/visits/recognizedLabs";
 
 interface RecognizedLab {
   test_name: string;
@@ -17,6 +18,8 @@ interface RecognizedLab {
   reference_min: number | null;
   reference_max: number | null;
   test_date: string | null;
+  test_group?: string | null;
+  source_document?: string | null;
 }
 
 export interface LabDynamicsRow {
@@ -39,6 +42,8 @@ interface VisitForPrint {
   next_visit_date: string | null;
   patient: { full_name: string; birth_date: string; history_number: string | null } | null;
   recognizedLabs?: RecognizedLab[];
+  /** Другие результаты пациента — для сравнения по датам внутри тех же исследований. */
+  previousLabs?: RecognizedLab[];
   labsDynamics?: LabDynamicsRow[];
 }
 
@@ -471,38 +476,50 @@ function pushUnknownScalars(rows: React.ReactNode[], d: any) {
   });
 }
 
-function RecognizedLabsSection({ labs }: { labs: RecognizedLab[] }) {
+/** Анализы визита по видам исследований; повторные результаты — столбцами по датам. */
+function RecognizedLabsSection({ labs, previous, onlyCompared }: { labs: RecognizedLab[]; previous: RecognizedLab[]; onlyCompared?: boolean }) {
   if (!labs?.length) return null;
+  const tables = buildLabTables(labs, previous).filter((t) => !onlyCompared || t.dates.length > 1);
+  if (!tables.length) return null;
+  const cell = { padding: "2px 4px" } as const;
   return (
-    <Section title={`Распознанные анализы (${labs.length})`}>
-      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "10pt" }}>
-        <thead>
-          <tr style={{ borderBottom: "1px solid #999" }}>
-            <th style={{ textAlign: "left", padding: "2px 4px" }}>Показатель</th>
-            <th style={{ textAlign: "right", padding: "2px 4px" }}>Знач.</th>
-            <th style={{ textAlign: "left", padding: "2px 4px" }}>Ед.</th>
-            <th style={{ textAlign: "left", padding: "2px 4px" }}>Норма</th>
-            <th style={{ textAlign: "left", padding: "2px 4px" }}>Дата</th>
-          </tr>
-        </thead>
-        <tbody>
-          {labs.map((r, i) => {
-            const out = r.value != null && (
-              (r.reference_min != null && r.value < r.reference_min) ||
-              (r.reference_max != null && r.value > r.reference_max)
-            );
-            return (
-              <tr key={i} style={{ borderBottom: "1px dotted #ccc" }}>
-                <td style={{ padding: "2px 4px" }}>{r.test_name}</td>
-                <td style={{ padding: "2px 4px", textAlign: "right", fontWeight: out ? 700 : 400 }}>{r.value ?? "—"}</td>
-                <td style={{ padding: "2px 4px" }}>{r.unit || ""}</td>
-                <td style={{ padding: "2px 4px" }}>{r.reference_min ?? "?"}–{r.reference_max ?? "?"}</td>
-                <td style={{ padding: "2px 4px" }}>{r.test_date || ""}</td>
+    <Section title={onlyCompared ? "Динамика результатов" : `Распознанные анализы (${labs.length})`}>
+      <tr>
+        <td colSpan={2} style={{ padding: 0 }}>
+      {tables.map((t) => {
+        const compare = t.dates.length > 1;
+        return (
+          <table key={t.title} style={{ width: "100%", borderCollapse: "collapse", fontSize: "10pt", marginBottom: "6px" }}>
+            <thead>
+              <tr>
+                <th colSpan={3 + t.dates.length} style={{ ...cell, textAlign: "left", fontWeight: 700 }}>{labTableHeading(t)}</th>
               </tr>
-            );
-          })}
-        </tbody>
-      </table>
+              <tr style={{ borderBottom: "1px solid #999" }}>
+                <th style={{ ...cell, textAlign: "left" }}>Показатель</th>
+                {compare
+                  ? t.dates.map((d) => <th key={d} style={{ ...cell, textAlign: "right", whiteSpace: "nowrap" }}>{formatLabDate(d)}</th>)
+                  : <th style={{ ...cell, textAlign: "right" }}>Знач.</th>}
+                <th style={{ ...cell, textAlign: "left" }}>Ед.</th>
+                <th style={{ ...cell, textAlign: "left" }}>Норма</th>
+              </tr>
+            </thead>
+            <tbody>
+              {t.rows.map((r) => (
+                <tr key={r.name} style={{ borderBottom: "1px dotted #ccc" }}>
+                  <td style={cell}>{r.name}</td>
+                  {t.dates.map((d) => (
+                    <td key={d} style={{ ...cell, textAlign: "right", fontWeight: isLabValueOut(r.cells[d], r) ? 700 : 400 }}>{r.cells[d] ?? "—"}</td>
+                  ))}
+                  <td style={cell}>{r.unit || ""}</td>
+                  <td style={cell}>{r.reference_min ?? "?"}–{r.reference_max ?? "?"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        );
+      })}
+        </td>
+      </tr>
     </Section>
   );
 }
@@ -1023,11 +1040,19 @@ function ProtocolBody({ visit }: { visit: VisitForPrint }) {
 
   // Спарсенные анализы и результаты обследований — отдельной таблицей в конце
   // заключения. Вывод опциональный (по умолчанию включён).
-  if (d.print_labs_table !== false && visit.recognizedLabs?.length) {
-    rows.push(<RecognizedLabsSection key="__recognized_labs" labs={visit.recognizedLabs} />);
+  // Динамика (опционально) встроена в те же таблицы столбцами по датам.
+  const labsCompare = d.print_labs_dynamics !== false ? visit.previousLabs || [] : [];
+  if (visit.recognizedLabs?.length && (d.print_labs_table !== false || labsCompare.length)) {
+    rows.push(
+      <RecognizedLabsSection
+        key="__recognized_labs"
+        labs={visit.recognizedLabs}
+        previous={labsCompare}
+        onlyCompared={d.print_labs_table === false}
+      />,
+    );
   }
-  // Динамика результатов между визитами — опционально (по умолчанию включена,
-  // если есть с чем сравнивать).
+  // Прежняя отдельная таблица «было/стало» — только если данные переданы в старом виде.
   if (d.print_labs_dynamics !== false && visit.labsDynamics?.length) {
     rows.push(<LabsDynamicsSection key="__labs_dynamics" rows={visit.labsDynamics} />);
   }

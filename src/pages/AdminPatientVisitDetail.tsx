@@ -49,6 +49,7 @@ import { flattenProtocolData, fieldLabel, type ParsedProtocol } from "@/lib/visi
 import { handleFormatHotkey, isTemplateStub } from "@/lib/visits/richText";
 
 import VisitRecognizedLabs from "@/components/medical/VisitRecognizedLabs";
+import { fetchVisitLabs } from "@/lib/visits/visitLabsFetcher";
 
 interface Visit {
   id: string;
@@ -104,7 +105,7 @@ export default function AdminPatientVisitDetail() {
   }, []);
 
   const [labsRefresh, setLabsRefresh] = useState(0);
-  const [previewLabs, setPreviewLabs] = useState<{ labs: any[]; dynamics: any[] }>({ labs: [], dynamics: [] });
+  const [previewLabs, setPreviewLabs] = useState<{ labs: any[]; previous: any[] }>({ labs: [], previous: [] });
   const [calendarMonth, setCalendarMonth] = useState<Date | undefined>(undefined);
   const [duplicateOpen, setDuplicateOpen] = useState(false);
   const [duplicateDate, setDuplicateDate] = useState<Date | undefined>(undefined);
@@ -113,39 +114,8 @@ export default function AdminPatientVisitDetail() {
   useEffect(() => {
     if (!previewOpen || !id) return;
     (async () => {
-      const { data: v } = await supabase.from("patient_visits").select("id, patient_id").eq("id", id).maybeSingle();
-      if (!v?.id) return;
-      const { data: labRows } = await supabase
-        .from("lab_results")
-        .select("test_name, value, unit, reference_min, reference_max, test_date")
-        .eq("visit_id", v.id)
-        .order("test_name");
-      const labs = labRows || [];
-      let dynamics: any[] = [];
-      if (v.patient_id && labs.length) {
-        const { data: prevRows } = await supabase
-          .from("lab_results")
-          .select("test_name, value, unit, reference_min, reference_max, test_date, visit_id")
-          .eq("patient_id", v.patient_id)
-          .neq("visit_id", v.id)
-          .order("test_date", { ascending: false });
-        const prevByName = new Map<string, any>();
-        for (const r of prevRows || []) if (!prevByName.has(r.test_name)) prevByName.set(r.test_name, r);
-        dynamics = labs.filter((c) => prevByName.has(c.test_name)).map((c) => {
-          const p = prevByName.get(c.test_name);
-          return {
-            test_name: c.test_name,
-            unit: c.unit ?? p.unit ?? null,
-            prev_value: p.value ?? null,
-            prev_date: p.test_date ?? null,
-            curr_value: c.value ?? null,
-            curr_date: c.test_date ?? null,
-            reference_min: c.reference_min ?? p.reference_min ?? null,
-            reference_max: c.reference_max ?? p.reference_max ?? null,
-          };
-        });
-      }
-      setPreviewLabs({ labs, dynamics });
+      const { labs, previous } = await fetchVisitLabs(id);
+      setPreviewLabs({ labs, previous });
     })();
   }, [previewOpen, id]);
 
@@ -1136,7 +1106,7 @@ export default function AdminPatientVisitDetail() {
               </div>
               <div className="preview-container flex-1 min-h-0">
                 <div id="protocol-print-content" className="preview-wrapper">
-                  <ProtocolPrintLayout visit={{ ...(visit as any), recognizedLabs: previewLabs.labs, labsDynamics: previewLabs.dynamics } as any} />
+                  <ProtocolPrintLayout visit={{ ...(visit as any), recognizedLabs: previewLabs.labs, previousLabs: previewLabs.previous } as any} />
                 </div>
               </div>
             </div>

@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { findLabMatch, normalizeExtraction } from './normalizeExtraction.ts';
+import { assignLabGroups, isLegacyLabGroup } from './labGroups.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -21,7 +22,8 @@ const EXTRACTION_SYSTEM = `Ты — медицинский парсер PDF (б�
   "document_type": "lab" | "ultrasound" | "consultation" | "other",
   "document_date": "YYYY-MM-DD" | null,
   "lab_results": [
-    { "analyte": string, "value": number, "unit": string | null,
+    { "panel": string | null,
+      "analyte": string, "value": number, "unit": string | null,
       "ref_low": number | null, "ref_high": number | null,
       "ref_text": string | null,
       "comment": string | null,
@@ -33,6 +35,11 @@ const EXTRACTION_SYSTEM = `Ты — медицинский парсер PDF (б�
   ],
   "conclusion_text": string | null
 }
+ВИД ИССЛЕДОВАНИЯ (panel) — обязателен для каждого показателя:
+- panel = название исследования/раздела бланка, к которому относится показатель, как в заголовке бланка: «Клинический анализ крови», «Биохимический анализ крови», «Гормональный профиль», «Общий анализ мочи», «Спермограмма», «MAR-тест», «Секрет простаты», «Коагулограмма», «Аминокислоты», «Органические кислоты мочи», «Анализ кала», «Посев», «ПЦР» и т.п.
+- В одном файле может быть несколько исследований — у каждого показателя свой panel; одноимённые показатели разных исследований (лейкоциты в крови, в моче, в эякуляте) НЕ объединяй и НЕ пропускай.
+- Если заголовка в бланке нет — определи вид исследования по составу показателей, материалу и единицам. null — только если определить невозможно.
+- Показатели выводи в том порядке, в котором они идут в бланке.
 ПРАВИЛА ПО РЕФЕРЕНСУ (колонка «Референсные значения»):
 - «A - B», «A – B», «A..B», «A—B» → ref_low=A, ref_high=B (десятичный разделитель — точка или запятая, приведи к точке).
 - «< B», «≤ B», «до B», «менее B» → ref_low=null, ref_high=B.
@@ -226,6 +233,15 @@ function dataUrlToBytes(dataUrl: string): Uint8Array | null {
 }
 
 
+// Повторная загрузка обновляет строку того же исследования; одноимённый показатель
+// другого исследования (лейкоциты крови и эякулята) остаётся отдельной строкой.
+function sameStudyRow(existing: any[] | null, row: { test_group: string; test_name: string }): string | null {
+  const rows = existing || [];
+  const same = rows.find((e) => e.test_group === row.test_group);
+  const legacy = rows.find((e) => isLegacyLabGroup(e.test_group, row.test_name));
+  return same?.id ?? legacy?.id ?? null;
+}
+
 function isValidPastDate(s: string | null | undefined): string | null {
   if (!s || typeof s !== 'string') return null;
   const m = s.match(/^\d{4}-\d{2}-\d{2}$/);
@@ -401,7 +417,17 @@ Deno.serve(async (req) => {
     const inserted_labs: any[] = [];
     const queued_unknown: any[] = [];
 
-    for (const lr of parsed.lab_results || []) {
+    const labRows: any[] = parsed.lab_results || [];
+    // Вид исследования: из распознавания, иначе по показателю, единицам и соседним строкам.
+    const labGroups = assignLabGroups(labRows.map((lr) => ({
+      panel: typeof lr?.panel === 'string' ? lr.panel : null,
+      name: String(lr?.analyte || ''),
+      unit: typeof lr?.unit === 'string' ? lr.unit : null,
+      doc: file_name,
+    })));
+
+    for (let li = 0; li < labRows.length; li++) {
+      const lr = labRows[li];
       if (typeof lr.value !== 'number' || !lr.analyte) continue;
       const testDate = isValidPastDate(lr.document_date) || docDate || new Date().toISOString().slice(0, 10);
       const target = normalize(lr.analyte);
@@ -420,7 +446,7 @@ Deno.serve(async (req) => {
         patient_id: patient_id || null,
         consultation_case_id: consultation_case_id || null,
         visit_id: visit_id || null,
-        test_group: match?.name?.split(' ')[0] || 'Загружено',
+        test_group: labGroups[li],
         test_name: match?.name || lr.analyte,
         test_code: null,
         value: lr.value,
@@ -437,23 +463,23 @@ Deno.serve(async (req) => {
       if (patient_id) {
         const { data: existing } = await supabase
           .from('lab_results')
-          .select('id')
+          .select('id, test_group')
           .eq('patient_id', patient_id)
           .eq('test_date', testDate)
           .eq('test_name', row.test_name)
-          .limit(1)
-          .maybeSingle();
-        existingId = existing?.id ?? null;
+          .order('created_at', { ascending: true })
+          .limit(50);
+        existingId = sameStudyRow(existing, row);
       } else if (consultation_case_id) {
         const { data: existing } = await supabase
           .from('lab_results')
-          .select('id')
+          .select('id, test_group')
           .eq('consultation_case_id', consultation_case_id)
           .eq('test_date', testDate)
           .eq('test_name', row.test_name)
-          .limit(1)
-          .maybeSingle();
-        existingId = existing?.id ?? null;
+          .order('created_at', { ascending: true })
+          .limit(50);
+        existingId = sameStudyRow(existing, row);
       }
 
       if (existingId) {
