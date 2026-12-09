@@ -1,0 +1,36 @@
+name: Prefetch public previews
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: preview-mirror
+  cancel-in-progress: false
+jobs:
+  prefetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 - <<'PY'
+          import os, runpy, sys
+          from itertools import chain
+          from pathlib import Path
+          os.environ['SUPABASE_ANON_KEY'] = next(line.split('=', 1)[1].strip().strip(chr(34)).strip(chr(39)) for line in Path('.env').read_text().splitlines() if line.startswith('VITE_SUPABASE_PUBLISHABLE_KEY='))
+          main = runpy.run_path('scripts/monitor/prefetch-previews.py')['main']
+          sources = main.__globals__['sources']
+          main.__globals__['sources'] = lambda: chain(sources(), ('https://images.unsplash.com/photo-1500530855697-b586d89ba3ee',))
+          sys.exit(main())
+          PY
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.YC_PREVIEW_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.YC_PREVIEW_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ru-central1
+          AWS_EC2_METADATA_DISABLED: 'true'
+          PREVIEW_BUCKET: tarusin-public-previews
+          SUPABASE_URL: https://bpbwkizvvythqotcyfii.supabase.co
