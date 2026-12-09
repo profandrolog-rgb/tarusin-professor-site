@@ -17,6 +17,7 @@ jobs:
         with:
           persist-credentials: false
       - run: |
+          aws --endpoint-url https://storage.yandexcloud.net s3api list-objects-v2 --bucket "$PREVIEW_BUCKET" --max-keys 1 >/dev/null
           python3 - <<'PY'
           import os, runpy, sys
           from itertools import chain
