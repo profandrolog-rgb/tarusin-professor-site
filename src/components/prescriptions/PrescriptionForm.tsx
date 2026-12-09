@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { printHtml } from "@/lib/prescriptions/printHtml";
+import { printHtml, collectRxBlanksHtml, buildRxSheetsHtml, RX_SHEETS_CSS } from "@/lib/prescriptions/printHtml";
 import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -14,9 +14,10 @@ import { format } from "date-fns";
 import { toast } from "sonner";
 import { PatientSelect } from "./PatientSelect";
 import { MedicationSearch } from "./MedicationSearch";
-import { PrescriptionPrint } from "./PrescriptionPrint";
 import { PrescriptionPreview } from "./PrescriptionPreview";
-import { popNextPendingRxItem, getPendingRxCount, popRxBatch } from "@/lib/protocolBridge";
+import { RxBlankPager } from "./RxBlankPager";
+import { RxPagerNav } from "./RxPagerNav";
+import { popAllPendingRxItems, popRxBatch, type ParsedRxItem } from "@/lib/protocolBridge";
 
 interface PrescriptionItem {
   medication_latin_name: string;
@@ -26,6 +27,17 @@ interface PrescriptionItem {
   frequency: string;
   duration: string;
 }
+
+const DOCTOR_NAME = "Профессор, д.м.н. Тарусин Дмитрий Игоревич";
+const noLatin = (v: string) => /[А-Яа-яЁё]/.test(v) || !v.trim();
+const fromQueue = (it: ParsedRxItem): PrescriptionItem => ({
+  medication_latin_name: it.medication_latin_name,
+  dosage_form: it.dosage_form,
+  dose: it.dose,
+  quantity: it.quantity || 1,
+  frequency: it.frequency,
+  duration: it.duration,
+});
 
 interface Patient {
   id: string;
@@ -42,10 +54,19 @@ interface PrescriptionFormProps {
 export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, onSaved }: PrescriptionFormProps) {
   const [patient, setPatient] = useState<Patient | null>(null);
   const [prescriptionDate, setPrescriptionDate] = useState<Date>(new Date());
-  const [items, setItems] = useState<PrescriptionItem[]>([]);
+  // Каждый элемент — отдельный бланк 107-1/у со своими препаратами.
+  const [blanks, setBlanks] = useState<PrescriptionItem[][]>([[]]);
+  const [current, setCurrent] = useState(0);
+  const shown = Math.min(current, blanks.length - 1);
+  const items = blanks[shown] ?? [];
+  const setItems = (next: PrescriptionItem[]) =>
+    setBlanks((all) => all.map((b, i) => (i === shown ? next : b)));
+  const filled = blanks.filter((b) => b.length > 0);
   const [saving, setSaving] = useState(false);
-  const [savedPrescription, setSavedPrescription] = useState<any>(null);
-  const [pendingRxRemaining, setPendingRxRemaining] = useState<number>(0);
+  const [savedList, setSavedList] = useState<any[] | null>(null);
+  const savedSoFar = useRef<any[]>([]);
+  const [savedCurrent, setSavedCurrent] = useState(0);
+  const [savedChecked, setSavedChecked] = useState<boolean[]>([]);
   const printRef = useRef<HTMLDivElement>(null);
   const [searchParams] = useSearchParams();
   const queryPatientId = searchParams.get("patientId");
@@ -70,23 +91,12 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
     })();
   }, [queryPatientId, patient]);
 
-  // Pull next queued Rx item (one drug per blank)
-  const loadNextPendingRx = () => {
-    const next = popNextPendingRxItem(queryPatientId ?? undefined);
-    if (next) {
-      setItems([{
-        medication_latin_name: next.item.medication_latin_name,
-        dosage_form: next.item.dosage_form,
-        dose: next.item.dose,
-        quantity: next.item.quantity || 1,
-        frequency: next.item.frequency,
-        duration: next.item.duration,
-      }]);
-      setPendingRxRemaining(next.remaining);
-      return true;
-    }
-    setPendingRxRemaining(0);
-    return false;
+  // Забрать из очереди сразу все выписанные препараты: один препарат — один бланк.
+  const loadPendingRx = (resetWhenEmpty: boolean) => {
+    const queued = popAllPendingRxItems(queryPatientId ?? undefined);
+    if (queued.length === 0 && !resetWhenEmpty) return;
+    setBlanks(queued.length > 0 ? queued.map((it) => [fromQueue(it)]) : [[]]);
+    setCurrent(0);
   };
 
   useEffect(() => {
@@ -94,22 +104,11 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
     // First check for batch (multiple items for one prescription, e.g. homeopathic repertory)
     const batch = popRxBatch(queryPatientId ?? undefined);
     if (batch && batch.items.length > 0) {
-      setItems(
-        batch.items.map((it) => ({
-          medication_latin_name: it.medication_latin_name,
-          dosage_form: it.dosage_form,
-          dose: it.dose,
-          quantity: it.quantity || 1,
-          frequency: it.frequency,
-          duration: it.duration,
-        })),
-      );
-      setPendingRxRemaining(0);
+      setBlanks([batch.items.map(fromQueue)]);
+      setCurrent(0);
       return;
     }
-    if (getPendingRxCount() > 0) {
-      loadNextPendingRx();
-    }
+    loadPendingRx(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -139,14 +138,15 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
         .order("sort_order");
 
       if (prescItems) {
-        setItems(prescItems.map((item) => ({
+        setCurrent(0);
+        setBlanks([prescItems.map((item) => ({
           medication_latin_name: item.medication_latin_name,
           dosage_form: item.dosage_form || "",
           dose: item.dose || "",
           quantity: item.quantity,
           frequency: item.frequency || "",
           duration: item.duration || "",
-        })));
+        }))]);
       }
     }
   };
@@ -172,103 +172,124 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
     setItems(items.filter((_, i) => i !== index));
   };
 
+  const removeBlank = () => {
+    setBlanks((all) => (all.length > 1 ? all.filter((_, i) => i !== shown) : [[]]));
+    setCurrent(Math.max(0, Math.min(shown, blanks.length - 2)));
+  };
+
+  const saveOne = async (items: PrescriptionItem[]) => {
+    const { data: prescription, error } = await supabase
+      .from("prescriptions")
+      .insert({
+        patient_id: patient.id,
+        prescription_date: format(prescriptionDate, "yyyy-MM-dd"),
+        prescription_type: "standard",
+      })
+      .select()
+      .single();
+
+    if (error) throw error;
+
+    const { error: itemsError } = await supabase
+      .from("prescription_items")
+      .insert(items.map((item, idx) => ({
+        prescription_id: prescription.id,
+        medication_latin_name: item.medication_latin_name,
+        dosage_form: item.dosage_form || null,
+        dose: item.dose || null,
+        quantity: item.quantity,
+        frequency: item.frequency || null,
+        duration: item.duration || null,
+        sort_order: idx,
+      })));
+
+    if (itemsError) throw itemsError;
+
+    return { ...prescription, patient, items };
+  };
+
+  // Сохраняет все заполненные бланки по очереди. При сбое уже сохранённые
+  // бланки убираются из формы, чтобы повторное нажатие не создало дубликаты.
   const handleSave = async () => {
     if (!patient) { toast.error("Выберите пациента"); return; }
-    if (items.length === 0) { toast.error("Добавьте хотя бы один препарат"); return; }
+    if (filled.length === 0) { toast.error("Добавьте хотя бы один препарат"); return; }
 
     setSaving(true);
+    let done = 0;
     try {
-      const { data: prescription, error } = await supabase
-        .from("prescriptions")
-        .insert({
-          patient_id: patient.id,
-          prescription_date: format(prescriptionDate, "yyyy-MM-dd"),
-          prescription_type: "standard",
-        })
-        .select()
-        .single();
-
-      if (error) throw error;
-
-      const { error: itemsError } = await supabase
-        .from("prescription_items")
-        .insert(items.map((item, idx) => ({
-          prescription_id: prescription.id,
-          medication_latin_name: item.medication_latin_name,
-          dosage_form: item.dosage_form || null,
-          dose: item.dose || null,
-          quantity: item.quantity,
-          frequency: item.frequency || null,
-          duration: item.duration || null,
-          sort_order: idx,
-        })));
-
-      if (itemsError) throw itemsError;
-
-      setSavedPrescription({
-        ...prescription,
-        patient,
-        items,
-      });
-
-      toast.success("Рецепт сохранён");
+      for (const blank of filled) {
+        savedSoFar.current.push(await saveOne(blank));
+        done++;
+      }
+      setSavedList(savedSoFar.current);
+      setSavedCurrent(0);
+      setSavedChecked([]);
+      savedSoFar.current = [];
+      toast.success(filled.length > 1 ? `Сохранено рецептов: ${filled.length}` : "Рецепт сохранён");
     } catch (err: any) {
-      toast.error("Ошибка сохранения: " + err.message);
+      setBlanks(filled.slice(done));
+      setCurrent(0);
+      toast.error("Ошибка сохранения: " + err.message, {
+        description: filled.length > 1
+          ? `Сохранено ${done} из ${filled.length}. Оставшиеся бланки на месте — нажмите «Сохранить» ещё раз.`
+          : undefined,
+      });
     } finally {
       setSaving(false);
     }
   };
 
+  const savedSelected = (savedList ?? []).filter((_, i) => savedChecked[i] !== false).length;
+
   const handlePrint = () => {
-    const printContent = printRef.current;
-    if (!printContent) { toast.error("Бланк рецепта ещё не готов к печати"); return; }
+    const printed = collectRxBlanksHtml(printRef.current);
+    if (printed.length === 0) { toast.error("Бланк рецепта ещё не готов к печати"); return; }
     try {
-      printHtml(
-        "Рецепт",
-        printContent.innerHTML,
-        "@page { size: A4 portrait; margin: 0; } body { margin: 0; padding: 0; display: flex; justify-content: flex-end; } * { box-sizing: border-box; }",
-      );
+      if (printed.length === 1) {
+        printHtml(
+          "Рецепт",
+          printed[0],
+          "@page { size: A4 portrait; margin: 0; } body { margin: 0; padding: 0; display: flex; justify-content: flex-end; } * { box-sizing: border-box; }",
+        );
+        return;
+      }
+      if (savedSelected === 0) { toast.error("Отметьте галочкой хотя бы один бланк для печати"); return; }
+      printHtml("Рецепт", buildRxSheetsHtml(printed, savedChecked), RX_SHEETS_CSS);
     } catch (err: any) {
       toast.error("Печать не открылась: " + (err?.message || String(err)));
     }
   };
 
   const handleNewPrescription = () => {
-    setSavedPrescription(null);
-    setItems([]);
-    // try to auto-load next queued Rx blank
-    setTimeout(() => loadNextPendingRx(), 0);
+    setSavedList(null);
+    // подхватить бланки, отправленные из назначений за это время
+    loadPendingRx(true);
   };
 
-  if (savedPrescription) {
+  if (savedList) {
     return (
       <div className="space-y-4">
-        {pendingRxRemaining > 0 && (
-          <div className="flex items-center gap-3 p-3 rounded-lg bg-accent/50 border border-accent text-sm">
-            <FileText className="h-4 w-4 text-primary shrink-0" />
-            <span>В очереди ещё <b>{pendingRxRemaining}</b> бланк(ов) из ассистента — нажмите «Следующий бланк», чтобы продолжить.</span>
-          </div>
-        )}
         <div className="flex gap-2 flex-wrap">
           <Button onClick={handlePrint}>
-            <Printer className="h-4 w-4 mr-2" /> Печать рецепта
+            <Printer className="h-4 w-4 mr-2" />
+            {savedList.length > 1 ? `Печать выбранных (${savedSelected})` : "Печать рецепта"}
           </Button>
-          {pendingRxRemaining > 0 ? (
-            <Button onClick={handleNewPrescription}>
-              <FileText className="h-4 w-4 mr-2" /> Следующий бланк ({pendingRxRemaining})
-            </Button>
-          ) : (
-            <Button variant="outline" onClick={handleNewPrescription}>
-              Новый рецепт
-            </Button>
-          )}
+          <Button variant="outline" onClick={handleNewPrescription}>
+            Новый рецепт
+          </Button>
           <Button variant="outline" onClick={onSaved}>
             К истории
           </Button>
         </div>
-        <div ref={printRef}>
-          <PrescriptionPrint prescription={savedPrescription} />
-        </div>
+        <RxBlankPager
+          prescriptions={savedList}
+          editable
+          current={Math.min(savedCurrent, savedList.length - 1)}
+          onCurrentChange={setSavedCurrent}
+          checked={savedChecked}
+          onCheckedChange={setSavedChecked}
+          containerRef={printRef}
+        />
       </div>
     );
   }
@@ -297,14 +318,28 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
             </div>
           )}
 
-          {pendingRxRemaining > 0 && !repeatPrescriptionId && (
-            <div className="flex items-start gap-3 p-3 rounded-lg bg-primary/5 border border-primary/20">
-              <FileText className="h-5 w-5 text-primary mt-0.5 shrink-0" />
-              <div className="text-sm">
-                <p className="font-medium">Бланк из AI-ассистента — препарат уже подставлен</p>
-                <p className="text-muted-foreground">
-                  После сохранения откроется следующий бланк. Осталось в очереди: <b>{pendingRxRemaining}</b>.
-                </p>
+          {blanks.length > 1 && (
+            <div className="space-y-3 p-3 rounded-lg bg-primary/5 border border-primary/20">
+              <div className="flex items-start gap-3">
+                <FileText className="h-5 w-5 text-primary mt-0.5 shrink-0" />
+                <div className="text-sm">
+                  <p className="font-medium">Выписано бланков: {blanks.length} — все уже здесь</p>
+                  <p className="text-muted-foreground">
+                    Листайте и правьте каждый. Сохранение записывает все бланки сразу; какие печатать — отметите галочками в предпросмотре.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <RxPagerNav
+                  count={blanks.length}
+                  current={shown}
+                  onChange={setCurrent}
+                  noun="Бланк"
+                  chipClass={(i) => (i !== shown && blanks[i].some((it) => noLatin(it.medication_latin_name)) ? "border-amber-500 text-amber-700 dark:text-amber-400" : undefined)}
+                />
+                <Button type="button" variant="ghost" size="sm" onClick={removeBlank}>
+                  <Trash2 className="h-4 w-4 mr-1 text-destructive" /> Убрать этот бланк
+                </Button>
               </div>
             </div>
           )}
@@ -337,7 +372,7 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
           {/* Doctor (readonly) */}
           <div className="space-y-2">
             <Label>Врач</Label>
-            <Input value="Профессор, д.м.н. Тарусин Дмитрий Игоревич" readOnly className="bg-secondary/30" />
+            <Input value={DOCTOR_NAME} readOnly className="bg-secondary/30" />
           </div>
 
           {/* Medications */}
@@ -394,24 +429,25 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
           </div>
 
           <div className="flex gap-3">
-            {patient && items.length > 0 && (
+            {patient && filled.length > 0 && (
               <PrescriptionPreview
-                prescription={{
+                prescriptions={filled.map((blankItems) => ({
                   prescription_date: format(prescriptionDate, "yyyy-MM-dd"),
-                  doctor_name: "Профессор, д.м.н. Тарусин Дмитрий Игоревич",
+                  doctor_name: DOCTOR_NAME,
                   prescription_type: "standard",
                   patient,
-                  items,
-                }}
+                  items: blankItems,
+                }))}
+                initialIndex={Math.max(0, filled.indexOf(items))}
                 trigger={
                   <Button variant="outline" type="button">
-                    <Eye className="h-4 w-4 mr-2" /> Предпросмотр
+                    <Eye className="h-4 w-4 mr-2" /> Предпросмотр{filled.length > 1 ? ` (${filled.length})` : ""}
                   </Button>
                 }
               />
             )}
-            <Button onClick={handleSave} disabled={saving || !patient || items.length === 0} className="flex-1">
-              {saving ? "Сохранение..." : "Сохранить рецепт"}
+            <Button onClick={handleSave} disabled={saving || !patient || filled.length === 0} className="flex-1">
+              {saving ? "Сохранение..." : filled.length > 1 ? `Сохранить все рецепты (${filled.length})` : "Сохранить рецепт"}
             </Button>
           </div>
         </CardContent>

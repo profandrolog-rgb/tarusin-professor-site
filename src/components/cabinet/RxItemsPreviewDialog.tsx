@@ -10,6 +10,7 @@ import { Loader2, Pill, Trash2, FileText, Sparkles, AlertTriangle, Wand2 } from 
 import { toast } from "sonner";
 import type { ParsedRxItem, ActivePatientContext } from "@/lib/protocolBridge";
 import { PatientConfirmationBanner } from "./PatientConfirmationBanner";
+import { RxPagerNav } from "@/components/prescriptions/RxPagerNav";
 import type { PatientSelection } from "./PatientPickerPopover";
 import {
   normalizeRxItems, needsRxLookup, hasCyrillicLatinName, type RxSource,
@@ -51,6 +52,11 @@ export function RxItemsPreviewDialog({
 }: Props) {
   const [normalizing, setNormalizing] = useState<string[]>([]);
   const autoDone = useRef(false);
+  // Листание: по одному рецепту крупно либо все списком.
+  const [view, setView] = useState<"one" | "list">("one");
+  const [page, setPage] = useState(0);
+  const cur = Math.min(page, Math.max(items.length - 1, 0));
+  useEffect(() => { if (open) setPage(0); }, [open]);
 
   const update = (id: string, patch: Partial<EditableRxItem>) => {
     onItemsChange(items.map((it) => (it._id === id ? { ...it, ...patch } : it)));
@@ -198,9 +204,35 @@ export function RxItemsPreviewDialog({
                 Нажмите «Уточнить» или впишите латынь вручную.
               </div>
             )}
-            <ScrollArea className="flex-1 pr-3 -mr-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {view === "one" && (
+                <RxPagerNav
+                  count={items.length}
+                  current={cur}
+                  onChange={setPage}
+                  noun="Рецепт"
+                  chipClass={(i) =>
+                    i === cur ? undefined
+                      : !items[i]._selected ? "opacity-50 line-through"
+                      : hasCyrillicLatinName(items[i].medication_latin_name) ? "border-amber-500 text-amber-700 dark:text-amber-400"
+                      : undefined}
+                />
+              )}
+              {items.length > 1 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 text-xs ml-auto"
+                  onClick={() => setView(view === "one" ? "list" : "one")}
+                >
+                  {view === "one" ? "Показать все списком" : "Листать по одному"}
+                </Button>
+              )}
+            </div>
+            <ScrollArea className="flex-1 min-h-0 pr-3 -mr-3">
               <div className="space-y-3 py-2">
-                {items.map((it, idx) => (
+                {items.map((it, idx) => view === "one" && idx !== cur ? null : (
                   <div key={it._id} className="border rounded-md p-3 bg-card space-y-2 text-sm">
                     <div className="flex items-start gap-2">
                       <Checkbox

@@ -62,6 +62,26 @@ export function printHtml(
   return "iframe";
 }
 
+/** Печать нескольких бланков: каждый — на своём листе А4, в правом верхнем углу. */
+export const RX_SHEETS_CSS =
+  "@page{size:A4 portrait;margin:0}body{margin:0;padding:0}*{box-sizing:border-box}" +
+  ".rx-sheet{display:flex;justify-content:flex-end;break-after:page;page-break-after:always}" +
+  ".rx-sheet:last-child{break-after:auto;page-break-after:auto}";
+
+/** HTML всех бланков из контейнера листания — в том виде, как их отредактировал врач. */
+export function collectRxBlanksHtml(container: ParentNode | null): string[] {
+  if (!container) return [];
+  return Array.from(container.querySelectorAll("[data-rx-blank]")).map((el) => el.innerHTML);
+}
+
+/** В печать идут только отмеченные галочкой бланки, в исходном порядке. */
+export function buildRxSheetsHtml(blanksHtml: string[], checked: boolean[]): string {
+  return blanksHtml
+    .filter((_, i) => checked[i] !== false)
+    .map((html) => `<div class="rx-sheet">${html}</div>`)
+    .join("");
+}
+
 /**
  * Открыть вкладку выписки рецептов. В отличие от window.open(…, "noopener"),
  * который всегда возвращает null, здесь видно, заблокировал ли браузер окно.

@@ -305,6 +305,22 @@ export function popNextPendingRxItem(patientId?: string): { item: ParsedRxItem; 
   }
 }
 
+/** Забрать сразу все бланки очереди для пациента (чужие остаются в очереди). */
+export function popAllPendingRxItems(patientId?: string): ParsedRxItem[] {
+  try {
+    const raw = localStorage.getItem(RX_QUEUE_KEY);
+    if (!raw) return [];
+    const queue: { item: ParsedRxItem; patientId?: string; pushedAt: number }[] = JSON.parse(raw);
+    const now = Date.now();
+    const fresh = queue.filter((q) => now - q.pushedAt < 60 * 60 * 1000);
+    const mine = (q: { patientId?: string }) => !patientId || !q.patientId || q.patientId === patientId;
+    localStorage.setItem(RX_QUEUE_KEY, JSON.stringify(fresh.filter((q) => !mine(q))));
+    return fresh.filter(mine).map((q) => q.item);
+  } catch {
+    return [];
+  }
+}
+
 export function getPendingRxCount(): number {
   try {
     const raw = localStorage.getItem(RX_QUEUE_KEY);
