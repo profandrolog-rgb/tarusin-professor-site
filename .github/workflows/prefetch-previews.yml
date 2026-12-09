@@ -22,10 +22,20 @@ jobs:
           import os, runpy, sys
           from itertools import chain
           from pathlib import Path
+          from urllib.error import HTTPError
           os.environ['SUPABASE_ANON_KEY'] = next(line.split('=', 1)[1].strip().strip(chr(34)).strip(chr(39)) for line in Path('.env').read_text().splitlines() if line.startswith('VITE_SUPABASE_PUBLISHABLE_KEY='))
           main = runpy.run_path('scripts/monitor/prefetch-previews.py')['main']
           sources = main.__globals__['sources']
           main.__globals__['sources'] = lambda: chain(sources(), ('https://images.unsplash.com/photo-1500530855697-b586d89ba3ee',))
+          upload = main.__globals__['upload']
+          def upload_with_youtube_fallback(bucket, target, url):
+              try:
+                  upload(bucket, target, url)
+              except HTTPError as error:
+                  if error.code != 404 or not target.startswith('ytimg/') or not url.endswith('/maxresdefault.jpg'):
+                      raise
+                  upload(bucket, target, url.removesuffix('maxresdefault.jpg') + 'hqdefault.jpg')
+          main.__globals__['upload'] = upload_with_youtube_fallback
           sys.exit(main())
           PY
         env:
