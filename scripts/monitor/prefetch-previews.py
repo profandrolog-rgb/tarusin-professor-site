@@ -57,8 +57,9 @@ def map_source(url):
         part in {"", ".", ".."} for part in path[1:].split("/")
     ):
         return None
-    query = "?w=1200&fit=max&fm=jpg&q=82" if host == "images.unsplash.com" else ""
-    return ORIGINS[host] + path, f"https://{host}{path}{query}"
+    query = "?w=400&fit=max&fm=jpg&q=82" if host == "images.unsplash.com" else ""
+    prefix = "unsplash/v400" if host == "images.unsplash.com" else ORIGINS[host]
+    return prefix + path, f"https://{host}{path}{query}"
 
 
 def run_s3(*args):
