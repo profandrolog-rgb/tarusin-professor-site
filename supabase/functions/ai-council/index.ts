@@ -6,6 +6,7 @@
 //   data: [DONE]
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { inlineStoragePdfs, PdfInlineError } from "../_shared/inlineStoragePdfs.ts";
+import { splitPdf } from "../_shared/pdfSplitter.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -206,9 +207,14 @@ Deno.serve(async (req) => {
         const ATTEMPT_TIMEOUT_MS = 100_000;
         let councilMessages: unknown[] = messages;
         try {
-          const inlinedPdf = await inlineStoragePdfs(messages, Deno.env.get("SUPABASE_URL")!);
+          const inlinedPdf = await inlineStoragePdfs(messages, {
+            origin: Deno.env.get("SUPABASE_URL")!,
+            serviceKey: Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || undefined,
+              splitPdf,
+            userId: String(claims.claims.sub || ""),
+          });
           councilMessages = inlinedPdf.messages;
-          if (inlinedPdf.inlined) console.log("[ai-council] pdf inlined", JSON.stringify({ files: inlinedPdf.inlined, bytes: inlinedPdf.bytes }));
+          if (inlinedPdf.inlined || inlinedPdf.linked || inlinedPdf.omitted.length) console.log("[ai-council] pdf prepared", JSON.stringify({ inlined: inlinedPdf.inlined, linked: inlinedPdf.linked, split: inlinedPdf.split, omitted: inlinedPdf.omitted.length, bytes: inlinedPdf.bytes }));
         } catch (e: any) {
           console.error("[ai-council] pdf inline failed", e?.message || String(e));
           clearInterval(keepalive);

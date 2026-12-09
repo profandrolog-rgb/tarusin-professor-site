@@ -3,6 +3,7 @@
 // streams chunks back to the client. OPENROUTER_API_KEY never leaves server.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { inlineStoragePdfs, PdfInlineError } from "../_shared/inlineStoragePdfs.ts";
+import { splitPdf } from "../_shared/pdfSplitter.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -332,9 +333,14 @@ Deno.serve(async (req) => {
 
         try {
           try {
-            const inlinedPdf = await inlineStoragePdfs(finalMessages, Deno.env.get("SUPABASE_URL")!);
+            const inlinedPdf = await inlineStoragePdfs(finalMessages, {
+              origin: Deno.env.get("SUPABASE_URL")!,
+              serviceKey: Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || undefined,
+              splitPdf,
+              userId: String(claimsData.claims.sub || ""),
+            });
             finalMessages = inlinedPdf.messages;
-            if (inlinedPdf.inlined) console.log("[ai-chat] pdf inlined", JSON.stringify({ files: inlinedPdf.inlined, bytes: inlinedPdf.bytes }));
+            if (inlinedPdf.inlined || inlinedPdf.linked || inlinedPdf.omitted.length) console.log("[ai-chat] pdf prepared", JSON.stringify({ inlined: inlinedPdf.inlined, linked: inlinedPdf.linked, split: inlinedPdf.split, omitted: inlinedPdf.omitted.length, bytes: inlinedPdf.bytes }));
           } catch (e: any) {
             console.error("[ai-chat] pdf inline failed", e?.message || String(e));
             send(`event: error\ndata: ${JSON.stringify({
