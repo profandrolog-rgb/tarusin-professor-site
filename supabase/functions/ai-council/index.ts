@@ -5,6 +5,7 @@
 //   data: {"delta":"..."}   (repeated, summary tokens)
 //   data: [DONE]
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { inlineStoragePdfs, PdfInlineError } from "../_shared/inlineStoragePdfs.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -38,7 +39,7 @@ const MODEL_FALLBACKS: Record<string, string[]> = {
   "anthropic/claude-fable-5.2": ["anthropic/claude-sonnet-5.5"],
   "anthropic/claude-opus-4.8": ["anthropic/claude-sonnet-4.5"],
   "anthropic/claude-opus-5": ["anthropic/claude-sonnet-4.5"],
-  "moonshotai/kimi-k3.1-pro": ["moonshotai/kimi-k2-thinking", "qwen/qwen3.8-flash"],
+  "moonshotai/kimi-k3.1-pro": ["qwen/qwen3.8-flash"],
   "moonshotai/kimi-k2-thinking": ["qwen/qwen3.6-flash", "z-ai/glm-5"],
   "deepseek/deepseek-v4-pro": ["deepseek/deepseek-v4-flash", "deepseek/deepseek-v3.2"],
 };
@@ -199,8 +200,26 @@ Deno.serve(async (req) => {
         const total = panel.length;
         let doneCount = 0;
         send(`event: progress\ndata: ${JSON.stringify({ stage: "fanout", done: 0, total })}\n\n`);
-        const SLOT_TIMEOUT_MS = 62_000;
-        const ATTEMPT_TIMEOUT_MS = 32_000;
+        // Сильные «думающие» модели отвечают на клинический случай 1–2 минуты:
+        // прежние 32 с обрывали их все разом. Общий потолок клиента — 300 с.
+        const SLOT_TIMEOUT_MS = 170_000;
+        const ATTEMPT_TIMEOUT_MS = 100_000;
+        let councilMessages: unknown[] = messages;
+        try {
+          const inlinedPdf = await inlineStoragePdfs(messages, Deno.env.get("SUPABASE_URL")!);
+          councilMessages = inlinedPdf.messages;
+          if (inlinedPdf.inlined) console.log("[ai-council] pdf inlined", JSON.stringify({ files: inlinedPdf.inlined, bytes: inlinedPdf.bytes }));
+        } catch (e: any) {
+          console.error("[ai-council] pdf inline failed", e?.message || String(e));
+          clearInterval(keepalive);
+          send(`event: error\ndata: ${JSON.stringify({
+            error: "attachment_unreadable",
+            message: e instanceof PdfInlineError ? e.message : "Не удалось подготовить PDF-вложение для моделей. Прикрепите файл заново.",
+          })}\n\n`);
+          send(`data: [DONE]\n\n`);
+          controller.close();
+          return;
+        }
         let results: { model: string; content: string; error: string | null }[] = [];
         const callSlot = async (requestedModel: string) => {
           const slotStarted = Date.now();
@@ -213,7 +232,7 @@ Deno.serve(async (req) => {
             const timeoutMs = Math.min(ATTEMPT_TIMEOUT_MS, remaining);
             const timer = setTimeout(() => ac.abort(new Error(`timeout ${timeoutMs}ms`)), timeoutMs);
             try {
-              const content = await callOpenRouter(apiKey, origin, attemptModel, messages, veniceKey, ac.signal);
+              const content = await callOpenRouter(apiKey, origin, attemptModel, councilMessages, veniceKey, ac.signal);
               if (looksLikeRefusal(content)) throw new Error("model refusal");
               console.log("[ai-council] model ok", JSON.stringify({ requestedModel, model: attemptModel, ms: Date.now() - t0, len: content.length }));
               return {
@@ -230,6 +249,8 @@ Deno.serve(async (req) => {
           }
           return { model: requestedModel, content: "", error: lastError };
         };
+        // Пинги идут до самого конца сводки; любая ошибка после опроса моделей
+        // уходит пользователю текстом, а не обрывом потока.
         try {
           results = await Promise.all(panel.map(async (model) => {
             const res = await callSlot(model);
@@ -237,9 +258,6 @@ Deno.serve(async (req) => {
             send(`event: progress\ndata: ${JSON.stringify({ stage: "fanout", done: doneCount, total, model, ok: !res.error })}\n\n`);
             return res;
           }));
-        } finally {
-          clearInterval(keepalive);
-        }
 
         send(`event: answers\ndata: ${JSON.stringify(results)}\n\n`);
         send(`event: progress\ndata: ${JSON.stringify({ stage: "summarizing", done: total, total })}\n\n`);
@@ -250,7 +268,6 @@ Deno.serve(async (req) => {
         if (!successful.length) {
           send(`data: ${JSON.stringify({ delta: "⚠️ Все модели вернули ошибку." })}\n\n`);
           send(`data: [DONE]\n\n`);
-          controller.close();
           return;
         }
 
@@ -292,7 +309,6 @@ Deno.serve(async (req) => {
           const t = await synthResp.text().catch(() => "");
           send(`data: ${JSON.stringify({ delta: `⚠️ Ошибка суммаризатора: ${t.slice(0, 300)}` })}\n\n`);
           send(`data: [DONE]\n\n`);
-          controller.close();
           return;
         }
 
@@ -319,7 +335,17 @@ Deno.serve(async (req) => {
           }
         }
         send(`data: [DONE]\n\n`);
-        controller.close();
+        } catch (e: any) {
+          console.error("[ai-council] failed after fan-out", e?.message || String(e));
+          send(`event: error\ndata: ${JSON.stringify({
+            error: "council_stream_error",
+            message: "Сводка консилиума оборвалась. Ответы моделей, если они получены, показаны ниже — повторите запрос.",
+          })}\n\n`);
+          send(`data: [DONE]\n\n`);
+        } finally {
+          clearInterval(keepalive);
+          try { controller.close(); } catch { /* closed */ }
+        }
       },
     });
 

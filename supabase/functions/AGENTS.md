@@ -1,0 +1,1 @@
+- AI requests inline signed Storage PDFs server-side via `_shared/inlineStoragePdfs.ts` (capped per request): the model provider rejects the whole request when a linked file exceeds its 5 MB download limit.

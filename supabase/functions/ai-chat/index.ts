@@ -2,6 +2,7 @@
 // Validates Supabase JWT, forwards {model, messages} to OpenRouter,
 // streams chunks back to the client. OPENROUTER_API_KEY never leaves server.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { inlineStoragePdfs, PdfInlineError } from "../_shared/inlineStoragePdfs.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -330,6 +331,20 @@ Deno.serve(async (req) => {
         }, 10_000);
 
         try {
+          try {
+            const inlinedPdf = await inlineStoragePdfs(finalMessages, Deno.env.get("SUPABASE_URL")!);
+            finalMessages = inlinedPdf.messages;
+            if (inlinedPdf.inlined) console.log("[ai-chat] pdf inlined", JSON.stringify({ files: inlinedPdf.inlined, bytes: inlinedPdf.bytes }));
+          } catch (e: any) {
+            console.error("[ai-chat] pdf inline failed", e?.message || String(e));
+            send(`event: error\ndata: ${JSON.stringify({
+              error: "attachment_unreadable",
+              message: e instanceof PdfInlineError ? e.message : "Не удалось подготовить PDF-вложение для модели. Прикрепите файл заново.",
+              model: selectedAttempt.model,
+            })}\n\n`);
+            send("data: [DONE]\n\n");
+            return;
+          }
           let orResp: Response | null = null;
           let lastErrText = "";
           for (const attempt of attempts) {
