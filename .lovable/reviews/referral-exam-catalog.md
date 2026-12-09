@@ -60,8 +60,10 @@ export async function loadWithRetry<T>(
 ## Правка `src/components/visits/SurgeryReferralDialog.tsx`
 
 ```diff
---- src/components/visits/SurgeryReferralDialog.tsx	2026-12-09 17:08:54.328956042 +0000
-+++ /tmp/refwork/src/components/visits/SurgeryReferralDialog.tsx	2026-12-09 17:18:25.349976464 +0000
+diff --git a/src/components/visits/SurgeryReferralDialog.tsx b/src/components/visits/SurgeryReferralDialog.tsx
+index 92cd269c..4b08d7f0 100644
+--- a/src/components/visits/SurgeryReferralDialog.tsx
++++ b/src/components/visits/SurgeryReferralDialog.tsx
 @@ -1,6 +1,6 @@
  import { useEffect, useMemo, useState } from "react";
  import { useNavigate } from "react-router-dom";
@@ -70,7 +72,7 @@ export async function loadWithRetry<T>(
  import { toast } from "sonner";
  import { supabase } from "@/integrations/supabase/client";
  import { Button } from "@/components/ui/button";
-@@ -23,6 +23,7 @@
+@@ -23,6 +23,7 @@ import {
  } from "@/components/ui/dialog";
  import { cn } from "@/lib/utils";
  import { calcAgeText, DEFAULT_MEMO_BODY, plannedDateText, joinOperations } from "@/lib/surgery/referral";
@@ -78,7 +80,7 @@ export async function loadWithRetry<T>(
  
  interface Props {
    patientId?: string | null;
-@@ -62,6 +63,8 @@
+@@ -62,6 +63,8 @@ export function SurgeryReferralDialog({ patientId, patientName, birthDate, visit
    const [dateFrom, setDateFrom] = useState<Date | undefined>();
    const [dateTo, setDateTo] = useState<Date | undefined>();
    const [exams, setExams] = useState<ExamRow[]>([]);
@@ -87,7 +89,7 @@ export async function loadWithRetry<T>(
    const [newExam, setNewExam] = useState("");
    const [memoTitle, setMemoTitle] = useState("Памятка пациенту, которому предстоит оперативное лечение");
    const [memoBody, setMemoBody] = useState(DEFAULT_MEMO_BODY);
-@@ -100,6 +103,35 @@
+@@ -100,6 +103,35 @@ export function SurgeryReferralDialog({ patientId, patientName, birthDate, visit
        .toLowerCase();
    }, [protocolData]);
  
@@ -123,7 +125,7 @@ export async function loadWithRetry<T>(
    useEffect(() => {
      if (!open) return;
      setFullName(patientName || "");
-@@ -109,24 +141,12 @@
+@@ -109,24 +141,12 @@ export function SurgeryReferralDialog({ patientId, patientName, birthDate, visit
      // Путёвка обычно выдаётся в день консультации — подставляем сегодняшнюю дату
      setDateFrom((prev) => prev || new Date());
      if (protocolOperation.length) setOpList(protocolOperation);
@@ -150,7 +152,7 @@ export async function loadWithRetry<T>(
        if (memo) {
          setMemoTitle(memo.title || memoTitle);
          setMemoBody(memo.body || DEFAULT_MEMO_BODY);
-@@ -204,7 +224,12 @@
+@@ -204,7 +224,12 @@ export function SurgeryReferralDialog({ patientId, patientName, birthDate, visit
      }
      const chosen = exams.filter((e) => e.checked);
      if (chosen.length === 0) {
@@ -164,13 +166,10 @@ export async function loadWithRetry<T>(
        return;
      }
  
-@@ -453,9 +478,19 @@
-                     ))}
-                   </div>
-                 ))}
--                {exams.length === 0 ? (
--                  <div className="text-sm text-muted-foreground">
--                    Справочник обследований пуст — добавьте пункты ниже или заполните его в админке.
+@@ -420,6 +445,21 @@ export function SurgeryReferralDialog({ patientId, patientName, birthDate, visit
+             <Label>Перечень обследований</Label>
+             <ScrollArea className="h-64 pr-3">
+               <div className="space-y-3">
 +                {catalogState === "loading" ? (
 +                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
 +                    <Loader2 className="h-4 w-4 animate-spin" /> Загружаю перечень обследований…
@@ -184,7 +183,21 @@ export async function loadWithRetry<T>(
 +                    <Button type="button" variant="outline" size="sm" className="gap-1" onClick={() => void loadExamCatalog(true)}>
 +                      <RefreshCw className="h-4 w-4" /> Повторить
 +                    </Button>
++                  </div>
++                ) : null}
+                 {groups.map(([group, rows]) => (
+                   <div key={group} className="space-y-1">
+                     <div className="text-xs font-semibold text-muted-foreground uppercase">{group}</div>
+@@ -453,11 +493,6 @@ export function SurgeryReferralDialog({ patientId, patientName, birthDate, visit
+                     ))}
                    </div>
-                 ) : null}
+                 ))}
+-                {exams.length === 0 ? (
+-                  <div className="text-sm text-muted-foreground">
+-                    Справочник обследований пуст — добавьте пункты ниже или заполните его в админке.
+-                  </div>
+-                ) : null}
                </div>
+             </ScrollArea>
+             <div className="flex gap-2">
 ```
