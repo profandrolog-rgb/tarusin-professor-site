@@ -40,7 +40,13 @@ jobs:
           SMOKE_REPORT: /tmp/smoke-report.md
         run: |
           cp scripts/monitor/smoke-cabinet.mjs /tmp/pw/smoke.mjs
-          cd /tmp/pw && cp "$GITHUB_WORKSPACE/.env" .env && node smoke.mjs
+          cd /tmp/pw && cp "$GITHUB_WORKSPACE/.env" .env
+          set -o pipefail
+          node smoke.mjs 2>&1 | sed -E 's/eyJ[A-Za-z0-9._-]{20,}/[скрыто]/g' | tee /tmp/smoke-log.txt
+      - name: Attach log on crash
+        if: failure()
+        run: |
+          [ -f /tmp/smoke-report.md ] || { echo '```'; tail -40 /tmp/smoke-log.txt; echo '```'; } > /tmp/smoke-report.md
       - name: Publish report to branch smoke-report
         if: always()
         run: |
