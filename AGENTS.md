@@ -25,7 +25,6 @@
 - Cascade sends: POST streaming AI functions (`STREAMING_AI_FUNCTIONS`) have no header timeout; every other POST to `/functions/v1/*` waits up to 150 s; REST/auth writes keep 30 s. A cascade's own header timeout (`CascadeTimeoutError`) is not a route failure and never marks the route down; only transport errors and 502–504 do. Sends stay one-shot.
 - Token refresh must finish inside supabase-js's 10 s session lock: `/auth/v1/token` sends skip route probes (first route not marked down) and refresh_token grants are cut at 7 s in `authRequestTimeout.ts`; a token send that fails at transport level within 3 s is resent once to the next route (safe: password grants do not duplicate, refresh tokens are reusable for 10 s). No other send is ever resent. Other sends start all probes in parallel but take the first passing route in priority order without waiting for slower probes.
 - Edge functions that call AI models return their SSE `Response` immediately and run model attempts inside the stream with heartbeats (`ai-chat`, `ai-council`), so no gateway or client sees a silent connection.
-- Session lock: taken over after 5 s (`src/lib/sessionLockRecovery.ts`), so a stuck tab cannot block sign-in; see `src/lib/AGENTS.md`.
 - Visit protocol save is single-flight: a save requested while one is running is queued once and runs after it, so a late response cannot write an older protocol.
 - The api2 Cloudflare Worker uses only HTTPS upstreams (requests carry user JWTs and patient data) and gives each read attempt an 8 s timeout.
 
