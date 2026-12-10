@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: smoke-cabinet
@@ -37,6 +37,19 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SMOKE_REPORT: /tmp/smoke-report.md
         run: |
           cp scripts/monitor/smoke-cabinet.mjs /tmp/pw/smoke.mjs
           cd /tmp/pw && cp "$GITHUB_WORKSPACE/.env" .env && node smoke.mjs
+      - name: Publish report to branch smoke-report
+        if: always()
+        run: |
+          [ -f /tmp/smoke-report.md ] || echo "отчёт не создан (скрипт упал до проверки)" > /tmp/smoke-report.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan smoke-report
+          git rm -rqf .
+          cp /tmp/smoke-report.md report.md
+          git add report.md
+          git commit -qm "Отчёт автопроверки $(date -u +%FT%TZ)"
+          git push -qf origin smoke-report
