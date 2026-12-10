@@ -9,6 +9,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 // автозамена снятых моделей на старшие
 import "../_shared/modelSuccessor.ts";
+import { requireRole } from "../_shared/requireRole.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -470,6 +471,12 @@ async function processFinal(batchId: string) {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  // Кабинет ИИ открыт только администратору — та же проверка на сервере
+  // (служебный ключ backend тоже проходит).
+  {
+    const denied = await requireRole(req, ["admin"], corsHeaders);
+    if (denied) return denied;
+  }
   try {
     const body = await req.json().catch(() => ({}));
     const batchId: string | undefined = body.batchId;

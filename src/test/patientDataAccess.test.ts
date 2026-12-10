@@ -270,6 +270,12 @@ describe('parse-medical-pdf: patient binding', () => {
     expect(r.response.status).toBe(403);
     expect(r.fetchMock).not.toHaveBeenCalled();
   });
+
+  it('rejects an editor: articles role cannot write lab results', async () => {
+    const r = await invokePdf({ roles: ['editor'], patientVisible: true, visitOk: true });
+    expect(r.response.status).toBe(403);
+    expect(r.fetchMock).not.toHaveBeenCalled();
+  });
 });
 
 async function invokeBot(secret: string | null, headerValue?: string) {

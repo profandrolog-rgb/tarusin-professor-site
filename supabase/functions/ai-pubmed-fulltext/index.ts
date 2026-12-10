@@ -3,6 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { fetchWithModelChain } from "../_shared/modelChain.ts";
 // автозамена снятых моделей на старшие
 import "../_shared/modelSuccessor.ts";
+import { requireRole } from "../_shared/requireRole.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -27,6 +28,12 @@ function stripXml(xml: string): string {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  // Кабинет ИИ открыт только администратору — та же проверка на сервере
+  // (служебный ключ backend тоже проходит).
+  {
+    const denied = await requireRole(req, ["admin"], corsHeaders);
+    if (denied) return denied;
+  }
 
   try {
     const authHeader = req.headers.get("Authorization");
