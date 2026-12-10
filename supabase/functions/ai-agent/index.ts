@@ -237,7 +237,7 @@ async function runTool(name: string, args: any, sb: any, jwt?: string, canReadPa
         const { data } = await sb
           .from("treatment_catalog")
           .select("id, name, category, form, indications, default_dosage, default_duration")
-          .or(`name.ilike.%${args.query}%,indications.ilike.%${args.query}%`)
+          .or(`name.ilike.%${safeFilterText(args.query)}%,indications.ilike.%${safeFilterText(args.query)}%`)
           .limit(15);
         return { items: data ?? [] };
       }
@@ -289,6 +289,11 @@ async function runTool(name: string, args: any, sb: any, jwt?: string, canReadPa
 }
 
 // ============ MAIN HANDLER ============
+/** Текст для фильтра PostgREST: без знаков, меняющих сам фильтр (запятая, скобки, точка, %, *). */
+function safeFilterText(v: unknown): string {
+  return String(v ?? "").replace(/[,()%*.:\\"]/g, " ").replace(/\s+/g, " ").trim().slice(0, 100);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
