@@ -50,4 +50,3 @@
 - The /en/ home uses EN metadata, ru/en UI dictionaries and translated links with RU fallback; preserve reviews. Postbuild rejects Cyrillic metadata or >=5% Cyrillic words outside reviews.
 
 - `reviewMetrics.ts` derives scores; scraper/fallbacks use ProDoctorov and Yandex only.
-- Streaming AI POSTs (`STREAMING_AI_FUNCTIONS`): api3 first, fresh probe each send (Yandex buffers SSE).
