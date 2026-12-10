@@ -134,6 +134,13 @@
       "when": 1796896787869,
       "tag": "0018_allow_ambulatory_surgery_protocol",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796938454920,
+      "tag": "0019_record_approved_security_access_rules",
+      "breakpoints": true
     }
   ]
 }
