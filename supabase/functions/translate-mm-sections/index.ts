@@ -4,6 +4,7 @@
 // Stores translation in materia_medica_sections.body_ru and returns updated rows.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { fetchWithModelChain } from "../_shared/modelChain.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -43,7 +44,7 @@ async function translate(apiKey: string, heading: string, body: string): Promise
     "Сохраняй структуру (точки с запятой, скобки). Не добавляй пояснений. Верни ТОЛЬКО перевод тела раздела.",
   ].join("\n");
   const user = `Раздел: "${heading}"\n\nТекст для перевода:\n${body}`;
-  const tryOnce = (m: string) => fetch(ANTHROPIC_URL, {
+  const tryOnce = (m: string) => fetchWithModelChain(ANTHROPIC_URL, {
     method: "POST",
     headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({ model: m, max_tokens: 2000, system: sys, messages: [{ role: "user", content: user }] }),

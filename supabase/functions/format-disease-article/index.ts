@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { fetchWithModelChain } from "../_shared/modelChain.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -86,7 +87,7 @@ async function formatOneChunk(
     const system = isPart
       ? SYSTEM_PROMPT + '\n\nЭто ЧАСТЬ длинной статьи. Не добавляй вступление/заключение, только форматируй полученный фрагмент.'
       : SYSTEM_PROMPT;
-    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+    const resp = await fetchWithModelChain('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       signal: ctrl.signal,
       headers: {

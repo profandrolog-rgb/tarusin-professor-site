@@ -8,6 +8,7 @@
 // Uses Anthropic API directly (claude-sonnet-4-6, fallback claude-sonnet-4-5).
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { fetchWithModelChain } from "../_shared/modelChain.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -73,7 +74,7 @@ async function callAnthropic(
   userPrompt: string,
 ): Promise<{ text: string; usedModel: string }> {
   const tryOnce = async (m: string) => {
-    const resp = await fetch(ANTHROPIC_URL, {
+    const resp = await fetchWithModelChain(ANTHROPIC_URL, {
       method: "POST",
       headers: {
         "x-api-key": apiKey,

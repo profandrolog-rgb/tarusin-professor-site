@@ -32,6 +32,7 @@ const REF_BUCKET_WHITELIST = new Set([
 const GATEWAY_URL = "https://ai.gateway.lovable.dev/v1/images/generations";
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 const GEMINI_IMAGE_FALLBACK_MODEL = "google/gemini-3.1-flash-image";
+const IMAGE_RESERVE_MODELS = ["google/gemini-3-pro-image", "openai/gpt-image-2"];
 
 function isGatewayModel(model: string): boolean {
   return model.startsWith("openai/") || model.startsWith("google/");
@@ -170,7 +171,40 @@ Deno.serve(async (req) => {
     let costUsd: number | null = null;
     let usedModel = model;
 
-    if (isGatewayModel(model)) {
+    if (!isGatewayModel(model) && OPENROUTER_API_KEY) {
+      try {
+        // Direct OpenRouter (chat-completions with image modality)
+        const content: any[] = [{ type: "text", text: prompt }];
+        for (const url of refUrls) content.push({ type: "image_url", image_url: { url } });
+        const payload = {
+          model,
+          modalities: ["image", "text"],
+          messages: [{ role: "user", content }],
+        };
+        const r = await fetch(OPENROUTER_URL, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${OPENROUTER_API_KEY}`,
+            "Content-Type": "application/json",
+            "HTTP-Referer": "https://lovable.app",
+            "X-Title": "Lovable Cabinet",
+          },
+          body: JSON.stringify(payload),
+        });
+        const txt = await r.text();
+        if (!r.ok) console.error("[generate-image] model failed", model, r.status, txt.slice(0, 200));
+        let j: any;
+        try { j = r.ok ? JSON.parse(txt) : {}; } catch { j = {}; }
+        // OpenRouter returns image either via choices[0].message.images[].image_url.url
+        // or in multimodal content parts. Normalize both shapes.
+        b64 = await extractImageBase64(j);
+        const usageCost = j?.usage?.cost ?? j?.usage?.total_cost;
+        if (typeof usageCost === "number") costUsd = usageCost;
+      } catch (e) {
+        console.error("[generate-image] model failed", model, (e as Error)?.message);
+      }
+    }
+    if (!b64) {
       if (!LOVABLE_API_KEY) {
         return new Response(JSON.stringify({ error: "LOVABLE_API_KEY missing" }), {
           status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -180,9 +214,12 @@ Deno.serve(async (req) => {
         "Lovable-API-Key": LOVABLE_API_KEY,
         "Content-Type": "application/json",
       };
-      const attemptedModels = model === "google/gemini-2.5-flash-image"
-        ? [model, GEMINI_IMAGE_FALLBACK_MODEL]
-        : [model];
+      // Три модели по очереди: выбранная и две запасные (для модели OpenRouter запасные идут через Lovable AI).
+      const ownModels = !isGatewayModel(model)
+        ? []
+        : model === "google/gemini-2.5-flash-image" ? [model, GEMINI_IMAGE_FALLBACK_MODEL] : [model];
+      const attemptedModels = [...new Set([...ownModels, ...IMAGE_RESERVE_MODELS])]
+        .slice(0, isGatewayModel(model) ? 3 : 2);
       let lastTxt = "";
       let lastJson: any = {};
 
@@ -195,6 +232,10 @@ Deno.serve(async (req) => {
         });
         const txt = await r.text();
         lastTxt = txt;
+        if (!r.ok && attemptModel !== attemptedModels[attemptedModels.length - 1]) {
+          console.error("[generate-image] model failed", attemptModel, r.status, txt.slice(0, 200));
+          continue;
+        }
         if (!r.ok) {
           return new Response(JSON.stringify({ error: `gateway ${r.status}: ${txt.slice(0, 400)}` }), {
             status: r.status, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -216,43 +257,6 @@ Deno.serve(async (req) => {
         });
       }
       const usageCost = lastJson?.usage?.cost ?? lastJson?.usage?.total_cost;
-      if (typeof usageCost === "number") costUsd = usageCost;
-    } else {
-      // Direct OpenRouter (chat-completions with image modality)
-      if (!OPENROUTER_API_KEY) {
-        return new Response(JSON.stringify({ error: "OPENROUTER_API_KEY missing" }), {
-          status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      const content: any[] = [{ type: "text", text: prompt }];
-      for (const url of refUrls) content.push({ type: "image_url", image_url: { url } });
-      const payload = {
-        model,
-        modalities: ["image", "text"],
-        messages: [{ role: "user", content }],
-      };
-      const r = await fetch(OPENROUTER_URL, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${OPENROUTER_API_KEY}`,
-          "Content-Type": "application/json",
-          "HTTP-Referer": "https://lovable.app",
-          "X-Title": "Lovable Cabinet",
-        },
-        body: JSON.stringify(payload),
-      });
-      const txt = await r.text();
-      if (!r.ok) {
-        return new Response(JSON.stringify({ error: `openrouter ${r.status}: ${txt.slice(0, 400)}` }), {
-          status: r.status, headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      let j: any;
-      try { j = JSON.parse(txt); } catch { j = {}; }
-      // OpenRouter returns image either via choices[0].message.images[].image_url.url
-      // or in multimodal content parts. Normalize both shapes.
-      b64 = await extractImageBase64(j);
-      const usageCost = j?.usage?.cost ?? j?.usage?.total_cost;
       if (typeof usageCost === "number") costUsd = usageCost;
     }
 

@@ -2,6 +2,7 @@
 // Accepts multipart/form-data with `file` (audio blob), forwards to gateway,
 // returns { text } JSON. Keeps LOVABLE_API_KEY server-side.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { shouldFailover } from "../_shared/modelChain.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -67,16 +68,34 @@ Deno.serve(async (req) => {
       "audio/ogg": "ogg",
     } as Record<string, string>)[mime] ?? "webm";
 
-    const upstream = new FormData();
-    upstream.append("model", "openai/gpt-4o-mini-transcribe");
-    upstream.append("file", blob, `recording.${ext}`);
+    // Три модели по очереди: отказала первая — отвечает вторая, затем третья.
     // Не передаём language — авто-детект (русский/английский).
-
-    const resp = await fetch("https://ai.gateway.lovable.dev/v1/audio/transcriptions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}` },
-      body: upstream,
-    });
+    const TRANSCRIBE_MODELS = ["openai/gpt-4o-mini-transcribe", "openai/gpt-transcribe", "google/gemini-3.5-transcribe"];
+    let resp: Response | null = null;
+    for (let i = 0; i < TRANSCRIBE_MODELS.length; i++) {
+      const upstream = new FormData();
+      upstream.append("model", TRANSCRIBE_MODELS[i]);
+      upstream.append("file", blob, `recording.${ext}`);
+      try {
+        resp = await fetch("https://ai.gateway.lovable.dev/v1/audio/transcriptions", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${apiKey}` },
+          body: upstream,
+        });
+      } catch (e) {
+        console.error("[ai-transcribe] model failed", TRANSCRIBE_MODELS[i], (e as Error)?.message);
+        resp = null;
+        continue;
+      }
+      if (resp.ok || !shouldFailover(resp.status) || i === TRANSCRIBE_MODELS.length - 1) break;
+      const t = await resp.text().catch(() => "");
+      console.error("[ai-transcribe] model failed", TRANSCRIBE_MODELS[i], resp.status, t.slice(0, 200));
+    }
+    if (!resp) {
+      return new Response(JSON.stringify({ error: "Ошибка распознавания" }), {
+        status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     if (!resp.ok) {
       const t = await resp.text().catch(() => "");

@@ -3,7 +3,7 @@
 // отключённая модель, исчерпанный лимит или сбой одного шлюза не останавливали работу.
 // Оба шлюза принимают одинаковое тело chat/completions, меняются только адрес, ключ и модель.
 
-export type ChainGateway = "lovable" | "openrouter";
+export type ChainGateway = "lovable" | "openrouter" | "anthropic";
 
 export interface ChainAttempt {
   gateway: ChainGateway;
@@ -21,15 +21,21 @@ export interface ChainKeys {
 
 export const CHAIN_LENGTH = 3;
 
-const CHAT_URL: Record<ChainGateway, string> = {
+const CHAT_URL: Record<"lovable" | "openrouter", string> = {
   lovable: "https://ai.gateway.lovable.dev/v1/chat/completions",
   openrouter: "https://openrouter.ai/api/v1/chat/completions",
 };
 
 /** Запасные модели по порядку предпочтения; идентификаторы сверены с обоими каталогами 10.12.2026. */
-const RESERVES: Record<ChainGateway, string[]> = {
+const RESERVES: Record<"lovable" | "openrouter", string[]> = {
   lovable: ["google/gemini-3-flash-preview", "openai/gpt-5.4-mini", "google/gemini-3.8-flash"],
   openrouter: ["google/gemini-3.8-flash", "openai/gpt-5.4-mini", "anthropic/claude-sonnet-4.5"],
+};
+
+/** Прямой Anthropic: ответ в своём формате, поэтому все три ступени — модели Claude того же класса. */
+const ANTHROPIC_RESERVES = {
+  haiku: ["claude-haiku-4-5-20251001", "claude-haiku-5-5", "claude-sonnet-4-6"],
+  other: ["claude-sonnet-4-6", "claude-sonnet-5", "claude-sonnet-5-5"],
 };
 
 export function gatewayOf(url: string): ChainGateway | null {
@@ -42,6 +48,7 @@ export function gatewayOf(url: string): ChainGateway | null {
   } catch {
     return null;
   }
+  if (host === "api.anthropic.com" && path.endsWith("/v1/messages")) return "anthropic";
   if (!path.endsWith("/chat/completions")) return null;
   if (host === "ai.gateway.lovable.dev") return "lovable";
   if (host === "openrouter.ai") return "openrouter";
@@ -65,7 +72,13 @@ export function envChainKeys(): ChainKeys {
 export function planModelChain(url: string, models: string[], keys: ChainKeys): ChainAttempt[] {
   const home = gatewayOf(url);
   if (!home) return [];
-  const other: ChainGateway = home === "lovable" ? "openrouter" : "lovable";
+  if (home === "anthropic") {
+    const own = [...new Set(models.filter(Boolean))].slice(0, CHAIN_LENGTH);
+    const pool = ANTHROPIC_RESERVES[own.some((m) => m.includes("haiku")) ? "haiku" : "other"];
+    const all = [...own, ...pool.filter((m) => !own.includes(m))].slice(0, CHAIN_LENGTH);
+    return all.map((model) => ({ gateway: "anthropic", url, model, key: "", home: true }));
+  }
+  const other = home === "lovable" ? "openrouter" : "lovable";
   const homeKey = keys[home] ?? "";
   const otherKey = keys[other];
   const own = [...new Set(models.filter(Boolean))];

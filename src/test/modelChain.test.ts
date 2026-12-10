@@ -115,9 +115,31 @@ describe("цепочка из трёх моделей", () => {
 
   it("посторонние адреса вызываются как раньше, один раз", async () => {
     const up = upstream([new Response("x", { status: 500 })]);
-    const res = await fetchWithModelChain("https://api.anthropic.com/v1/messages", init("m"), { keys, fetchImpl: up.impl });
+    const res = await fetchWithModelChain("https://api.perplexity.ai/chat/other", init("m"), { keys, fetchImpl: up.impl });
     expect(res.status).toBe(500);
     expect(up.calls).toHaveLength(1);
+  });
+
+  it("прямой Claude: три модели Claude по очереди, ключ и заголовки вызова сохраняются", async () => {
+    const plan = planModelChain("https://api.anthropic.com/v1/messages", ["claude-sonnet-4-6"], keys);
+    expect(plan.map((a) => a.model)).toEqual(["claude-sonnet-4-6", "claude-sonnet-5", "claude-sonnet-5-5"]);
+    const haiku = planModelChain("https://api.anthropic.com/v1/messages", ["claude-haiku-4-5"], keys);
+    expect(haiku).toHaveLength(3);
+    expect(new Set(haiku.map((a) => a.model)).size).toBe(3);
+
+    const seen: { model: string; key: string | null }[] = [];
+    const impl = (async (_u: string, i?: RequestInit) => {
+      seen.push({ model: JSON.parse(String(i!.body)).model, key: new Headers(i!.headers).get("x-api-key") });
+      return seen.length < 3 ? new Response("overloaded", { status: 529 }) : Response.json({ content: [] });
+    }) as unknown as typeof fetch;
+    const res = await fetchWithModelChain(
+      "https://api.anthropic.com/v1/messages",
+      { method: "POST", headers: { "x-api-key": "ak" }, body: JSON.stringify({ model: "claude-sonnet-4-6", messages: [] }) },
+      { fetchImpl: impl },
+    );
+    expect(res.ok).toBe(true);
+    expect(seen.map((c) => c.model)).toEqual(["claude-sonnet-4-6", "claude-sonnet-5", "claude-sonnet-5-5"]);
+    expect(seen.every((c) => c.key === "ak")).toBe(true);
   });
 
   it("правило отказа: модель/лимит/сбой — да, обычная ошибка запроса — нет", () => {

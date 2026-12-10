@@ -6,6 +6,7 @@
 // Admin-only.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { fetchWithModelChain } from "../_shared/modelChain.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -26,7 +27,7 @@ function admin() {
 }
 
 async function callAnthropic(apiKey: string, systemPrompt: string, userPrompt: string) {
-  const tryOnce = async (m: string) => fetch(ANTHROPIC_URL, {
+  const tryOnce = async (m: string) => fetchWithModelChain(ANTHROPIC_URL, {
     method: "POST",
     headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({ model: m, max_tokens: 4000, system: systemPrompt, messages: [{ role: "user", content: userPrompt }] }),
