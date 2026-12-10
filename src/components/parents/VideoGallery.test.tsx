@@ -64,7 +64,8 @@ describe("VideoGallery — медицинская шторка", () => {
     );
     expect(screen.queryByRole("button", { name: /Открыть клиническую галерею/i })).toBeNull();
     expect(screen.getByRole("button", { name: /Открыть видео 1/i })).toBeTruthy();
-    expect(screen.getByText("Как проходит консультация")).toBeTruthy();
+    // Подпись есть и над плитками, и в заранее подготовленном (скрытом) плеере.
+    expect(screen.getAllByText("Как проходит консультация").length).toBeGreaterThan(0);
     expect(screen.getByText("Первый кадр")).toBeTruthy();
   });
 });
@@ -102,8 +103,10 @@ describe("VideoGallery — запуск ролика", () => {
     expect(video).not.toBeNull();
     // конец воспроизведения должен закрыть плеер сам
     video!.dispatchEvent(new Event("ended"));
+    // Плеер остаётся в разметке для предзагрузки, закрытие = скрытие контейнера.
+    const container = screen.getByRole("button", { name: /Закрыть/i }).parentElement!;
     await vi.waitFor(() => {
-      expect(screen.queryByRole("button", { name: /Закрыть/i })).toBeNull();
+      expect(container.className).toBe("hidden");
     });
   });
 });

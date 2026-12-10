@@ -4,6 +4,13 @@ import ImageGallery from "./ImageGallery";
 
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
+    // AnnotationOverlay читает разметку снимков: пустой ответ без сети.
+    from: () => {
+      const q: any = {};
+      for (const k of ["select", "eq", "in", "order", "limit"]) q[k] = () => q;
+      q.then = (resolve: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(resolve);
+      return q;
+    },
     storage: {
       from: () => ({
         getPublicUrl: (path: string) => ({ data: { publicUrl: `https://example.test/${path}` } }),
