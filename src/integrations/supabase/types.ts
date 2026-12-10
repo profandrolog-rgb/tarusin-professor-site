@@ -462,6 +462,25 @@ export type Database = {
           },
         ]
       }
+      ai_public_usage: {
+        Row: {
+          bucket: string
+          day: string
+          n: number
+        }
+        ComputedFields: never
+        Insert: {
+          bucket: string
+          day?: string
+          n?: number
+        }
+        Update: {
+          bucket?: string
+          day?: string
+          n?: number
+        }
+        Relationships: []
+      }
       analysis_batches: {
         Row: {
           chain_log: NonNullable<Json>
@@ -7191,6 +7210,10 @@ export type Database = {
           status: string
           updated_at: string
         }[]
+      }
+      ai_public_hit: {
+        Args: { _bucket: string; _limit: number }
+        Returns: boolean
       }
       analytics_assert_admin: {
         Args: Record<PropertyKey, never>
