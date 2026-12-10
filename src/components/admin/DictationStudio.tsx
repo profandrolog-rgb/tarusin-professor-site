@@ -3,7 +3,7 @@
 // и голосовой командой «собери статью» (или нажатием кнопки).
 // Каждый фрагмент: WAV (PCM 16k) → ai-transcribe → текст добавляется к черновику,
 // аудио сохраняется в storage bucket `article-dictations`, всё пишется в `article_dictations`.
-// Когда поймана команда — вызывается clean-dictation (Claude Opus 4.8) и причёсанный текст
+// Когда поймана команда — вызывается clean-dictation (Claude Opus 5.5) и причёсанный текст
 // возвращается через onAssembled() в поле «Статья» оркестратора.
 
 import { useEffect, useRef, useState } from "react";
@@ -389,7 +389,7 @@ export default function DictationStudio({ onAssembled, initialTitle }: Props) {
             disabled={assembling || !fragments.length || pendingFragments > 0}
           >
             {assembling ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Sparkles className="w-4 h-4 mr-1" />}
-            {assembling ? "Собираю…" : "Собрать статью (Claude Opus 4.8)"}
+            {assembling ? "Собираю…" : "Собрать статью (Claude Opus 5.5)"}
           </Button>
           {!recording && fragments.length > 0 && (
             <Button variant="ghost" onClick={startNewDictation} disabled={assembling}>

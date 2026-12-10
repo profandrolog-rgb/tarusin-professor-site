@@ -52,7 +52,11 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: "OPENROUTER_API_KEY missing" }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
-    const model = "anthropic/claude-opus-5";
+    const model = "anthropic/claude-opus-5.5";
+    // OpenRouter заранее резервирует оплату под максимальный ответ: без предела он берёт
+    // потолок модели и при скромном балансе отвечает 402 даже на короткий текст.
+    // Ответ — это вычищенная диктовка: ~размер входа + запас.
+    const maxTokens = Math.min(32_000, Math.max(2_000, Math.ceil((raw.length / 2) * 1.3)));
     const origin = req.headers.get("origin") || "https://tarusin.pro";
 
     // Длинная диктовка чистится десятки секунд: сразу отдаём SSE-поток с пингами,
@@ -76,6 +80,7 @@ Deno.serve(async (req) => {
             },
             body: JSON.stringify({
               model,
+              max_tokens: maxTokens,
               temperature: 0.2,
               messages: [
                 { role: "system", content: SYSTEM_PROMPT },
@@ -84,8 +89,13 @@ Deno.serve(async (req) => {
             }),
           }, { label: "clean-dictation", attemptTimeoutMs: 100000 });
           if (!resp.ok) {
-            await resp.text();
-            send({ error: `Cleaner HTTP ${resp.status}` });
+            const body = (await resp.text()).slice(0, 400);
+            console.error("[clean-dictation] upstream", resp.status, body);
+            send({
+              error: resp.status === 402
+                ? "Не хватает кредитов OpenRouter на этот объём текста — пополните баланс или разбейте диктовку на части."
+                : `Cleaner HTTP ${resp.status}`,
+            });
             return;
           }
           const json = await resp.json();
