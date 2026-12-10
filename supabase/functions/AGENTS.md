@@ -4,3 +4,4 @@
 
 - Output caps (`max_tokens`) on clinical text calls are 16000 and short helper calls 2000: reasoning tokens count against the cap, so a tight cap (900 in the anamnesis summary, 10.12.2026) cuts the answer mid-word; a reply with `finish_reason: "length"` is rejected where the text is inserted into a protocol.
 - Every function that calls an AI endpoint imports `_shared/modelSuccessor.ts` (modelChain imports it too): it swaps retired/expiring models for the newest same-class successor from the live catalog. New AI functions must import it; the daily monitor alarms only when a retired model has no successor.
+- `smoke-session` mints a session for smoke-test@tarusin.pro only for a GitHub Actions OIDC token of `smoke-cabinet.yml` on main (verify_jwt=false by design); never relax that check.

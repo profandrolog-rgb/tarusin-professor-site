@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Автопроверка рабочего кабинета на боевом tarusin.pro после каждой выкладки.
 //
-// Служебная учётная запись smoke-test@tarusin.pro без пароля: вход только через
-// служебный ключ (magic link генерируется на сервере, письмо не отправляется),
-// случайный пароль при создании нигде не сохраняется. Роль admin нужна, чтобы
+// Служебная учётная запись smoke-test@tarusin.pro без пароля: сессию выдаёт
+// Edge-функция smoke-session только по OIDC-токену GitHub Actions этого workflow
+// (никаких секретов и паролей; письмо не отправляется). Роль admin нужна, чтобы
 // открыть кабинет и рецепты; данные пациентов в отчёт не попадают — только
 // счётчики и наличие элементов.
 //
@@ -12,9 +12,8 @@
 // расходуется) → страница протокола: вкладки, анализы, каталог операций →
 // удаление тестовых записей → выход.
 //
-// Нужны: SUPABASE_SERVICE_ROLE_KEY, VITE_SUPABASE_URL/PUBLISHABLE_KEY (.env).
+// Нужны: permissions id-token: write, VITE_SUPABASE_URL/PUBLISHABLE_KEY (.env).
 import { readFileSync, appendFileSync } from "node:fs";
-import { randomBytes } from "node:crypto";
 import { chromium } from "playwright";
 
 const SITE = process.env.SMOKE_SITE || "https://tarusin.pro";
@@ -25,47 +24,33 @@ const env = Object.fromEntries(
 );
 const SB = env.VITE_SUPABASE_URL;
 const ANON = env.VITE_SUPABASE_PUBLISHABLE_KEY;
-const SRK = process.env.SUPABASE_SERVICE_ROLE_KEY;
-if (!SB || !ANON || !SRK) { console.log("SKIP: нет ключей"); process.exit(2); }
+if (!SB || !ANON) { console.log("SKIP: нет адреса базы в .env"); process.exit(2); }
 
 const results = [];
 const ok = (name, detail = "") => results.push({ name, ok: true, detail });
 const fail = (name, detail = "") => results.push({ name, ok: false, detail });
 
-const admin = (path, init = {}) => fetch(`${SB}${path}`, {
-  ...init,
-  headers: { apikey: SRK, Authorization: `Bearer ${SRK}`, "Content-Type": "application/json", ...(init.headers || {}) },
-  signal: AbortSignal.timeout(20000),
-});
-
-async function session() {
-  // 1) служебный пользователь (повторное создание → 422, это нормально)
-  await admin("/auth/v1/admin/users", {
-    method: "POST",
-    body: JSON.stringify({ email: EMAIL, email_confirm: true, password: randomBytes(24).toString("base64url"), user_metadata: { purpose: "post-deploy smoke test" } }),
-  });
-  // 2) одноразовая ссылка входа — письмо не отправляется
-  const link = await (await admin("/auth/v1/admin/generate_link", { method: "POST", body: JSON.stringify({ type: "magiclink", email: EMAIL }) })).json();
-  const userId = link?.user?.id ?? link?.id;
-  const tokenHash = link?.properties?.hashed_token ?? link?.hashed_token;
-  if (!userId || !tokenHash) throw new Error("generate_link не вернул токен");
-  // 3) роль admin (идемпотентно)
-  await admin("/rest/v1/user_roles?on_conflict=user_id,role", {
-    method: "POST",
-    headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
-    body: JSON.stringify({ user_id: userId, role: "admin" }),
-  });
-  // 4) обмен на сессию
-  const r = await fetch(`${SB}/auth/v1/verify`, {
-    method: "POST",
-    headers: { apikey: ANON, "Content-Type": "application/json" },
-    body: JSON.stringify({ type: "magiclink", token_hash: tokenHash }),
-    signal: AbortSignal.timeout(20000),
-  });
-  const s = await r.json();
-  if (!s?.access_token) throw new Error(`verify: HTTP ${r.status}`);
-  return { ...s, expires_at: s.expires_at ?? Math.floor(Date.now() / 1000) + (s.expires_in ?? 3600) };
+// OIDC-токен GitHub Actions (permissions: id-token: write) — вместо любых секретов.
+async function githubOidc() {
+  const u = process.env.ACTIONS_ID_TOKEN_REQUEST_URL, t = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+  if (!u || !t) throw new Error("нет OIDC GitHub (нужно permissions: id-token: write)");
+  const r = await fetch(`${u}&audience=tarusin-smoke`, { headers: { Authorization: `Bearer ${t}` } });
+  const j = await r.json();
+  if (!j?.value) throw new Error("GitHub не выдал OIDC-токен");
+  return j.value;
 }
+const smoke = async (action) => {
+  const r = await fetch(`${SB}/functions/v1/smoke-session`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${await githubOidc()}`, apikey: ANON, "Content-Type": "application/json" },
+    body: JSON.stringify({ action }),
+    signal: AbortSignal.timeout(30000),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`smoke-session ${action}: HTTP ${r.status} ${j?.error ?? ""}`);
+  return j;
+};
+const session = () => smoke("start");
 
 const asUser = (tok) => (path, init = {}) => fetch(`${SB}${path}`, {
   ...init,
@@ -153,9 +138,13 @@ try {
   fail("Автопроверка", String(e?.message || e).slice(0, 300));
 } finally {
   // уборка служебным ключом — даже если проверка упала посередине
-  if (visitId) await admin(`/rest/v1/patient_visits?id=eq.${visitId}`, { method: "DELETE" }).catch(() => {});
-  if (patientId) await admin(`/rest/v1/patients?id=eq.${patientId}`, { method: "DELETE" }).catch(() => {});
-  await admin(`/rest/v1/patients?history_number=eq.${encodeURIComponent("ТЕСТ-АВТО")}`, { method: "DELETE" }).catch(() => {});
+  if (sess?.access_token) {
+    const api = asUser(sess.access_token);
+    if (visitId) await api(`/rest/v1/patient_visits?id=eq.${visitId}`, { method: "DELETE" }).catch(() => {});
+    if (patientId) await api(`/rest/v1/patients?id=eq.${patientId}`, { method: "DELETE" }).catch(() => {});
+  }
+  // страховка: служебная уборка всего с номером истории «ТЕСТ-АВТО»
+  await smoke("cleanup").catch((e) => fail("Уборка тестовых записей", String(e?.message || e)));
   if (sess?.access_token) await fetch(`${SB}/auth/v1/logout`, { method: "POST", headers: { apikey: ANON, Authorization: `Bearer ${sess.access_token}` } }).catch(() => {});
   await browser.close();
 }

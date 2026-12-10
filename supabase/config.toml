@@ -18,3 +18,6 @@ verify_jwt = true
 [functions.surgery-referral-bot]
 verify_jwt = false
 
+
+[functions.smoke-session]
+verify_jwt = false
