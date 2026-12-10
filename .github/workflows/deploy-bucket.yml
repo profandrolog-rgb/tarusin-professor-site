@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      skip_tests:
+        description: "Аварийная выкладка без тестов"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -14,7 +19,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  tests:
+    # Защитная сетка: красный тест не даёт выложить сайт. Аварийно можно
+    # запустить выкладку вручную с skip_tests=true.
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.skip_tests }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Unit tests
+        run: npx vitest run
+
   deploy:
+    needs: tests
+    if: ${{ !cancelled() && (needs.tests.result == 'success' || needs.tests.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # No environment: WIF trusts the main branch subject, not an environment subject.
