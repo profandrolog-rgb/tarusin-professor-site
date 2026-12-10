@@ -163,6 +163,7 @@ try {
 const bad = results.filter((r) => !r.ok);
 const table = ["| Проверка | Итог | Подробности |", "|---|---|---|", ...results.map((r) => `| ${r.name} | ${r.ok ? "OK" : "СБОЙ"} | ${r.detail.replace(/\|/g, "/")} |`)].join("\n");
 console.log(table);
+if (process.env.SMOKE_REPORT) appendFileSync(process.env.SMOKE_REPORT, `${new Date().toISOString()}\n\n${table}\n`);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${bad.length ? "🚨" : "✅"} Автопроверка кабинета\n\n${table}\n`);
 if (bad.length && process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) {
   const text = `🚨 Автопроверка кабинета после выкладки: сбоев ${bad.length}\n` + bad.map((r) => `• ${r.name}: ${r.detail}`).join("\n");
