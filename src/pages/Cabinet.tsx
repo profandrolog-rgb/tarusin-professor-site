@@ -46,7 +46,7 @@ const GENERATE_IMAGE_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ge
 // Bootstrap default — replaced once live OpenRouter list resolves.
 const DEFAULT_MODEL =
   CURATED_MODELS.find((m) => m.key === DEFAULT_MODEL_KEY)?.candidates[0] ??
-  "google/gemini-2.5-flash";
+  "google/gemini-3.8-flash";
 
 // Полный пул моделей для консилиума — синхронизирован с оркестратором мед. статей.
 // Всё, что подключено к orchestrate-article, должно быть доступно и в консилиуме.
@@ -3162,7 +3162,7 @@ export default function Cabinet() {
                         <>
                           <option value="google/gemini-3.1-flash-image">⚡ Gemini Flash Image</option>
                           <option value="google/gemini-3-pro-image">💎 Gemini Pro Image</option>
-                          <option value="openai/gpt-image-2">🎨 GPT Image 2</option>
+                          <option value="openai/gpt-image-2">🎨 GPT Image 2</option>{/* @gateway-lovable */}
                         </>
                       )}
                     </select>

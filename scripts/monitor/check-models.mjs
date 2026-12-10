@@ -33,18 +33,31 @@ for (const root of ROOTS) {
     const text = readFileSync(file, "utf8");
     if (!/openrouter/i.test(text)) continue;
     for (const m of text.matchAll(ID_RE)) {
+      // Ключ таблицы запасных моделей ("старая": [...]) — не вызов модели, а переадресация.
+      if (/^\s*:/.test(text.slice(m.index + m[0].length))) continue;
+      const lineStart = text.lastIndexOf("\n", m.index) + 1;
+      const lineEnd = text.indexOf("\n", m.index);
+      const line = text.slice(lineStart, lineEnd < 0 ? undefined : lineEnd);
+      // Комментарии, сравнения со старым id и модели шлюза Lovable (свой каталог) не проверяем.
+      if (/^\s*(\/\/|\*)/.test(line) || line.includes("@gateway-lovable") || /===\s*$/.test(text.slice(lineStart, m.index))) continue;
       if (!usage.has(m[1])) usage.set(m[1], new Set());
       usage.get(m[1]).add(file);
     }
   }
 }
 
-const res = await fetch("https://openrouter.ai/api/v1/models", { signal: AbortSignal.timeout(20000) });
-if (!res.ok) {
-  console.log(`CATALOG_UNAVAILABLE HTTP ${res.status}`);
-  process.exit(2);
+let catalog;
+if (process.env.CATALOG_FILE) {
+  // Офлайн-проверка по сохранённому снимку (поля как в CATALOG_OUT).
+  catalog = JSON.parse(readFileSync(process.env.CATALOG_FILE, "utf8")).map((m) => ({ ...m, expiration_date: m.expiration_date }));
+} else {
+  const res = await fetch("https://openrouter.ai/api/v1/models", { signal: AbortSignal.timeout(20000) });
+  if (!res.ok) {
+    console.log(`CATALOG_UNAVAILABLE HTTP ${res.status}`);
+    process.exit(2);
+  }
+  catalog = (await res.json()).data ?? [];
 }
-const catalog = (await res.json()).data ?? [];
 if (process.env.CATALOG_OUT) {
   writeFileSync(
     process.env.CATALOG_OUT,

@@ -196,12 +196,12 @@ const ARBITER_SYSTEM = `${EDITORIAL_FIXED_PROMPT}
 - НЕ описывай ход рассуждений, планы или промежуточные шаги — только готовый JSON.`;
 
 const ARBITER_FALLBACKS = [
-  "anthropic/claude-opus-5",
-  "openai/gpt-5",
-  "google/gemini-2.5-pro",
-  "anthropic/claude-sonnet-4.5",
-  "openai/gpt-5-mini",
-  "google/gemini-3-flash-preview",
+  "anthropic/claude-opus-5.5",
+  "openai/gpt-6.2-sol",
+  "google/gemini-4-hydrogen",
+  "anthropic/claude-sonnet-5.5",
+  "openai/gpt-6-luna",
+  "google/gemini-3.8-flash",
 ];
 
 type CallPurpose = "review" | "consolidate" | "rewrite";

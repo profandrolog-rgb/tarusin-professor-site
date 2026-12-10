@@ -273,6 +273,20 @@ else
   row 'Сбои посетителей за 24 часа' 'ПРОПУЩЕНО' 'пропущено: нет секрета' '≤ 30'
 fi
 
+# Модели ИИ: снятая поставщиком модель молча ломает функцию (10.12 — латынь в рецептах).
+models_out=$(timeout 60 node scripts/monitor/check-models.mjs 2>/dev/null)
+models_rc=$?
+models_line=$(printf '%s\n' "$models_out" | head -1)
+models_bad=$(printf '%s\n' "$models_out" | grep -E '^(MISSING|EXPIRING) ' | awk '{print $2 ($1=="EXPIRING" ? " до "$3 : "")}' | head -8 | paste -sd ', ' -)
+if [[ $models_rc == 0 ]] && [[ "$models_line" == *"EXPIRING 0"* ]]; then
+  row 'Модели ИИ (OpenRouter)' 'OK' "$models_line" 'все модели в каталоге, без даты снятия'
+elif [[ $models_rc == 0 || $models_rc == 1 ]]; then
+  row 'Модели ИИ (OpenRouter)' 'ТРЕВОГА' "$models_line; $models_bad" 'все модели в каталоге, без даты снятия'
+  alarm "Модели ИИ сняты или снимаются: $models_bad"
+else
+  row 'Модели ИИ (OpenRouter)' 'ПРЕДУПРЕЖДЕНИЕ' 'каталог OpenRouter недоступен' 'каталог доступен'
+fi
+
 result='✅ Всё в норме'
 if (( ${#alerts[@]} > 0 )); then result="🚨 Тревог: ${#alerts[@]}"; fi
 if [[ -n "${TELEGRAM_BOT_TOKEN:-}" && -n "${TELEGRAM_CHAT_ID:-}" ]]; then

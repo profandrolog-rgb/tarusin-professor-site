@@ -32,7 +32,7 @@ const REF_BUCKET_WHITELIST = new Set([
 const GATEWAY_URL = "https://ai.gateway.lovable.dev/v1/images/generations";
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 const GEMINI_IMAGE_FALLBACK_MODEL = "google/gemini-3.1-flash-image";
-const IMAGE_RESERVE_MODELS = ["google/gemini-3-pro-image", "openai/gpt-image-2"];
+const IMAGE_RESERVE_MODELS = ["google/gemini-3-pro-image", "openai/gpt-image-2"]; // @gateway-lovable
 
 function isGatewayModel(model: string): boolean {
   return model.startsWith("openai/") || model.startsWith("google/");

@@ -30,7 +30,6 @@ export const CURATED_MODELS: CuratedModel[] = [
       "google/gemini-3.8-flash", "google/gemini-3.7-flash",
       "google/gemini-3.6-flash",
       "google/gemini-3-flash-preview",
-      "google/gemini-2.5-flash",
     ],
     familyRegex: /^google\/gemini-3(?:\.\d)?-flash(?!-image|-lite)/i,
   },
@@ -41,7 +40,6 @@ export const CURATED_MODELS: CuratedModel[] = [
     // Take the latest Sonnet from the live list. Candidates first, then family fallback.
     candidates: [
       "anthropic/claude-sonnet-5.5", "anthropic/claude-sonnet-5",
-      "anthropic/claude-sonnet-4.7",
       "anthropic/claude-sonnet-4.6",
       "anthropic/claude-sonnet-4.5",
     ],
@@ -49,16 +47,17 @@ export const CURATED_MODELS: CuratedModel[] = [
   },
   {
     key: "gpt5-mini",
-    label: "GPT-5.4 mini",
+    label: "GPT-6 Luna",
     tier: "fast",
-    candidates: ["openai/gpt-5.4-mini", "openai/gpt-5-mini"],
+    // gpt-5-mini снимается с OpenRouter 11.12.2026.
+    candidates: ["openai/gpt-6-luna", "openai/gpt-5.6-luna", "openai/gpt-5.4-mini"],
   },
   {
     key: "grok-fast",
     label: "Grok 4.20",
     tier: "fast",
     // grok-4.5 недоступен в нашем регионе (xAI отдаёт 403 permission-denied) — используем 4.3 как основной
-    candidates: ["x-ai/grok-4.20", "x-ai/grok-4.7", "x-ai/grok-4.6", "x-ai/grok-4.3", "x-ai/grok-4.2", "x-ai/grok-4.1", "x-ai/grok-4"],
+    candidates: ["x-ai/grok-4.20", "x-ai/grok-4.7", "x-ai/grok-4.6", "x-ai/grok-4.3"],
     familyRegex: /^x-ai\/grok-4/i,
   },
   {
@@ -68,9 +67,6 @@ export const CURATED_MODELS: CuratedModel[] = [
     candidates: [
       "qwen/qwen3.8-flash", "qwen/qwen3.7-flash",
       "qwen/qwen3.6-flash",
-      "qwen/qwen-3.6-flash",
-      "qwen/qwen3-flash",
-      "qwen/qwen-flash",
     ],
     familyRegex: /^qwen\/qwen[^/]*flash(?!-image)/i,
   },
@@ -83,8 +79,6 @@ export const CURATED_MODELS: CuratedModel[] = [
       "moonshotai/kimi-k2.7-code",
       "moonshotai/kimi-k2.6",
       "moonshotai/kimi-k2.5",
-      "moonshotai/kimi-k2-0905",
-      "moonshotai/kimi-k2",
     ],
     familyRegex: /^moonshotai\/kimi-k(?:2|3)(?!-thinking)/i,
   },
@@ -99,10 +93,33 @@ export const CURATED_MODELS: CuratedModel[] = [
     familyRegex: /^google\/gemini-4-carbon/i,
   },
   {
+    key: "gemini-neon",
+    label: "Gemini 4 Neon",
+    tier: "deep",
+    candidates: ["google/gemini-4-neon", "google/gemini-4-carbon"],
+    familyRegex: /^google\/gemini-4-neon/i,
+    hint: "Новейшая Gemini 4 (ноябрь 2026)",
+  },
+  {
+    key: "claude-haiku",
+    label: "Claude Haiku 5.5",
+    tier: "fast",
+    candidates: ["anthropic/claude-haiku-5.5"],
+    familyRegex: /^anthropic\/claude-haiku-5/i,
+    hint: "Самая быстрая и дешёвая Claude, контекст 1 млн",
+  },
+  {
+    key: "minimax-m4",
+    label: "MiniMax M4",
+    tier: "deep",
+    candidates: ["minimax/minimax-m4", "minimax/minimax-m3"],
+    familyRegex: /^minimax\/minimax-m4/i,
+  },
+  {
     key: "gemini-pro",
     label: "Gemini 4 Argon",
     tier: "deep",
-    candidates: ["google/gemini-4-argon", "google/gemini-3.1-pro-preview", "google/gemini-2.5-pro"],
+    candidates: ["google/gemini-4-argon", "google/gemini-4-hydrogen", "google/gemini-3.1-pro-preview"],
     familyRegex: /^google\/gemini-(?:2\.5|3|3\.1)[^/]*pro(?!-image)/i,
   },
   {
@@ -111,9 +128,7 @@ export const CURATED_MODELS: CuratedModel[] = [
     tier: "deep",
     candidates: [
       "anthropic/claude-opus-5.5", "anthropic/claude-opus-5",
-      "anthropic/claude-opus-5-fast",
       "anthropic/claude-opus-4.8",
-      "anthropic/claude-opus-4.7",
     ],
     familyRegex: /^anthropic\/claude-opus-(?:5|4\.8)/i,
   },
@@ -136,9 +151,10 @@ export const CURATED_MODELS: CuratedModel[] = [
   },
   {
     key: "gpt6-astra-pro",
-    label: "GPT-6 Astra Pro",
+    label: "GPT-6.2 Astra Pro",
     tier: "deep",
     candidates: [
+      "openai/gpt-6.2-astra-pro", "openai/gpt-6.2-astra",
       "openai/gpt-6-astra-pro", "openai/gpt-6-astra",
       "openai/gpt-6-luna-pro",
       "openai/gpt-6-sol-pro",
@@ -159,9 +175,10 @@ export const CURATED_MODELS: CuratedModel[] = [
   },
   {
     key: "gpt5",
-    label: "GPT-5",
+    label: "GPT-6.2 Sol",
     tier: "deep",
-    candidates: ["openai/gpt-5.5-pro", "openai/gpt-5.5", "openai/gpt-5.4-pro", "openai/gpt-5"],
+    // openai/gpt-5 снимается с OpenRouter 11.12.2026.
+    candidates: ["openai/gpt-6.2-sol", "openai/gpt-6.2-sol-pro", "openai/gpt-5.5-pro", "openai/gpt-5.5"],
     familyRegex: /^openai\/gpt-5(?:\.\d)?(?:-pro)?(?!-mini|-nano|-chat)/i,
   },
   {
@@ -184,15 +201,16 @@ export const CURATED_MODELS: CuratedModel[] = [
     key: "mistral-large",
     label: "Mistral Large 4",
     tier: "deep",
-    candidates: ["mistralai/mistral-large-4-0", "mistralai/mistral-large-2512", "mistralai/mistral-large"],
+    candidates: ["mistralai/mistral-large-4-0", "mistralai/mistral-large-2512"],
     familyRegex: /^mistralai\/mistral-large/i,
   },
   {
     key: "kimi-k2-thinking",
-    label: "Kimi K2 Thinking",
+    label: "Kimi K3",
     tier: "deep",
-    candidates: ["moonshotai/kimi-k2-thinking"],
-    familyRegex: /^moonshotai\/kimi-k2-thinking/i,
+    // kimi-k2-thinking снята с OpenRouter; ключ оставлен ради сохранённых выборов.
+    candidates: ["moonshotai/kimi-k3", "moonshotai/kimi-k3.1-pro"],
+    familyRegex: /^moonshotai\/kimi-k3/i,
   },
 
   {
@@ -202,27 +220,22 @@ export const CURATED_MODELS: CuratedModel[] = [
     candidates: [
       "deepseek/deepseek-v4-pro-0813",
       "deepseek/deepseek-v4-pro",
-      "deepseek/deepseek-pro-v4",
-      "deepseek/deepseek-v4",
     ],
     familyRegex: /^deepseek\/deepseek-(?:v4|pro|chat-v4)/i,
   },
   {
     key: "glm-5",
-    label: "GLM-5.3 Prime (Zhipu AI)",
+    label: "GLM-5.4 (Zhipu AI)",
     tier: "deep",
-    candidates: ["z-ai/glm-5.3-prime", "z-ai/glm-5.2", "z-ai/glm-5"],
+    candidates: ["z-ai/glm-5.4", "z-ai/glm-5.3-prime", "z-ai/glm-5.2"],
     familyRegex: /^z-ai\/glm-/i,
   },
   {
     key: "qwen-max",
-    label: "Qwen 3.8 Max Prime",
+    label: "Qwen 4 Max",
     tier: "deep",
     candidates: [
-      "qwen/qwen3.8-max-prime", "qwen/qwen3.8-max",
-      "qwen/qwen3.7-max",
-      "qwen/qwen3-max",
-      "qwen/qwen-max",
+      "qwen/qwen4-max", "qwen/qwen3.8-max-prime", "qwen/qwen3.8-max-0902",
     ],
     familyRegex: /^qwen\/qwen[^/]*max/i,
   },
@@ -277,7 +290,7 @@ export const CURATED_MODELS: CuratedModel[] = [
     emoji: "🔎",
     source: "lovable-gateway",
     hint: "Chain-of-thought + поиск",
-    candidates: ["perplexity/sonar-reasoning-pro", "perplexity/sonar-reasoning"],
+    candidates: ["perplexity/sonar-reasoning-pro", "perplexity/sonar-reasoning"], // @gateway-lovable
   },
   {
     key: "pplx-deep-research",
@@ -348,7 +361,7 @@ export const CURATED_MODELS: CuratedModel[] = [
     source: "lovable-gateway",
     emoji: "🎨",
     hint: "Сложные композиции",
-    candidates: ["openai/gpt-5.4-image-2", "openai/gpt-image-1-mini"],
+    candidates: ["openai/gpt-5.4-image-2", "openai/gpt-image-1-mini"], // @gateway-lovable
   },
   {
     key: "img-gemini-nano",
@@ -378,7 +391,7 @@ export const CURATED_MODELS: CuratedModel[] = [
     source: "lovable-gateway",
     emoji: "🎨",
     hint: "Экономичная версия OpenAI",
-    candidates: ["openai/gpt-image-1-mini"],
+    candidates: ["openai/gpt-image-1-mini"], // @gateway-lovable
   },
 ];
 
