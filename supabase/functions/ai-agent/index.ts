@@ -1,6 +1,7 @@
 // Agentic ReAct loop using Lovable AI Gateway (OpenAI-compatible) with tool-calling.
 // Streams Server-Sent Events: step | tool_call | tool_result | awaiting_approval | final | error
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { fetchWithModelChain } from "../_shared/modelChain.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -358,7 +359,7 @@ Deno.serve(async (req) => {
         stepCount++;
         await send("step", { n: stepCount, status: "thinking" });
 
-        const resp = await fetch(GATEWAY_URL, {
+        const resp = await fetchWithModelChain(GATEWAY_URL, {
           method: "POST",
           headers: {
             "Lovable-API-Key": LOVABLE_API_KEY,

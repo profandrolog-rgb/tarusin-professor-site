@@ -2,6 +2,7 @@
 // Pulls candidates from disease_articles, blog_posts, video_cases, clinical_cases,
 // research_articles and asks Lovable AI to rank the most relevant for a patient query.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { fetchWithModelChain } from "../_shared/modelChain.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -193,7 +194,7 @@ Deno.serve(async (req) => {
 Материалы:
 ${indexed.map((x) => `${x.i}. ${x.t}\n   ${x.e}`).join("\n")}`;
 
-    const aiResp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    const aiResp = await fetchWithModelChain("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

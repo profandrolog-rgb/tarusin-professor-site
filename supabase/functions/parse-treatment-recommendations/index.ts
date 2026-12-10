@@ -1,6 +1,7 @@
 // Parses a free-text fragment with treatment recommendations into structured items
 // distributed into TreatmentPlanEditor sections.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { fetchWithModelChain } from "../_shared/modelChain.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -92,7 +93,7 @@ Deno.serve(async (req) => {
 Если ничего не извлекается — верни {"items": []}.
 Сохраняй точное название из текста.`;
 
-    const aiResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    const aiResponse = await fetchWithModelChain("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({

@@ -1,5 +1,6 @@
 // Parses a free-text fragment into structured Rx items (form 107-1/у — one drug per blank).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { fetchWithModelChain } from "../_shared/modelChain.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -68,7 +69,7 @@ Deno.serve(async (req) => {
 - Если данных нет — поле пустая строка "" (НЕ null), кроме signa.
 - Если препаратов нет — верни {"items": []}.`;
 
-    const aiResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    const aiResponse = await fetchWithModelChain("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({

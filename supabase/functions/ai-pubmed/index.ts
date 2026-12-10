@@ -1,6 +1,7 @@
 // AI PubMed: translates question to English query, applies filters, calls NCBI E-utilities,
 // then asks the model for a Russian answer with [PMID:xxx] citations.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { fetchWithModelChain } from "../_shared/modelChain.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -106,7 +107,7 @@ Deno.serve(async (req) => {
     let englishQuery = providedQuery || question;
     if (!providedQuery) {
       try {
-        const qResp = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        const qResp = await fetchWithModelChain("https://openrouter.ai/api/v1/chat/completions", {
           method: "POST",
           headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -202,7 +203,7 @@ Deno.serve(async (req) => {
         "• НИКОГДА не пиши PMID в тексте ответа. Не используй форму [PMID:...] и не выдумывай идентификаторы — настоящие PMID и ссылки уже показаны пользователю в карточках источников.\n" +
         "• Допустимо группировать ссылки: [1, 3] или [2][4]. Используй только индексы из переданного списка; если данных недостаточно — скажи прямо.\n\n" +
         `ИСТОЧНИКИ PUBMED (запрос: "${englishQuery}"):\n\n${ctx}`;
-      const ansResp = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      const ansResp = await fetchWithModelChain("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
         headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -210,7 +211,7 @@ Deno.serve(async (req) => {
           messages: [{ role: "system", content: sys }, { role: "user", content: question }],
           provider: { sort: "throughput" },
         }),
-      });
+      }, { label: "ai-pubmed", attemptTimeoutMs: 100000 });
       if (ansResp.ok) {
         const j = await ansResp.json();
         answer = j?.choices?.[0]?.message?.content ?? "";

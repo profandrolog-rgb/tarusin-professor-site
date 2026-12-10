@@ -5,6 +5,7 @@ import { requireRole } from "../_shared/requireRole.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { z } from "npm:zod";
+import { fetchWithModelChain } from "../_shared/modelChain.ts";
 
 const SUPPORTED_ENTITIES = ["blog_post", "disease_article", "research_article"] as const;
 
@@ -82,7 +83,7 @@ Return strictly this JSON shape:
   "seo_description": "≤ 155 chars, for <meta description>, includes call-to-value"
 }`;
 
-  const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+  const res = await fetchWithModelChain("https://ai.gateway.lovable.dev/v1/chat/completions", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

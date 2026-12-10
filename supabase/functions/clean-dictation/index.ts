@@ -2,6 +2,7 @@
 // Удаляет повторы, оговорки, лексические ошибки, сохраняет голос/интонации профессора.
 // Никакого додумывания фактов. Возвращает { cleaned: string, model: string }.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { fetchWithModelChain } from "../_shared/modelChain.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -65,7 +66,7 @@ Deno.serve(async (req) => {
         controller.enqueue(enc.encode(": start\n\n"));
         const ping = setInterval(() => { try { controller.enqueue(enc.encode(": ping\n\n")); } catch { /* closed */ } }, 8000);
         try {
-          const resp = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+          const resp = await fetchWithModelChain("https://openrouter.ai/api/v1/chat/completions", {
             method: "POST",
             headers: {
               Authorization: `Bearer ${openrouterKey}`,
@@ -81,7 +82,7 @@ Deno.serve(async (req) => {
                 { role: "user", content: `Сырая диктовка:\n\n${raw}` },
               ],
             }),
-          });
+          }, { label: "clean-dictation", attemptTimeoutMs: 100000 });
           if (!resp.ok) {
             await resp.text();
             send({ error: `Cleaner HTTP ${resp.status}` });

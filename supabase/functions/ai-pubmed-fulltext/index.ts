@@ -1,5 +1,6 @@
 // Fetches full text of a PMC-open article and asks the model to analyze it in Russian.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { fetchWithModelChain } from "../_shared/modelChain.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -124,7 +125,7 @@ Deno.serve(async (req) => {
       `СТАТЬЯ (PMC, PMID:${pmid}):\n\n${text}`;
 
 
-    const ansResp = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    const ansResp = await fetchWithModelChain("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
       headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -132,7 +133,7 @@ Deno.serve(async (req) => {
         messages: [{ role: "system", content: sys }, { role: "user", content: userMsg }],
         provider: { sort: "throughput" },
       }),
-    });
+    }, { label: "ai-pubmed-fulltext", attemptTimeoutMs: 100000 });
     if (!ansResp.ok) {
       const t = await ansResp.text().catch(() => "");
       return new Response(JSON.stringify({ error: "OpenRouter failed", details: t.slice(0, 500), has_fulltext: true, pmcid }), {

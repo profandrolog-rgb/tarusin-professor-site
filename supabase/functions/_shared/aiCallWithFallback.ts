@@ -1,6 +1,8 @@
 // Общий помощник вызова AI-шлюза с таймаутом и автоматическим переключением на fallback-модель.
-// Если основной вызов возвращает 404 / model_not_found / provider_not_available — один повтор на fallback.
-// Если fallback не задан или совпадает с основной моделью — повтора нет.
+// Три ступени по порядку: основная модель, запасная и третья через другого поставщика.
+// Следующая ступень включается при отказе предыдущей (модель отключена, лимит, сбой, таймаут).
+
+import { envChainKeys, planModelChain, shouldFailover } from './modelChain.ts';
 
 export interface AiCallOptions {
   url: string;                    // endpoint (gateway или openrouter)
@@ -54,28 +56,43 @@ async function once(url: string, headers: Record<string, string>, body: any, tim
 export async function callWithFallback(opts: AiCallOptions): Promise<AiCallResult> {
   const timeoutMs = opts.timeoutMs ?? 120_000;
   const label = opts.label || 'ai-call';
+  const own = [opts.primary, opts.fallback].filter((m): m is string => !!m);
 
-  // основной вызов
-  const primaryBody = opts.buildBody(opts.primary);
-  const first = await once(opts.url, opts.headers, primaryBody, timeoutMs);
-  if (first.ok) {
-    try { return { json: JSON.parse(first.text), modelUsed: opts.primary, wasFallback: false }; }
-    catch (e) { throw new Error(`${label}: не удалось распарсить ответ (${(e as Error).message})`); }
-  }
+  // Три ступени: основная, запасная и третья через другого поставщика (см. modelChain.ts).
+  // Для адресов вне двух шлюзов остаётся прежняя пара основная → запасная.
+  const planned = planModelChain(opts.url, own, envChainKeys());
+  const steps = planned.length
+    ? planned.map((a) => ({
+        url: a.url,
+        model: a.model,
+        headers: a.home ? opts.headers : { Authorization: `Bearer ${a.key}` },
+      }))
+    : [...new Set(own)].map((model) => ({ url: opts.url, model, headers: opts.headers }));
 
-  const shouldRetry = !!opts.fallback && opts.fallback !== opts.primary && isRetriablePayload(first.status, first.text);
-  if (!shouldRetry) {
-    throw new Error(`${label} ${opts.primary} → HTTP ${first.status}: ${first.text.slice(0, 300)}`);
+  const failures: string[] = [];
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i];
+    const isLast = i === steps.length - 1;
+    let res: { ok: boolean; status: number; text: string };
+    try {
+      res = await once(step.url, step.headers, opts.buildBody(step.model), timeoutMs);
+    } catch (e) {
+      failures.push(`${step.model}: ${(e as Error).message}`);
+      if (isLast) throw new Error(`${label}: ${failures.join(' | ')}`);
+      console.warn(`[${label}] ${step.model} failed (${(e as Error).message}), trying next model`);
+      continue;
+    }
+    if (res.ok) {
+      try { return { json: JSON.parse(res.text), modelUsed: step.model, wasFallback: i > 0 }; }
+      catch (e) { throw new Error(`${label}: не удалось распарсить ответ ${step.model} (${(e as Error).message})`); }
+    }
+    failures.push(`${step.model} → HTTP ${res.status}: ${res.text.slice(0, 300)}`);
+    if (isLast || !(shouldFailover(res.status, res.text) || isRetriablePayload(res.status, res.text))) {
+      throw new Error(`${label} ${failures.join(' | ')}`);
+    }
+    console.warn(`[${label}] ${step.model} failed (${res.status}), trying next model`);
   }
-
-  console.warn(`[${label}] primary ${opts.primary} failed (${first.status}), retrying on fallback ${opts.fallback}`);
-  const fbBody = opts.buildBody(opts.fallback!);
-  const second = await once(opts.url, opts.headers, fbBody, timeoutMs);
-  if (!second.ok) {
-    throw new Error(`${label} fallback ${opts.fallback} → HTTP ${second.status}: ${second.text.slice(0, 300)} (primary ${opts.primary} was ${first.status})`);
-  }
-  try { return { json: JSON.parse(second.text), modelUsed: opts.fallback!, wasFallback: true }; }
-  catch (e) { throw new Error(`${label}: fallback ответил невалидным JSON (${(e as Error).message})`); }
+  throw new Error(`${label}: ни одна модель не ответила`);
 }
 
 // Достать текст-ответ chat-completions
