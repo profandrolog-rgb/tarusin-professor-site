@@ -126,7 +126,7 @@ ${materials_context ? `Учитывай контекст уже загружен
           model,
           messages: [{ role: 'user', content: searchPrompt }],
           temperature: 0.1,
-          max_tokens: 6000,
+          max_tokens: 16000,
         }),
       });
       searchResult = extractCompletion(r.json);
@@ -166,7 +166,7 @@ ${materials_context ? `Учитывай контекст уже загружен
             { role: 'user', content: writePrompt },
           ],
           temperature: 0.2,
-          max_tokens: 14000,
+          max_tokens: 16000,
         }),
       });
       const raw = extractCompletion(wr.json);
@@ -214,7 +214,7 @@ ${content.slice(0, 20000)}`;
         buildBody: (model) => ({
           model,
           messages: [{ role: 'user', content: fcPrompt }],
-          max_tokens: 6000,
+          max_tokens: 16000,
           response_format: { type: 'json_object' },
         }),
       });

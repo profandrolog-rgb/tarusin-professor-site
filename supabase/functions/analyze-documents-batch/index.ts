@@ -236,7 +236,7 @@ async function fetchSubbatchAnalysisAttempt(
       },
       { role: "user", content: contentBlocks },
     ],
-    max_tokens: 4000,
+    max_tokens: 16000,
   };
   if (isVenice) payload.venice_parameters = { include_venice_system_prompt: false };
 
@@ -414,7 +414,7 @@ async function processFinal(batchId: string) {
         },
         { role: "user", content: `Задача от врача:\n${task}\n\nРазборы по подпакетам:\n\n${combined}` },
       ],
-      max_tokens: 6000,
+      max_tokens: 16000,
     };
     let finalText = "";
     let usedFinalModel = model;

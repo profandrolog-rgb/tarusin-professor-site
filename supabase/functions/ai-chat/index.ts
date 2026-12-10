@@ -174,7 +174,7 @@ Deno.serve(async (req) => {
                 { role: "system", content: "You translate a clinical question into a concise English PubMed search query (keywords, MeSH-like). Output ONLY the query, no quotes, no explanations." },
                 { role: "user", content: userText },
               ],
-              max_tokens: 80,
+              max_tokens: 2000,
             }),
           });
           if (qResp.ok) {

@@ -30,7 +30,7 @@ async function callAnthropic(apiKey: string, systemPrompt: string, userPrompt: s
   const tryOnce = async (m: string) => fetchWithModelChain(ANTHROPIC_URL, {
     method: "POST",
     headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: m, max_tokens: 4000, system: systemPrompt, messages: [{ role: "user", content: userPrompt }] }),
+    body: JSON.stringify({ model: m, max_tokens: 16000, system: systemPrompt, messages: [{ role: "user", content: userPrompt }] }),
   });
 
   let resp = await tryOnce(PRIMARY_MODEL);

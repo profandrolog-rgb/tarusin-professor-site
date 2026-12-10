@@ -47,7 +47,7 @@ async function translate(apiKey: string, heading: string, body: string): Promise
   const tryOnce = (m: string) => fetchWithModelChain(ANTHROPIC_URL, {
     method: "POST",
     headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: m, max_tokens: 2000, system: sys, messages: [{ role: "user", content: user }] }),
+    body: JSON.stringify({ model: m, max_tokens: 16000, system: sys, messages: [{ role: "user", content: user }] }),
   });
   let resp = await tryOnce(PRIMARY_MODEL);
   if (!resp.ok && resp.status === 404) resp = await tryOnce(FALLBACK_MODEL);

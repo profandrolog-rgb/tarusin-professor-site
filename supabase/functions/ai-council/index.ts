@@ -99,7 +99,7 @@ async function callOpenRouter(
   const payload: Record<string, unknown> = { model: realModel, messages };
   if (!isVenice) {
     payload.provider = { sort: "throughput" };
-    payload.max_tokens = 8192;
+    payload.max_tokens = 16000;
   } else {
     payload.venice_parameters = { include_venice_system_prompt: false };
   }

@@ -42,7 +42,7 @@ async function callModel(model: string, topic: string, rawText: string, apiKey: 
         { role: 'user', content: userPrompt },
       ],
       temperature: 0.2,
-      max_tokens: 12000,
+      max_tokens: 16000,
     }),
   });
   if (!res.ok) {
