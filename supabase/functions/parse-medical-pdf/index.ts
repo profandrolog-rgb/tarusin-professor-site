@@ -262,7 +262,8 @@ Deno.serve(async (req) => {
     const { data: auth, error: authError } = await authed.auth.getUser(authHeader?.replace(/^Bearer /, '') || '');
     if (authError || !auth.user) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     const { data: roles } = await authed.from('user_roles').select('role').eq('user_id', auth.user.id);
-    if (!roles?.some((r) => ['admin', 'editor', 'surgeon'].includes(r.role))) return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    // редактор — роль для статей, не для клинических данных
+    if (!roles?.some((r) => ['admin', 'surgeon'].includes(r.role))) return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     const body = await req.json();
     const {
       file_data,

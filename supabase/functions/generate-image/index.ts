@@ -17,6 +17,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 // автозамена снятых моделей на старшие
 import "../_shared/modelSuccessor.ts";
+import { requireRole } from "../_shared/requireRole.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -108,6 +109,12 @@ async function extractImageBase64(j: any): Promise<string | null> {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  // Кабинет ИИ открыт только администратору — та же проверка на сервере
+  // (служебный ключ backend тоже проходит).
+  {
+    const denied = await requireRole(req, ["admin"], corsHeaders);
+    if (denied) return denied;
+  }
 
   try {
     const authHeader = req.headers.get("Authorization") || "";

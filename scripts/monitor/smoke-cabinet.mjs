@@ -131,6 +131,20 @@ try {
       return `каталог операций: ${n}; блок анализов: ${labs ? "есть" : "нет"}`;
     }, "Протокол: вкладки и каталог операций");
   }
+  // Функции кабинета ИИ пускают только администратора. Пробный вызов с заведомо
+  // неверным телом: проверка роли проходит до разбора тела, модели не вызываются.
+  for (const fn of ["ai-chat", "ai-council", "ai-pubmed", "ai-pubmed-fulltext", "generate-image", "analyze-documents-batch", "parse-medical-pdf"]) {
+    const r = await fetch(`${SB}/functions/v1/${fn}`, {
+      method: "POST",
+      headers: { apikey: ANON, Authorization: `Bearer ${sess.access_token}`, "Content-Type": "application/json" },
+      body: "{not-json",
+      signal: AbortSignal.timeout(30000),
+    }).catch((e) => ({ status: `сеть: ${e?.message || e}` }));
+    try { await r.body?.cancel?.(); } catch { /* */ }
+    if (r.status === 401 || r.status === 403 || typeof r.status === "string") fail(`Доступ администратора: ${fn}`, `HTTP ${r.status}`);
+  }
+  if (!results.some((x) => x.name.startsWith("Доступ администратора"))) ok("Доступ администратора к функциям ИИ", "7 функций пропускают администратора");
+
   const benign = consoleErrors.filter((e) => !/favicon|Failed to load resource: the server responded with a status of 40[134]/.test(e));
   if (benign.length) fail("Ошибки в консоли", benign.slice(0, 3).join(" | "));
   else ok("Ошибки в консоли", "нет");
