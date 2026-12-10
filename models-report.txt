@@ -1,0 +1,27 @@
+CHECKED 93 MISSING 24 EXPIRING 2
+MISSING google/gemini-2.5-flash :: src/config/aiModels.ts, src/pages/Cabinet.tsx
+MISSING anthropic/claude-sonnet-4.7 :: src/config/aiModels.ts
+MISSING x-ai/grok-4.2 :: src/config/aiModels.ts
+MISSING x-ai/grok-4.1 :: src/config/aiModels.ts
+MISSING x-ai/grok-4 :: src/config/aiModels.ts, supabase/functions/ai-chat/index.ts
+MISSING qwen/qwen-3.6-flash :: src/config/aiModels.ts
+MISSING qwen/qwen3-flash :: src/config/aiModels.ts
+MISSING qwen/qwen-flash :: src/config/aiModels.ts
+MISSING moonshotai/kimi-k2-0905 :: src/config/aiModels.ts
+MISSING moonshotai/kimi-k2 :: src/config/aiModels.ts
+MISSING google/gemini-2.5-pro :: src/config/aiModels.ts, supabase/functions/ai-chat/index.ts, supabase/functions/ai-council/index.ts, supabase/functions/analyze-documents-batch/index.ts, supabase/functions/orchestrate-article/index.ts
+MISSING anthropic/claude-opus-5-fast :: src/config/aiModels.ts
+MISSING mistralai/mistral-large :: src/config/aiModels.ts
+MISSING moonshotai/kimi-k2-thinking :: src/config/aiModels.ts, supabase/functions/ai-chat/index.ts, supabase/functions/ai-council/index.ts
+MISSING deepseek/deepseek-pro-v4 :: src/config/aiModels.ts
+MISSING deepseek/deepseek-v4 :: src/config/aiModels.ts
+MISSING qwen/qwen3.8-max :: src/config/aiModels.ts
+MISSING qwen/qwen3-max :: src/config/aiModels.ts
+MISSING qwen/qwen-max :: src/config/aiModels.ts
+MISSING perplexity/sonar-reasoning :: src/config/aiModels.ts
+MISSING openai/gpt-image-1-mini :: src/config/aiModels.ts
+MISSING anthropic/claude-opus-4-8 :: src/pages/AdminArticleOrchestrator.tsx
+MISSING openai/gpt-image-2 :: src/pages/Cabinet.tsx, supabase/functions/generate-image/index.ts
+MISSING openai/gpt-5-chat :: supabase/functions/ai-chat/index.ts, supabase/functions/ai-council/index.ts
+EXPIRING openai/gpt-5-mini 2026-12-11 :: src/config/aiModels.ts, supabase/functions/ai-chat/index.ts, supabase/functions/ai-council/index.ts, supabase/functions/analyze-documents-batch/index.ts, supabase/functions/orchestrate-article/index.ts, supabase/functions/rx-normalize-items/index.ts
+EXPIRING openai/gpt-5 2026-12-11 :: src/config/aiModels.ts, supabase/functions/ai-chat/index.ts, supabase/functions/ai-council/index.ts, supabase/functions/orchestrate-article/index.ts
