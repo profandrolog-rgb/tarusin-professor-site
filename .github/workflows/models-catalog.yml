@@ -7,7 +7,7 @@ on:
     branches: [feat/model-registry]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   check:
@@ -22,9 +22,14 @@ jobs:
         env:
           CATALOG_OUT: openrouter-catalog.json
         run: node scripts/monitor/check-models.mjs | tee models-report.txt || true
-      - uses: actions/upload-artifact@v4
-        with:
-          name: models-catalog
-          path: |
-            openrouter-catalog.json
-            models-report.txt
+      - name: Publish snapshot to branch models-catalog-snapshot
+        run: |
+          mkdir -p /tmp/snap && cp openrouter-catalog.json models-report.txt /tmp/snap/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan models-catalog-snapshot
+          git rm -rqf .
+          cp /tmp/snap/* .
+          git add openrouter-catalog.json models-report.txt
+          git commit -qm "Снимок каталога моделей $(date -u +%F)"
+          git push -qf origin models-catalog-snapshot
