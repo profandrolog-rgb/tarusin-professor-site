@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { fetchWithModelChain } from "../_shared/modelChain.ts";
 // автозамена снятых моделей на старшие
 import "../_shared/modelSuccessor.ts";
+import { publicAiAllowed } from "../_shared/publicAiQuota.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -47,6 +48,19 @@ serve(async (req) => {
       }
     }
 
+    // Правила помощника задаёт только сервер: «системные» сообщения посетителя отбрасываются.
+    const safeMessages = messages.filter((m: { role: string }) => m.role !== "system");
+    if (!safeMessages.length) {
+      return new Response(JSON.stringify({ error: "Invalid messages" }), {
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (!(await publicAiAllowed("patient-chat", 3000))) {
+      return new Response(JSON.stringify({ error: "Помощник временно недоступен, позвоните или напишите в клинику" }), {
+        status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
 
@@ -87,7 +101,7 @@ serve(async (req) => {
         model: "google/gemini-3-flash-preview",
         messages: [
           { role: "system", content: systemPrompt },
-          ...messages,
+          ...safeMessages,
         ],
         stream: true,
       }),

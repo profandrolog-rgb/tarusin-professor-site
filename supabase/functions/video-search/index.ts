@@ -5,6 +5,7 @@ import { embedOne } from "../_shared/videoEmbeddings.ts";
 import { callWithFallback } from "../_shared/aiCallWithFallback.ts";
 // автозамена снятых моделей на старшие
 import "../_shared/modelSuccessor.ts";
+import { publicAiAllowed } from "../_shared/publicAiQuota.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SVC = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -42,9 +43,14 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const query = String(body?.query ?? "").trim();
     const filters = body?.filters ?? {};
-    if (query.length < 2) {
+    if (query.length < 2 || query.length > 500) {
       return new Response(JSON.stringify({ error: "query required" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (!(await publicAiAllowed("video-search", 2000))) {
+      return new Response(JSON.stringify({ error: "Поиск временно недоступен, попробуйте завтра" }), {
+        status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 

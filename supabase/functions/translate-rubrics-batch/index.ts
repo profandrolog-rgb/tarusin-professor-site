@@ -329,11 +329,9 @@ Deno.serve(async (req) => {
         isAdmin = !!data;
       }
       if (!isAdmin) {
-        // Verify the batch exists before kicking the chain.
-        const { data: row } = await admin().from("translation_batches").select("id").eq("id", batchId).maybeSingle();
-        if (!row) {
-          return new Response(JSON.stringify({ error: "not found" }), { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-        }
+        // Платный перевод запускают только администратор или внутренняя цепочка
+        // (очередь и сторож вызывают с x-internal-chain и служебным ключом).
+        return new Response(JSON.stringify({ error: "Forbidden" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
       }
     }
 
