@@ -3,6 +3,8 @@ name: AI models catalog check
 # Ручной запуск: сверка моделей в коде с живым каталогом OpenRouter и снимок каталога.
 on:
   workflow_dispatch:
+  push:
+    branches: [feat/model-registry]
 
 permissions:
   contents: read
