@@ -384,7 +384,7 @@ function ReferralEditDialog({ row, onSaved }: { row: any; onSaved: (updated: any
       update.status = draft.status;
       update.planned_date_from = draft.planned_date_from || null;
       update.planned_date_to = draft.planned_date_to || null;
-      const { data, error } = await supabase.from("surgery_referrals").update(update).eq("id", row.id).select().single();
+      const { data, error } = await supabase.from("surgery_referrals").update(update as any).eq("id", row.id).select().single();
       if (error) throw error;
       onSaved(data); setOpen(false); toast.success("Путёвка сохранена");
     } catch { toast.error("Не удалось сохранить путёвку"); }

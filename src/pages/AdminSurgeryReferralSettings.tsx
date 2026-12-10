@@ -62,7 +62,7 @@ export default function AdminSurgeryReferralSettings() {
 
   const patchExam = async (row: any, patch: Record<string, any>) => {
     setExams((prev) => prev.map((e) => (e.id === row.id ? { ...e, ...patch } : e)));
-    const { error } = await supabase.from("surgery_exam_catalog").update(patch).eq("id", row.id);
+    const { error } = await supabase.from("surgery_exam_catalog").update(patch as any).eq("id", row.id);
     if (error) toast.error("Не удалось сохранить пункт", { description: error.message });
   };
 

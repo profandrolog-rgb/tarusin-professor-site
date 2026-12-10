@@ -111,7 +111,7 @@ const DiseaseArticleCard = ({ article, isAdmin, onArticleUpdated }: DiseaseArtic
     if (fullContent !== null) payload.article_content = editContent || null;
     const { error } = await supabase
       .from("disease_articles")
-      .update(payload)
+      .update(payload as any)
       .eq("id", article.id);
 
     setSaving(false);

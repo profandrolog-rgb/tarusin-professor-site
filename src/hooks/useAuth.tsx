@@ -257,6 +257,11 @@ const signInWithTimeout = async (email: string, password: string): Promise<{ err
         access_token: payload.access_token,
         refresh_token: payload.refresh_token,
       });
+      if (error && (error as { name?: string }).name === "AuthRefreshDiscardedError") {
+        // Другая вкладка успела записать свою сессию: пользователь уже вошёл.
+        const { data } = await supabase.auth.getSession();
+        if (data.session) return { error: null };
+      }
       return { error: error ? new Error(error.message) : null };
     } catch (error) {
       lastError = error instanceof Error ? error : new Error("Network error");
