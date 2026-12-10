@@ -14,6 +14,9 @@
 //   VITE_SUPABASE_BUILD_URL     — адрес, используемый при SSG-сборке (Node на сервере сборки)
 //   VITE_SUPABASE_PROJECT_ID    — из него собирается прямой адрес Supabase (последний кандидат)
 
+// Защита замка сессии ставится до создания клиента (клиент импортирует этот модуль).
+import "./sessionLockRecovery";
+
 const stripSlash = (url: string) => url.replace(/\/$/, "");
 
 const env = import.meta.env as Record<string, string | undefined>;
