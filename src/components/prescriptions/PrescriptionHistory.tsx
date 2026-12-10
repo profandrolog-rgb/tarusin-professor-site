@@ -7,6 +7,8 @@ import { format } from "date-fns";
 import { Printer, Copy, Search, Loader2, Trash2, UserPlus } from "lucide-react";
 import { PrescriptionPreview } from "./PrescriptionPreview";
 import { toast } from "sonner";
+import { LoadError } from "@/components/ui/load-error";
+import { rowsOrThrow, withRetry } from "@/lib/loadResult";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -30,65 +32,66 @@ export function PrescriptionHistory({ onRepeat, onRepeatForOther }: Prescription
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const [all, setAll] = useState<any[]>([]);
+  const [loadError, setLoadError] = useState<unknown>(null);
+
+  // Один запрос со всеми строками рецептов. Раньше на каждый рецепт уходил отдельный
+  // запрос, и всё это повторялось на каждую букву в поиске; сбой молча давал пустой список.
   const fetchPrescriptions = async () => {
     setLoading(true);
-    let query = supabase
-      .from("prescriptions")
-      .select("*, patients(*)")
-      .order("created_at", { ascending: false });
-
-    const { data } = await query;
-
-    if (data) {
-      // Load items for each prescription
-      const enriched = await Promise.all(
-        data.map(async (p: any) => {
-          if (p.prescription_type === "standard") {
-            const { data: items } = await supabase
-              .from("prescription_items")
-              .select("*")
-              .eq("prescription_id", p.id)
-              .order("sort_order");
-            return { ...p, patient: p.patients, items: items || [] };
-          } else {
-            const { data: ingredients } = await supabase
-              .from("extemporaneous_ingredients")
-              .select("*")
-              .eq("prescription_id", p.id)
-              .order("sort_order");
-            return { ...p, patient: p.patients, ingredients: ingredients || [] };
-          }
-        })
+    try {
+      const rows = await withRetry(async () =>
+        rowsOrThrow(
+          (await supabase
+            .from("prescriptions")
+            .select("*, patients(*), prescription_items(*), extemporaneous_ingredients(*)")
+            .order("created_at", { ascending: false })) as any,
+          "История рецептов",
+        ),
       );
-
-      // Filter by search
-      if (search.trim()) {
-        const s = search.toLowerCase();
-        setPrescriptions(
-          enriched.filter((p) =>
-            p.patient?.full_name?.toLowerCase().includes(s) ||
-            p.items?.some((i: any) => i.medication_latin_name?.toLowerCase().includes(s)) ||
-            p.ingredients?.some((i: any) => i.ingredient_name?.toLowerCase().includes(s))
-          )
-        );
-      } else {
-        setPrescriptions(enriched);
-      }
+      const bySort = (a: any, b: any) => (a.sort_order ?? 0) - (b.sort_order ?? 0);
+      setAll(
+        rows.map((p: any) =>
+          p.prescription_type === "standard"
+            ? { ...p, patient: p.patients, items: [...(p.prescription_items || [])].sort(bySort) }
+            : { ...p, patient: p.patients, ingredients: [...(p.extemporaneous_ingredients || [])].sort(bySort) },
+        ),
+      );
+      setLoadError(null);
+    } catch (e) {
+      setLoadError(e);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   useEffect(() => {
+    if (!search.trim()) {
+      setPrescriptions(all);
+      return;
+    }
+    const s = search.toLowerCase();
+    setPrescriptions(
+      all.filter((p) =>
+        p.patient?.full_name?.toLowerCase().includes(s) ||
+        p.items?.some((i: any) => i.medication_latin_name?.toLowerCase().includes(s)) ||
+        p.ingredients?.some((i: any) => i.ingredient_name?.toLowerCase().includes(s))
+      ),
+    );
+  }, [all, search]);
+
+  useEffect(() => {
     fetchPrescriptions();
-  }, [search]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleDelete = async () => {
     if (!deleteId) return;
     setDeleting(true);
     // Delete related items first, then the prescription
-    await supabase.from("prescription_items").delete().eq("prescription_id", deleteId);
-    await supabase.from("extemporaneous_ingredients").delete().eq("prescription_id", deleteId);
-    const { error } = await supabase.from("prescriptions").delete().eq("id", deleteId);
+    const r1 = await supabase.from("prescription_items").delete().eq("prescription_id", deleteId);
+    const r2 = r1.error ? r1 : await supabase.from("extemporaneous_ingredients").delete().eq("prescription_id", deleteId);
+    const { error } = r2.error ? r2 : await supabase.from("prescriptions").delete().eq("id", deleteId);
     if (error) {
       toast.error("Ошибка при удалении рецепта");
     } else {
@@ -119,10 +122,14 @@ export function PrescriptionHistory({ onRepeat, onRepeatForOther }: Prescription
         />
       </div>
 
+      {loadError && (
+        <LoadError what="Рецепты" error={loadError} onRetry={fetchPrescriptions} retrying={loading} />
+      )}
       {prescriptions.length === 0 ? (
-        <div className="text-center py-12 text-muted-foreground">
+        loadError ? null :
+        (<div className="text-center py-12 text-muted-foreground">
           Рецепты не найдены
-        </div>
+        </div>)
       ) : (
         prescriptions.map((p) => (
           <Card key={p.id}>

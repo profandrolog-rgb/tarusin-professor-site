@@ -31,16 +31,25 @@ export function PatientSelect({ selectedPatient, onSelect }: PatientSelectProps)
 
   useEffect(() => {
     if (search.length >= 2) {
+      let stale = false;
       const fetchPatients = async () => {
-        const { data } = await supabase
+        const { data, error } = await supabase
           .from("patients")
           .select("id, full_name, birth_date")
           .ilike("full_name", `%${search}%`)
           .limit(10);
+        if (stale) return; // ответ на прежний текст поиска пришёл позже нового
+        if (error) {
+          // Сбой связи — не «пациент не найден»: иначе врач создаёт дубль карточки.
+          toast.error("Поиск пациентов не прошёл, повторите ввод", { description: error.message });
+          setShowDropdown(false);
+          return;
+        }
         setPatients(data || []);
         setShowDropdown(true);
       };
-      fetchPatients();
+      const t = setTimeout(fetchPatients, 250);
+      return () => { stale = true; clearTimeout(t); };
     } else {
       setPatients([]);
       setShowDropdown(false);

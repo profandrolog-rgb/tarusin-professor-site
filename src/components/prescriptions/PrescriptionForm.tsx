@@ -82,11 +82,12 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
   useEffect(() => {
     if (!queryPatientId || patient) return;
     (async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("patients")
         .select("id, full_name, birth_date")
         .eq("id", queryPatientId)
         .maybeSingle();
+      if (error) toast.error("Пациент не подставился из-за сбоя связи — выберите его вручную", { description: error.message });
       if (data) setPatient(data as Patient);
     })();
   }, [queryPatientId, patient]);
@@ -113,11 +114,15 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
   }, []);
 
   const loadRepeatPrescription = async (id: string) => {
-    const { data: prescription } = await supabase
+    const { data: prescription, error: prescriptionError } = await supabase
       .from("prescriptions")
       .select("*, patients(*)")
       .eq("id", id)
       .single();
+    if (prescriptionError) {
+      toast.error("Рецепт для повтора не загрузился — откройте повтор ещё раз", { description: prescriptionError.message });
+      return;
+    }
 
     if (prescription) {
       if (!repeatWithoutPatient) {
@@ -131,11 +136,15 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
       }
       setPrescriptionDate(new Date());
 
-      const { data: prescItems } = await supabase
+      const { data: prescItems, error: itemsError } = await supabase
         .from("prescription_items")
         .select("*")
         .eq("prescription_id", id)
         .order("sort_order");
+      if (itemsError) {
+        toast.error("Препараты рецепта не загрузились — откройте повтор ещё раз", { description: itemsError.message });
+        return;
+      }
 
       if (prescItems) {
         setCurrent(0);

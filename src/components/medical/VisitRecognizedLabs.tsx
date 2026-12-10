@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LoadError } from "@/components/ui/load-error";
 import { fetchVisitLabs, type VisitLabRow } from "@/lib/visits/visitLabsFetcher";
 import { buildLabTables, formatLabDate, isLabValueOut, labTableHeading } from "@/lib/visits/recognizedLabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,6 +17,7 @@ export default function VisitRecognizedLabs({ visitId, refreshToken, onRowsLoade
   const [rows, setRows] = useState<VisitLabRow[]>([]);
   const [previous, setPrevious] = useState<VisitLabRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
 
   // Держим коллбэк в ref: родитель передаёт новую стрелку на каждый рендер,
   // из-за чего запрос уходил заново на каждое нажатие клавиши.
@@ -25,11 +27,18 @@ export default function VisitRecognizedLabs({ visitId, refreshToken, onRowsLoade
   const load = useCallback(async () => {
     if (!visitId) return;
     setLoading(true);
-    const { labs: list, previous: prev } = await fetchVisitLabs(visitId);
-    setPrevious(prev);
-    setRows(list);
-    onRowsLoadedRef.current?.(list.map((r) => r.id));
-    setLoading(false);
+    try {
+      const { labs: list, previous: prev } = await fetchVisitLabs(visitId);
+      setPrevious(prev);
+      setRows(list);
+      setLoadError(null);
+      onRowsLoadedRef.current?.(list.map((r) => r.id));
+    } catch (e) {
+      // Прежний список не стираем: сбой связи не должен «удалять» анализы с экрана.
+      setLoadError(e);
+    } finally {
+      setLoading(false);
+    }
   }, [visitId]);
 
   useEffect(() => { load(); }, [load, refreshToken]);
@@ -52,8 +61,12 @@ export default function VisitRecognizedLabs({ visitId, refreshToken, onRowsLoade
         </Button>
       </CardHeader>
       <CardContent>
+        {loadError && (
+          <LoadError className="mb-3" what="Анализы визита" error={loadError} onRetry={load} retrying={loading} />
+        )}
         {rows.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Нет распознанных анализов. Загрузите PDF выше.</p>
+          loadError ? null :
+          (<p className="text-sm text-muted-foreground">Нет распознанных анализов. Загрузите PDF выше.</p>)
         ) : (
           <div className="space-y-4">
             {tables.map((t) => {

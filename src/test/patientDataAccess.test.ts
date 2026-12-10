@@ -91,7 +91,7 @@ async function invokeAgent(options: AgentOptions) {
     }),
     fetch: fetchMock,
     // Импорты в песочнице вырезаны: цепочка моделей подставляется прямым вызовом fetch.
-    fetchWithModelChain: (url: string, init: RequestInit) => fetchMock(url, init),
+    fetchWithModelChain: () => fetchMock(),
   };
   const handler = loadFunction('ai-agent', sandbox);
   const response = await handler(

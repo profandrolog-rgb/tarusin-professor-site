@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Loader2, FileText, User } from "lucide-react";
@@ -105,6 +106,12 @@ export function PatientNameAutocomplete({
             .limit(10),
         ]);
 
+        if (patientsRes.error) {
+          // Сбой связи — не «пациента нет»: иначе создаётся дубль карточки.
+          toast.error("Поиск по базе пациентов не прошёл — повторите ввод, прежде чем создавать нового", {
+            description: patientsRes.error.message,
+          });
+        }
         const patients = (patientsRes.data ?? []) as Array<{
           id: string;
           full_name: string | null;

@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
+import { LoadError } from "@/components/ui/load-error";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -667,8 +668,9 @@ function CatalogPicker({
   const [q, setQ] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
-  const { data: rows = [] } = useQuery({
+  const { data: rows = [], error: rowsError, refetch: refetchRows, isFetching: rowsFetching } = useQuery({
     queryKey: [queryKey, "active"],
+    retry: 3,
     queryFn: async () => {
       const { data, error } = await supabase
         .from(table as any)
@@ -719,7 +721,9 @@ function CatalogPicker({
           <Input placeholder="Поиск…" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <ScrollArea className="flex-1 pr-3 -mr-3">
-          {filtered.length === 0 ? (
+          {rowsError && rows.length === 0 ? (
+            <LoadError what="Записи каталога" error={rowsError} onRetry={() => refetchRows()} retrying={rowsFetching} />
+          ) : filtered.length === 0 ? (
             <p className="text-sm text-muted-foreground py-8 text-center">
               Ничего не найдено. Добавьте записи в справочнике: Админка → Медицинские справочники.
             </p>

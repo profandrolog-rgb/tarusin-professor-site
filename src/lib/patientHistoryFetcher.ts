@@ -97,8 +97,33 @@ export async function fetchPatientHistory(patientId: string, patientName?: strin
   };
 
   const sb: any = supabase;
+  // Сбой одного запроса не должен молча превращаться в «у пациента нет УЗИ/анализов»:
+  // до трёх попыток, а что так и не загрузилось — помечается в тексте ретроспективы.
+  const failed: string[] = [];
+  const LABELS: Record<string, string> = {
+    patient_visits: "визиты", ultrasound_results: "УЗИ", lab_results: "анализы",
+    anthropometry_measurements: "антропометрия", treatment_plans: "планы лечения",
+    patient_diagnosis_timeline: "диагнозы", metabolic_map_snapshots: "метаболическая карта",
+    patients: "карточка пациента", consultation_cases: "консультации", consultation_rounds: "консультации",
+  };
+  const retried = async (table: string, run: () => PromiseLike<any>) => {
+    let last: any = null;
+    for (let i = 0; i < 3; i++) {
+      if (i > 0) await new Promise((r) => setTimeout(r, 600 * i));
+      try {
+        const res = await run();
+        if (!res?.error) return res;
+        last = res;
+      } catch (e) {
+        last = { data: null, error: e };
+      }
+    }
+    const label = LABELS[table] || table;
+    if (!failed.includes(label)) failed.push(label);
+    return { data: null, error: last?.error };
+  };
   const fetchAll = (table: string, orderCol: string) =>
-    sb.from(table).select("*").eq("patient_id", patientId).order(orderCol, { ascending: true });
+    retried(table, () => sb.from(table).select("*").eq("patient_id", patientId).order(orderCol, { ascending: true }));
   const results = await Promise.all([
     fetchAll("patient_visits", "visit_date"),
     fetchAll("ultrasound_results", "created_at"),
@@ -111,7 +136,7 @@ export async function fetchPatientHistory(patientId: string, patientName?: strin
     Promise.resolve({ data: [] as any[] }),
     fetchAll("metabolic_map_snapshots", "created_at"),
     // В таблице patients нет колонки sex — не запрашиваем.
-    sb.from("patients").select("full_name, birth_date, history_number").eq("id", patientId).maybeSingle(),
+    retried("patients", () => sb.from("patients").select("full_name, birth_date, history_number").eq("id", patientId).maybeSingle()),
   ]);
   const [visitsRes, uzRes, labsRes, anthroRes, plansRes, diagRes, docsRes, mapRes, patientRes] = results;
 
@@ -129,17 +154,17 @@ export async function fetchPatientHistory(patientId: string, patientName?: strin
   let rounds: any[] = [];
   const pname = patient?.full_name || patientName;
   if (pname) {
-    const { data: cases } = await supabase
+    const { data: cases } = await retried("consultation_cases", () => supabase
       .from("consultation_cases")
       .select("id")
-      .eq("patient_full_name", pname);
+      .eq("patient_full_name", pname));
     const caseIds = (cases || []).map((c: any) => c.id);
     if (caseIds.length) {
-      const { data: rr } = await supabase
+      const { data: rr } = await retried("consultation_rounds", () => supabase
         .from("consultation_rounds")
         .select("*")
         .in("case_id", caseIds)
-        .order("created_at", { ascending: true });
+        .order("created_at", { ascending: true }));
       rounds = rr || [];
     }
   }
@@ -160,6 +185,12 @@ export async function fetchPatientHistory(patientId: string, patientName?: strin
   if (patient?.birth_date) head.push(`Дата рождения: ${patient.birth_date}`);
   
   if (patient?.history_number) head.push(`№ истории: ${patient.history_number}`);
+  if (failed.length) {
+    head.push(
+      `⚠ Из-за сбоя связи не загрузились: ${failed.join(", ")}. Ретроспектива НЕПОЛНАЯ — ` +
+        `отсутствие этих данных не означает, что их нет у пациента.`,
+    );
+  }
   parts.push(head.join("\n"));
 
   // Динамика — таблицы
