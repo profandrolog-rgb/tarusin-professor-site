@@ -11,6 +11,8 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { RESEARCH_MODE_SYSTEM_PROMPT } from '../_shared/researchModePrompt.ts';
 import { callWithFallback, extractCompletion } from '../_shared/aiCallWithFallback.ts';
 import { voicePromptBlock, type VoiceMode } from '../_shared/voicePrompts.ts';
+// автозамена снятых моделей на старшие
+import "../_shared/modelSuccessor.ts";
 
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const GATEWAY_URL = 'https://ai.gateway.lovable.dev/v1/chat/completions';

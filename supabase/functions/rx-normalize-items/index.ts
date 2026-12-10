@@ -3,6 +3,8 @@
 // Step B: single batched AI call for the rest, cached back into medication_digests.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isLatinRx, pickMedicationLatin, pickCacheHit, catalogLatin, norm } from "./logic.ts";
+// автозамена снятых моделей на старшие
+import "../_shared/modelSuccessor.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",

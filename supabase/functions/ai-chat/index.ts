@@ -4,6 +4,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { inlineStoragePdfs, PdfInlineError } from "../_shared/inlineStoragePdfs.ts";
 import { splitPdf } from "../_shared/pdfSplitter.ts";
+// автозамена снятых моделей на старшие
+import "../_shared/modelSuccessor.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",

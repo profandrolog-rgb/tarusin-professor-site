@@ -2,6 +2,8 @@
 // Собирает предыдущие протоколы визитов пациента и через LLM формирует
 // краткий связный анамнез для вставки в текущий протокол.
 import { createClient } from "npm:@supabase/supabase-js@2";
+// автозамена снятых моделей на старшие
+import "../_shared/modelSuccessor.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",

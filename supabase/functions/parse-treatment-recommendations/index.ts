@@ -2,6 +2,8 @@
 // distributed into TreatmentPlanEditor sections.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { fetchWithModelChain } from "../_shared/modelChain.ts";
+// автозамена снятых моделей на старшие
+import "../_shared/modelSuccessor.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",

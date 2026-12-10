@@ -4,6 +4,8 @@
 
 import { corsHeaders } from '../_shared/cors.ts';
 import { callWithFallback, extractCompletion } from '../_shared/aiCallWithFallback.ts';
+// автозамена снятых моделей на старшие
+import "../_shared/modelSuccessor.ts";
 
 const GATEWAY_URL = 'https://ai.gateway.lovable.dev/v1/chat/completions';
 const PRIMARY_MODEL =

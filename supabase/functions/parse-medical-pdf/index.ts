@@ -1,6 +1,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { findLabMatch, normalizeExtraction } from './normalizeExtraction.ts';
 import { assignLabGroups, isLegacyLabGroup } from './labGroups.ts';
+// автозамена снятых моделей на старшие
+import "../_shared/modelSuccessor.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
