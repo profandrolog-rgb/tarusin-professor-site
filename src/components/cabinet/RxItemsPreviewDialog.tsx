@@ -52,6 +52,10 @@ export function RxItemsPreviewDialog({
 }: Props) {
   const [normalizing, setNormalizing] = useState<string[]>([]);
   const autoDone = useRef(false);
+  const latestItems = useRef(items);
+  latestItems.current = items;
+  const dialogOpen = useRef(open);
+  dialogOpen.current = open;
   // Листание: по одному рецепту крупно либо все списком.
   const [view, setView] = useState<"one" | "list">("one");
   const [page, setPage] = useState(0);
@@ -88,10 +92,11 @@ export function RxItemsPreviewDialog({
         });
         return;
       }
+      if (!dialogOpen.current) return;
       const byId = new Map(targets.map((t, i) => [t._id, normalized[i]]));
       let unresolved = 0;
       onItemsChange(
-        items.map((it) => {
+        latestItems.current.map((it) => {
           const n = byId.get(it._id);
           if (!n) return it;
           const latin = n.medication_latin_name || it.medication_latin_name;
@@ -117,6 +122,10 @@ export function RxItemsPreviewDialog({
           description: "Впишите латынь в поле Rp вручную перед печатью.",
         });
       }
+    } catch {
+      toast.error("Не удалось уточнить препараты", {
+        description: "Выбор и введённые поля сохранены. Повторите «Уточнить» или заполните поля вручную.",
+      });
     } finally {
       setNormalizing([]);
     }
@@ -196,6 +205,18 @@ export function RxItemsPreviewDialog({
                   Уточнить все
                 </Button>
               </div>
+            </div>
+            <div className="flex flex-wrap gap-2" aria-label="Выбор препаратов для выписки">
+              {items.map((it, idx) => (
+                <label key={it._id} className="flex items-center gap-2 rounded-md border px-2 py-1 text-sm cursor-pointer">
+                  <Checkbox
+                    checked={it._selected}
+                    onCheckedChange={(v) => update(it._id, { _selected: v === true })}
+                    aria-label={`Выписать рецепт: ${it.medication_ru_name || it.medication_latin_name || `препарат ${idx + 1}`}`}
+                  />
+                  {it.medication_ru_name || it.medication_latin_name || `Препарат ${idx + 1}`}
+                </label>
+              ))}
             </div>
             {cyrillicWarnings > 0 && (
               <div className="flex items-start gap-2 rounded-md border border-amber-500/50 bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-400">
