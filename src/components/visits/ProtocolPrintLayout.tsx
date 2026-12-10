@@ -1,5 +1,6 @@
 import { format } from "date-fns";
 import { DRESSING_LOCAL_FIELDS, DRESSING_ACTION_FIELDS, dressingActionText } from "@/lib/visits/postopDressing";
+import { ambOperationDate, ambRecommendationLines, ambTimeText } from "@/lib/visits/ambulatorySurgery";
 import { filledPhysioRows } from "@/lib/visits/physio";
 import { formatNextVisitDate } from "@/lib/visits/nextVisit";
 import { ru } from "date-fns/locale";
@@ -462,7 +463,7 @@ const KNOWN_KEYS = new Set([
   "print_labs_table","print_labs_dynamics","include_consent","include_understanding","metabolic_map_checklist",
   "testis_asymmetry_percent","epididymis_asymmetry_percent","show_sexual_formula","show_sexual_constitution",
   "procedures","sessions_total","per_week",
-  "next_visit_none","dressing_number","dressing_local","dressing_actions",
+  "next_visit_none","dressing_number","dressing_local","dressing_actions","amb",
 ]);
 
 function pushUnknownScalars(rows: React.ReactNode[], d: any) {
@@ -743,6 +744,29 @@ function ProtocolBody({ visit }: { visit: VisitForPrint }) {
     </Section>);
     rows.push(<Field key="dz" label="Заключение" value={d.conclusion} />);
     rows.push(<Field key="dr" label="Рекомендовано" value={dressingActionText(d.dressing_actions || {}, "recommendations")} />);
+  }
+
+  if (t === "ambulatory_surgery") {
+    const amb = d.amb || {};
+    const opDate = ambOperationDate(d, visit.visit_date);
+    rows.push(<Field key="ab" label="Диагноз до операции" value={amb.diagnosis_before} />);
+    rows.push(<Field key="aa" label="Диагноз после операции" value={amb.diagnosis_after} />);
+    rows.push(<Field key="ai" label="Показания к операции" value={amb.indications} />);
+    rows.push(<Field key="ac" label="Оценка противопоказаний" value={amb.contraindications} />);
+    rows.push(<Field key="al" label="Аллергические реакции на анестетики в прошлом" value={amb.anesthetic_allergy} />);
+    rows.push(<Section key="ao" title="Операция">
+      <Field label="Дата операции" value={opDate ? format(new Date(opDate), "dd.MM.yyyy") : ""} />
+      <Field label="Время операции" value={ambTimeText(amb)} />
+      <Field label="Название операции" value={d.operation_name} />
+      <Field label="Обезболивание" value={amb.anesthesia} />
+      <Field label="Хирург" value={amb.surgeon} />
+      <Field label="Ассистент" value={amb.assistant} />
+      <Field label="Протокол операции" value={amb.operation_protocol} />
+      <Field label="Осложнения" value={amb.complications} />
+      <Field label="Материал направлен на гистологическое исследование" value={amb.histology} />
+    </Section>);
+    const recs = ambRecommendationLines(amb);
+    if (recs.length) rows.push(<Section key="ar" title="Рекомендации"><Field label="Рекомендации" value={recs.join("\n")} /></Section>);
   }
 
   if (t === "physio_session") {
@@ -1324,7 +1348,7 @@ export function ProtocolPrintLayout({
 
         {/* TITLE */}
         <div className="ppl-title">
-          <div className="sub">Протокол медицинского осмотра</div>
+          {visit.protocol_type !== "ambulatory_surgery" && <div className="sub">Протокол медицинского осмотра</div>}
           <div className="main">{(() => {
             const base = def?.title || visit.protocol_type;
             if (visit.protocol_type === "postop_day7" || visit.protocol_type === "postop_day3") {

@@ -14,7 +14,8 @@ export type ProtocolType =
   | "girl_urology"
   | "uzi_abdominal"
   | "physio_session"
-  | "postop_dressing";
+  | "postop_dressing"
+  | "ambulatory_surgery";
 
 
 export interface ProtocolDef {
@@ -47,6 +48,7 @@ export const PROTOCOL_LABELS: Record<string, string> = {
   uzi_abdominal: "Ультразвуковое исследование органов брюшной полости",
   physio_session: "Протокол физиолечения",
   postop_dressing: "Послеоперационная перевязка",
+  ambulatory_surgery: "Протокол амбулаторной операции",
   dynamic: "Динамический осмотр",
   unknown: "Осмотр",
 };
@@ -74,6 +76,7 @@ const PROTOCOL_SHORT: Record<string, string> = {
   uzi_abdominal: "УЗИ брюшной полости",
   physio_session: "Физиолечение",
   postop_dressing: "Перевязка",
+  ambulatory_surgery: "Амб. операция",
   dynamic: "Динамический",
   unknown: "Осмотр",
 };
@@ -96,6 +99,7 @@ export const PROTOCOL_TYPES: ProtocolDef[] = [
   "peptide_program",
   "physio_session",
   "postop_dressing",
+  "ambulatory_surgery",
 ].map((key) => ({
   key: key as ProtocolType,
   title: PROTOCOL_LABELS[key],

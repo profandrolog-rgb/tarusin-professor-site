@@ -14,6 +14,7 @@ import { PeptideProgramForm } from "./forms/PeptideProgramForm";
 import { GirlUrologyForm } from "./forms/GirlUrologyForm";
 import { AbdominalUziForm } from "./forms/AbdominalUziForm";
 import { PostopDressingForm } from "./forms/PostopDressingForm";
+import { AmbulatorySurgeryForm } from "./forms/AmbulatorySurgeryForm";
 import { PhysioSessionForm } from "./forms/PhysioSessionForm";
 import { AbdominalUziSection } from "./sections/AbdominalUziSection";
 import { VoidingDiarySection } from "./sections/VoidingDiarySection";
@@ -68,6 +69,10 @@ export function ProtocolForm({ type, data, onChange, birthDate, patientSex, pati
         onApply={patch} />
       <PostopDressingForm data={data || {}} onChange={patch} />
     </div>;
+  }
+
+  if (type === "ambulatory_surgery") {
+    return <AmbulatorySurgeryForm data={data || {}} onChange={patch} patientName={patientName} birthDate={birthDate} visitDate={visitDate} />;
   }
 
   const renderForm = () => {

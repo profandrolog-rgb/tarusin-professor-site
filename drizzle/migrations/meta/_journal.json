@@ -127,6 +127,13 @@
       "when": 1796567801168,
       "tag": "0017_cron_keys_private",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796896787869,
+      "tag": "0018_allow_ambulatory_surgery_protocol",
+      "breakpoints": true
     }
   ]
 }

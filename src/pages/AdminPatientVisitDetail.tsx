@@ -22,6 +22,7 @@ import { toast } from "@/hooks/use-toast";
 import { PROTOCOL_TYPE_MAP, ProtocolType } from "@/lib/visits/protocolTypes";
 import { DEFAULT_PROTOCOL_DATA } from "@/lib/visits/protocolSchemas";
 import { ProtocolForm } from "@/components/visits/ProtocolForm";
+import { syncAmbulatorySurgeryJournal } from "@/lib/visits/ambulatorySurgeryJournal";
 import { IcdAutocomplete } from "@/components/visits/IcdAutocomplete";
 import { useAutoSave } from "@/hooks/useAutoSave";
 import { normalizeImportedProtocolData, NORMALIZATION_VERSION } from "@/lib/visits/normalizeProtocolData";
@@ -270,12 +271,37 @@ export default function AdminPatientVisitDetail() {
       () => setSaveElapsed(Math.round((performance.now() - startedAt) / 1000)),
       500,
     );
+    // Амбулаторная операция: заносим её в журнал операций до записи протокола,
+    // чтобы номер строки журнала сохранился вместе с протоколом и не было дублей.
+    let protocolData = visit.protocol_data;
+    let journalNote: { title: string; description: string } | null = null;
+    if (visit.protocol_type === "ambulatory_surgery" && isProtocolRecord(visit.protocol_data)) {
+      const pd = visit.protocol_data as Record<string, any>;
+      const sync = await syncAmbulatorySurgeryJournal({
+        patientName: visit.patient?.full_name, birthDate: visit.patient?.birth_date,
+        visitDate: visit.visit_date, visitDiagnosis: visit.diagnosis, data: pd,
+      });
+      if (sync.status === "saved") {
+        if (pd.amb?.journal_entry_id !== sync.id) {
+          protocolData = { ...pd, amb: { ...(pd.amb || {}), journal_entry_id: sync.id } } as Json;
+          setVisit((v) => {
+            if (!v || !isProtocolRecord(v.protocol_data)) return v;
+            const cur = v.protocol_data as Record<string, any>;
+            return { ...v, protocol_data: { ...cur, amb: { ...(cur.amb || {}), journal_entry_id: sync.id } } as Json };
+          });
+        }
+      } else if (sync.status === "incomplete") {
+        journalNote = { title: "В журнал операций не занесено", description: "Укажите название операции и диагноз, затем сохраните ещё раз." };
+      } else {
+        journalNote = { title: "Журнал операций не обновлён", description: `${sync.message}. Протокол сохраняется отдельно; нажмите «Сохранить» ещё раз.` };
+      }
+    }
     const payload = {
       visit_date: visit.visit_date,
       diagnosis: visit.diagnosis,
       icd_code: visit.icd_code,
       next_visit_date: visit.next_visit_date,
-      protocol_data: visit.protocol_data,
+      protocol_data: protocolData,
     };
 
     // Жёсткий предел на попытку: висящий запрос лучше оборвать и повторить,
@@ -343,12 +369,13 @@ export default function AdminPatientVisitDetail() {
       });
     } else {
       clearDraft();
-      setBaseline(serializeVisit(visit));
+      setBaseline(serializeVisit({ ...visit, protocol_data: protocolData }));
       // Запоминаем все формулировки назначений в библиотеку (не блокирует сохранение).
       if (isProtocolRecord(visit.protocol_data)) {
         void rememberAssignments((visit.protocol_data as any).assignments);
       }
       toast({ title: "Сохранено", description: `${(tookMs / 1000).toFixed(1)} с` });
+      if (journalNote) toast({ ...journalNote, variant: "destructive" });
     }
     // Правки, сделанные во время сохранения, сохраняем следующим запросом —
     // уже после завершения текущего, с актуальным состоянием формы.
