@@ -52,6 +52,7 @@ import { handleFormatHotkey, isTemplateStub } from "@/lib/visits/richText";
 
 import VisitRecognizedLabs from "@/components/medical/VisitRecognizedLabs";
 import { fetchVisitLabs } from "@/lib/visits/visitLabsFetcher";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Visit {
   id: string;
@@ -211,7 +212,7 @@ export default function AdminPatientVisitDetail() {
       .neq("id", visit.id)
       .order("visit_date", { ascending: false })
       .limit(50)
-      .then(({ data }) => setSiblings((data || []) as SiblingVisit[]));
+      .then(({ data, error }) => { if (error) reportLoadError("patient_visits", error); setSiblings((data || []) as SiblingVisit[]); });
   }, [visit?.patient_id, visit?.id]);
 
   const isDirty = useMemo(() => {

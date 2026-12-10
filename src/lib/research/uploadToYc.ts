@@ -2,6 +2,7 @@
 // XHR используется вместо fetch ради прогресса (fetch upload progress пока нестабилен).
 
 import { supabase } from '@/integrations/supabase/client';
+import { reportLoadError } from "@/lib/reportLoadError";
 
 export interface SignUrlResult {
   url: string;
@@ -60,9 +61,10 @@ export async function uploadResearchFile(
   let text: string | undefined;
   if (isDocx || isPptx) {
     try {
-      const { data } = await supabase.functions.invoke('research-materials-extract', {
+      const { data, error: loadErr1 } = await supabase.functions.invoke('research-materials-extract', {
         body: { objectKey: sig.objectKey, mime: f.type, name: f.name },
       });
+      if (loadErr1) reportLoadError("research-materials-extract", loadErr1);
       if (data?.text) text = String(data.text);
     } catch (e: any) {
       console.warn('research-materials-extract failed:', e?.message);

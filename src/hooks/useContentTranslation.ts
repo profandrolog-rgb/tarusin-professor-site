@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 export type ContentEntityType = "blog_post" | "disease_article" | "research_article";
 
@@ -42,7 +43,7 @@ export function useContentTranslation(
     let cancelled = false;
     setLoading(true);
     (async () => {
-      const { data: row } = await supabase
+      const { data: row, error: loadErr1 } = await supabase
         .from("content_translations")
         .select("*")
         .eq("entity_type", entity_type)
@@ -50,6 +51,7 @@ export function useContentTranslation(
         .eq("locale", "en")
         .eq("status", "published")
         .maybeSingle();
+      if (loadErr1) reportLoadError("content_translations", loadErr1);
       if (cancelled) return;
       setData((row as ContentTranslation) ?? null);
       setLoading(false);

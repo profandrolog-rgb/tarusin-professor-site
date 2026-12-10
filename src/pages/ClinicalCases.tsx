@@ -20,6 +20,7 @@ import { useAuth } from "@/hooks/useAuth";
 import PageMeta from "@/components/PageMeta";
 import JsonLd from "@/components/JsonLd";
 import AgeConfirmationModal from "@/components/AgeConfirmationModal";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 type CaseCategory = "hydrocele" | "cryptorchidism" | "hypospadias" | "varicocele" | "phimosis" | "sexology" | "psychology" | "infertility" | "erectile_dysfunction" | "enuresis" | "pelvic_pain" | "scrotal_pain" | "hernia" | "complications" | "rarities" | "other";
 
@@ -226,13 +227,14 @@ const ClinicalCases = () => {
             continue;
           }
 
-          await supabase
+          const { error: loadErr1 } = await supabase
             .from("clinical_case_images")
             .insert({
               case_id: caseData.id,
               image_path: fileName,
               sort_order: i,
             });
+          if (loadErr1) reportLoadError("clinical_case_images", loadErr1, { write: true });
         }
         setImageUploading(false);
       }
@@ -270,9 +272,10 @@ const ClinicalCases = () => {
       // Delete images from storage first
       const images = caseImages[caseId] || [];
       if (images.length > 0) {
-        await supabase.storage
+        const { error: loadErr2 } = await supabase.storage
           .from("case-images")
           .remove(images.map((img) => img.image_path));
+        if (loadErr2) reportLoadError("case-images", loadErr2, { write: true });
       }
 
       const { error } = await supabase

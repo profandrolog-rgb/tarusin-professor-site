@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Loader2, TrendingUp, Camera } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { SEVERITY_LABEL, type Severity } from "@/lib/metabolic/aggregator";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 type Snapshot = {
   id: string;
@@ -62,7 +63,7 @@ export function DynamicsPanel({
 
   const load = async () => {
     setBusy(true);
-    const [{ data: snaps }, { data: diag }] = await Promise.all([
+    const [{ data: snaps, error: allErr1_1 }, { data: diag, error: allErr1_2 }] = await Promise.all([
       (supabase as any)
         .from("metabolic_map_snapshots")
         .select("id, snapshot_date, visit_id, pathway_status")
@@ -74,6 +75,7 @@ export function DynamicsPanel({
         .eq("patient_id", patientId)
         .order("source_date", { ascending: false, nullsFirst: false }),
     ]);
+    { const allErr1 = allErr1_1 || allErr1_2; if (allErr1) reportLoadError("metabolic_map_snapshots", allErr1); }
     setSnapshots((snaps as any) || []);
     setDiagnoses((diag as any) || []);
     setBusy(false);

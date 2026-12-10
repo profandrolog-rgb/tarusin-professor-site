@@ -22,6 +22,7 @@ import OrchestratorProgress, { type OrchestratorStatus, type StepTimers } from "
 import OrchestratorArtifacts from "@/components/admin/research/OrchestratorArtifacts";
 import FactCheckFixList from "@/components/admin/research/FactCheckFixList";
 import { GALLERY_RE } from "@/lib/markdown/galleryMarkers";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 const MaterialsPanel = lazy(() => import("@/components/admin/research/MaterialsPanel"));
 const RefinementChat = lazy(() => import("@/components/admin/research/RefinementChat"));
@@ -200,7 +201,8 @@ const AdminResearchReviewEditor = () => {
     if (pollingRef.current) return;
     pollingRef.current = true;
     const int = setInterval(async () => {
-      const { data } = await supabase.from("research_reviews" as any).select("*").eq("id", row.id).single();
+      const { data, error: loadErr1 } = await supabase.from("research_reviews" as any).select("*").eq("id", row.id).single();
+      if (loadErr1) reportLoadError("research_reviews", loadErr1);
       const fresh: any = data;
       if (!fresh) return;
       setRow((prev: any) => {
@@ -284,7 +286,8 @@ const AdminResearchReviewEditor = () => {
 
   async function saveSilently(patch: any) {
     if (!row) return;
-    await supabase.from("research_reviews" as any).update(patch).eq("id", row.id);
+    const { error: loadErr2 } = await supabase.from("research_reviews" as any).update(patch).eq("id", row.id);
+    if (loadErr2) reportLoadError("research_reviews", loadErr2, { write: true });
     invalidatePublicCache(row.slug);
   }
 

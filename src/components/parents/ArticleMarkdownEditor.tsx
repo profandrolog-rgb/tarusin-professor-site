@@ -51,6 +51,7 @@ import { GalleryPlaceholder } from "./tiptap/GalleryPlaceholderNode";
 import { VideoGalleryPlaceholder } from "./tiptap/VideoGalleryPlaceholderNode";
 import ProfessorNote from "./tiptap/ProfessorNoteNode";
 import { videoMarkdownToHtml, videoHtmlToMarkdown } from "@/lib/markdown/videoGalleryMarkers";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Props {
   value: string;
@@ -258,12 +259,13 @@ const ArticleMarkdownEditor = forwardRef<ArticleMarkdownEditorHandle, Props>(({ 
       const { data: sess } = await supabase.auth.getSession();
       const uid = sess.session?.user?.id;
       if (!uid) return;
-      const { data } = await supabase
+      const { data, error: loadErr1 } = await supabase
         .from("disease_article_drafts")
         .select("id, format_status, format_progress, last_chunk_done, total_chunks, error_message, formatted_content")
         .eq("user_id", uid)
         .eq("draft_key", effectiveDraftKey)
         .maybeSingle();
+      if (loadErr1) reportLoadError("disease_article_drafts", loadErr1);
       if (cancelled) return;
       if (data) {
         setDraftId(data.id);
@@ -429,11 +431,12 @@ const ArticleMarkdownEditor = forwardRef<ArticleMarkdownEditorHandle, Props>(({ 
   };
 
   const commitFromDraft = async (dId: string) => {
-    const { data } = await supabase
+    const { data, error: loadErr2 } = await supabase
       .from("disease_article_drafts")
       .select("formatted_content, total_chunks, last_chunk_done, format_status")
       .eq("id", dId)
       .maybeSingle();
+    if (loadErr2) reportLoadError("disease_article_drafts", loadErr2);
     if (!data) return;
     if (data.format_status === "done" && data.formatted_content) {
       onChange(data.formatted_content.trim());

@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { AssignmentsData } from "@/components/visits/AssignmentsPanel";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 export type AssignmentCategory = keyof AssignmentsData;
 
@@ -52,7 +53,8 @@ export async function rememberAssignments(assignments: unknown): Promise<void> {
   });
   if (items.length === 0) return;
   try {
-    await supabase.rpc("remember_assignments" as any, { _items: items as any });
+    const { error: loadErr1 } = await supabase.rpc("remember_assignments" as any, { _items: items as any });
+    if (loadErr1) reportLoadError("remember_assignments", loadErr1, { write: true });
   } catch {
     /* библиотека — вспомогательный механизм, молча игнорируем */
   }

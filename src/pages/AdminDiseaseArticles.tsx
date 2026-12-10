@@ -22,6 +22,7 @@ import DiseaseBentoCard from "@/components/parents/DiseaseBentoCard";
 import type { BentoImageData } from "@/components/parents/BentoImageCell";
 
 import { mergePersistedGalleryFiles } from "@/lib/markdown/galleryMarkers";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 const categoryLabels: Record<string, string> = {
   general: "Общее",
@@ -82,10 +83,11 @@ const AdminDiseaseArticles = () => {
 
   const fetchArticles = async () => {
     setLoading(true);
-    const { data } = await supabase
+    const { data, error: loadErr1 } = await supabase
       .from("disease_articles")
       .select("*")
       .order("sort_order", { ascending: true });
+    if (loadErr1) reportLoadError("disease_articles", loadErr1);
     setArticles(data || []);
     setLoading(false);
   };

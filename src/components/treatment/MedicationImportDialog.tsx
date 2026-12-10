@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Loader2, Search } from "lucide-react";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Medication {
   id: string;
@@ -63,11 +64,12 @@ export function MedicationImportDialog({ open, onOpenChange, current, onApply }:
     if (q.trim().length < 2) { setResults([]); return; }
     const t = setTimeout(async () => {
       setBusy(true);
-      const { data } = await supabase
+      const { data, error: loadErr1 } = await supabase
         .from("medications")
         .select("id, latin_name, trade_name, dosage_form, dosage")
         .or(`latin_name.ilike.%${q}%,trade_name.ilike.%${q}%`)
         .limit(15);
+      if (loadErr1) reportLoadError("medications", loadErr1);
       setResults((data as any) || []);
       setBusy(false);
     }, 200);

@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Severity } from "@/lib/metabolic/aggregator";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 export type Register = "simple" | "pro";
 export const REGISTER_LABEL: Record<Register, string> = {
@@ -19,9 +20,10 @@ export interface PathwayText {
 }
 
 export async function fetchPathwayTexts(): Promise<PathwayText[]> {
-  const { data } = await (supabase as any)
+  const { data, error: loadErr1 } = await (supabase as any)
     .from("pathway_texts")
     .select("pathway_id, register, summary, what_broken, evidence, risks, connections, actions");
+  if (loadErr1) reportLoadError("pathway_texts", loadErr1);
   return (data as PathwayText[]) || [];
 }
 
@@ -45,9 +47,10 @@ export interface PathwaySeverityText {
 }
 
 export async function fetchPathwaySeverityTexts(): Promise<PathwaySeverityText[]> {
-  const { data } = await (supabase as any)
+  const { data, error: loadErr2 } = await (supabase as any)
     .from("pathway_severity_texts")
     .select("pathway_id, severity, text_pro, text_plain");
+  if (loadErr2) reportLoadError("pathway_severity_texts", loadErr2);
   return (data as PathwaySeverityText[]) || [];
 }
 

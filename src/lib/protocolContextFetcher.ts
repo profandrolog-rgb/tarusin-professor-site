@@ -5,6 +5,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { normalizeImportedProtocolData } from "@/lib/visits/normalizeProtocolData";
 import type { ActivePatientContext } from "@/lib/protocolBridge";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 const LABELS: Record<string, string> = {
   complaints: "Жалобы",
@@ -97,11 +98,12 @@ export async function fetchActiveProtocolText(
 ): Promise<string | null> {
   try {
     if (ctx.kind === "visit" && ctx.targetId) {
-      const { data } = await supabase
+      const { data, error: loadErr1 } = await supabase
         .from("patient_visits")
         .select("id, visit_date, protocol_type, protocol_data, patient:patients(full_name, birth_date, history_number)")
         .eq("id", ctx.targetId)
         .maybeSingle();
+      if (loadErr1) reportLoadError("patient_visits", loadErr1);
       if (!data) return null;
       const patient = (data as any).patient;
       const head = [
@@ -116,11 +118,12 @@ export async function fetchActiveProtocolText(
     }
 
     if (ctx.kind === "ultrasound" && ctx.targetId) {
-      const { data } = await supabase
+      const { data, error: loadErr2 } = await supabase
         .from("ultrasound_results")
         .select("*")
         .eq("id", ctx.targetId)
         .maybeSingle();
+      if (loadErr2) reportLoadError("ultrasound_results", loadErr2);
       if (!data) return null;
       const d = data as Record<string, any>;
       const lines: string[] = [`Пациент: ${ctx.patientName}`];
@@ -138,10 +141,11 @@ export async function fetchActiveProtocolText(
     }
 
     if (ctx.kind === "treatment_plan" && ctx.targetId) {
-      const [{ data: plan }, { data: items }] = await Promise.all([
+      const [{ data: plan, error: allErr1_1 }, { data: items, error: allErr1_2 }] = await Promise.all([
         supabase.from("treatment_plans").select("*").eq("id", ctx.targetId).maybeSingle(),
         supabase.from("treatment_plan_items").select("*").eq("plan_id", ctx.targetId),
       ]);
+      { const allErr1 = allErr1_1 || allErr1_2; if (allErr1) reportLoadError("treatment_plans", allErr1); }
       if (!plan) return null;
       const p = plan as Record<string, any>;
       const parts: string[] = [`Пациент: ${ctx.patientName}`];
@@ -160,11 +164,12 @@ export async function fetchActiveProtocolText(
     }
 
     if (ctx.kind === "consultation" && ctx.targetId) {
-      const { data } = await supabase
+      const { data, error: loadErr3 } = await supabase
         .from("consultation_rounds")
         .select("*")
         .eq("id", ctx.targetId)
         .maybeSingle();
+      if (loadErr3) reportLoadError("consultation_rounds", loadErr3);
       if (!data) return null;
       const d = data as Record<string, any>;
       const parts: string[] = [`Пациент: ${ctx.patientName}`];

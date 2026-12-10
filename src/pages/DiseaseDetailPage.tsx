@@ -16,6 +16,7 @@ import HtmlArticle from "@/components/parents/HtmlArticle";
 import InlineArticlePageEditor from "@/components/parents/InlineArticlePageEditor";
 import { useContentTranslation } from "@/hooks/useContentTranslation";
 import { getLangFromPath } from "@/lib/i18nUrls";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 
 const isMarkdownContent = (s: string) => {
@@ -114,13 +115,14 @@ const DiseaseDetailPage = () => {
         setArticle(art);
 
         if (!withRelated) return;
-        const { data: rel } = await supabase
+        const { data: rel, error: loadErr1 } = await supabase
           .from("disease_articles")
           .select("id,slug,title,description,category")
           .eq("category", (art as any).category)
           .eq("is_published", true)
           .neq("id", (art as any).id)
           .limit(3);
+        if (loadErr1) reportLoadError("disease_articles", loadErr1);
         if (cancelled) return;
         setRelated((rel as any[]) || []);
       } finally {

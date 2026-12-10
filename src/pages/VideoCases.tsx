@@ -20,6 +20,7 @@ import JsonLd from "@/components/JsonLd";
 import AgeConfirmationModal from "@/components/AgeConfirmationModal";
 import type { Database } from "@/integrations/supabase/types";
 import { useHashOpen } from "@/hooks/useHashOpen";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 type CaseCategory = Database["public"]["Enums"]["case_category"];
 
@@ -151,17 +152,19 @@ const VideoCases = () => {
       if (error) throw error;
 
       // Public aggregates only; own reaction fetched separately.
-      const { data: reactionTotals } = await supabase
+      const { data: reactionTotals, error: loadErr1 } = await supabase
         .from("video_case_reaction_counts" as any)
         .select("video_case_id, reaction_type, count");
+      if (loadErr1) reportLoadError("video_case_reaction_counts", loadErr1);
       const totals = (reactionTotals as unknown as { video_case_id: string; reaction_type: string; count: number }[]) || [];
 
       let myReactions: { video_case_id: string; reaction_type: string }[] = [];
       if (user) {
-        const { data: mine } = await supabase
+        const { data: mine, error: loadErr2 } = await supabase
           .from("video_case_reactions")
           .select("video_case_id, reaction_type")
           .eq("user_id", user.id);
+        if (loadErr2) reportLoadError("video_case_reactions", loadErr2);
         myReactions = mine || [];
       }
 
@@ -329,11 +332,14 @@ const VideoCases = () => {
       if (!existing) return;
 
       if (existing.user_reaction === type) {
-        await supabase.from("video_case_reactions").delete().eq("video_case_id", caseId).eq("user_id", user.id);
+        const { error: loadErr3 } = await supabase.from("video_case_reactions").delete().eq("video_case_id", caseId).eq("user_id", user.id);
+        if (loadErr3) reportLoadError("video_case_reactions", loadErr3, { write: true });
       } else if (existing.user_reaction) {
-        await supabase.from("video_case_reactions").update({ reaction_type: type }).eq("video_case_id", caseId).eq("user_id", user.id);
+        const { error: loadErr4 } = await supabase.from("video_case_reactions").update({ reaction_type: type }).eq("video_case_id", caseId).eq("user_id", user.id);
+        if (loadErr4) reportLoadError("video_case_reactions", loadErr4, { write: true });
       } else {
-        await supabase.from("video_case_reactions").insert({ video_case_id: caseId, user_id: user.id, reaction_type: type });
+        const { error: loadErr5 } = await supabase.from("video_case_reactions").insert({ video_case_id: caseId, user_id: user.id, reaction_type: type });
+        if (loadErr5) reportLoadError("video_case_reactions", loadErr5, { write: true });
       }
       fetchCases();
     } catch (error: any) {

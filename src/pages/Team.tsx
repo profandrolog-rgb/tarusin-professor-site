@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { useToast } from "@/hooks/use-toast";
 import PageMeta from "@/components/PageMeta";
 import JsonLd from "@/components/JsonLd";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface TeamMember {
   id: string;
@@ -67,8 +68,10 @@ export default function Team() {
       if (swapIndex < 0 || swapIndex >= members.length) return;
       const current = members[currentIndex];
       const swap = members[swapIndex];
-      await supabase.from("team_members").update({ sort_order: swap.sort_order }).eq("id", current.id);
-      await supabase.from("team_members").update({ sort_order: current.sort_order }).eq("id", swap.id);
+      const { error: loadErr1 } = await supabase.from("team_members").update({ sort_order: swap.sort_order }).eq("id", current.id);
+      if (loadErr1) reportLoadError("team_members", loadErr1, { write: true });
+      const { error: loadErr2 } = await supabase.from("team_members").update({ sort_order: current.sort_order }).eq("id", swap.id);
+      if (loadErr2) reportLoadError("team_members", loadErr2, { write: true });
     },
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["team-members"] }); },
   });

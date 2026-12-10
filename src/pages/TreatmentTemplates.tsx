@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { ArrowLeft, Plus, Loader2, BookMarked, Pencil, Trash2, Archive, Copy, FilePlus, X } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface T {
   id: string;
@@ -36,10 +37,11 @@ export default function TreatmentTemplates() {
 
   const load = async () => {
     setBusy(true);
-    const { data } = await supabase
+    const { data, error: loadErr1 } = await supabase
       .from("protocol_templates")
       .select("*, items:protocol_template_items(count)")
       .order("created_at", { ascending: false });
+    if (loadErr1) reportLoadError("protocol_templates", loadErr1);
     setRows((data || []).map((r: any) => ({ ...r, items_count: r.items?.[0]?.count ?? 0 })));
     setBusy(false);
   };
@@ -54,10 +56,12 @@ export default function TreatmentTemplates() {
       mode: r.mode, duration_days: r.duration_days, tags: r.tags, created_by: user.id,
     } as any).select("id").single();
     if (error || !tpl) { toast({ title: "Ошибка", description: error?.message, variant: "destructive" }); return; }
-    const { data: src } = await supabase.from("protocol_template_items").select("*").eq("template_id", r.id);
+    const { data: src, error: loadErr2 } = await supabase.from("protocol_template_items").select("*").eq("template_id", r.id);
+    if (loadErr2) reportLoadError("protocol_template_items", loadErr2);
     if (src && src.length) {
       const rows = src.map((s: any) => { const { id, created_at, ...rest } = s; return { ...rest, template_id: tpl.id }; });
-      await supabase.from("protocol_template_items").insert(rows as any);
+      const { error: loadErr3 } = await supabase.from("protocol_template_items").insert(rows as any);
+      if (loadErr3) reportLoadError("protocol_template_items", loadErr3, { write: true });
     }
     toast({ title: "Шаблон скопирован" });
     load();

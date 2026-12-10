@@ -10,6 +10,7 @@ import {
   Users, Plus, X, Brain, Stethoscope, Activity, FlaskConical, FileText, Loader2, ExternalLink, Camera, Link2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Patient { id: string; full_name: string; birth_date: string | null; history_number: string | null; }
 interface PatientLink { patient_id: string; patient: Patient | null; }
@@ -45,7 +46,7 @@ export function VaultContextPanel({ noteId }: { noteId: string }) {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [{ data: links }, { data: atts }] = await Promise.all([
+    const [{ data: links, error: allErr1_1 }, { data: atts, error: allErr1_2 }] = await Promise.all([
       supabase
         .from("vault_note_patients")
         .select("patient_id, patient:patients(id, full_name, birth_date, history_number)")
@@ -57,6 +58,7 @@ export function VaultContextPanel({ noteId }: { noteId: string }) {
         .order("position", { ascending: true })
         .order("created_at", { ascending: true }),
     ]);
+    { const allErr1 = allErr1_1 || allErr1_2; if (allErr1) reportLoadError("vault_note_patients", allErr1); }
     setPatients((links as any) ?? []);
     setAttachments((atts as any) ?? []);
     setLoading(false);
@@ -78,12 +80,14 @@ export function VaultContextPanel({ noteId }: { noteId: string }) {
   }
 
   async function detachPatient(patientId: string) {
-    await supabase.from("vault_note_patients").delete().eq("note_id", noteId).eq("patient_id", patientId);
+    const { error: loadErr7 } = await supabase.from("vault_note_patients").delete().eq("note_id", noteId).eq("patient_id", patientId);
+    if (loadErr7) reportLoadError("vault_note_patients", loadErr7, { write: true });
     load();
   }
 
   async function removeAttachment(id: string) {
-    await supabase.from("vault_note_attachments").delete().eq("id", id);
+    const { error: loadErr8 } = await supabase.from("vault_note_attachments").delete().eq("id", id);
+    if (loadErr8) reportLoadError("vault_note_attachments", loadErr8, { write: true });
     load();
   }
 
@@ -277,9 +281,10 @@ function AttachmentPicker({
     setLoading(true);
     let rows: any[] = [];
     if (kind === "ai_run") {
-      const { data } = await supabase.from("agent_runs")
+      const { data, error: loadErr1 } = await supabase.from("agent_runs")
         .select("id, task, final_answer, created_at").eq("patient_id", patientId)
         .order("created_at", { ascending: false }).limit(50);
+      if (loadErr1) reportLoadError("agent_runs", loadErr1);
       rows = (data ?? []).map((r: any) => ({
         id: r.id,
         title: (r.task ?? "Разбор ИИ").slice(0, 80),
@@ -287,10 +292,11 @@ function AttachmentPicker({
         data: r,
       }));
     } else if (kind === "treatment_plan") {
-      const { data } = await supabase.from("treatment_plans")
+      const { data, error: loadErr2 } = await supabase.from("treatment_plans")
         .select("id, diagnosis_short, clinical_summary, course_number, issued_at, created_at")
         .eq("patient_id", patientId)
         .order("created_at", { ascending: false }).limit(50);
+      if (loadErr2) reportLoadError("treatment_plans", loadErr2);
       rows = (data ?? []).map((r: any) => ({
         id: r.id,
         title: `Курс №${r.course_number ?? "—"} от ${new Date(r.issued_at || r.created_at).toLocaleDateString("ru")}`,
@@ -298,9 +304,10 @@ function AttachmentPicker({
         data: r,
       }));
     } else if (kind === "ultrasound") {
-      const { data } = await supabase.from("ultrasound_results")
+      const { data, error: loadErr3 } = await supabase.from("ultrasound_results")
         .select("id, exam_date").eq("patient_id", patientId)
         .order("exam_date", { ascending: false }).limit(50);
+      if (loadErr3) reportLoadError("ultrasound_results", loadErr3);
       rows = (data ?? []).map((r: any) => ({
         id: r.id,
         title: `УЗИ от ${r.exam_date ? new Date(r.exam_date).toLocaleDateString("ru") : "—"}`,
@@ -308,9 +315,10 @@ function AttachmentPicker({
         data: r,
       }));
     } else if (kind === "visit") {
-      const { data } = await supabase.from("patient_visits")
+      const { data, error: loadErr4 } = await supabase.from("patient_visits")
         .select("id, visit_date, protocol_type, diagnosis").eq("patient_id", patientId)
         .order("visit_date", { ascending: false }).limit(50);
+      if (loadErr4) reportLoadError("patient_visits", loadErr4);
       rows = (data ?? []).map((r: any) => ({
         id: r.id,
         title: `${r.protocol_type || "Визит"} — ${r.visit_date ? new Date(r.visit_date).toLocaleDateString("ru") : ""}`,
@@ -318,9 +326,10 @@ function AttachmentPicker({
         data: r,
       }));
     } else if (kind === "lab") {
-      const { data } = await supabase.from("lab_results")
+      const { data, error: loadErr5 } = await supabase.from("lab_results")
         .select("id, test_name, test_date, value, unit").eq("patient_id", patientId)
         .order("test_date", { ascending: false }).limit(50);
+      if (loadErr5) reportLoadError("lab_results", loadErr5);
       rows = (data ?? []).map((r: any) => ({
         id: r.id,
         title: `${r.test_name} — ${r.test_date ? new Date(r.test_date).toLocaleDateString("ru") : ""}`,
@@ -328,9 +337,10 @@ function AttachmentPicker({
         data: r,
       }));
     } else if (kind === "prescription") {
-      const { data } = await supabase.from("prescriptions")
+      const { data, error: loadErr6 } = await supabase.from("prescriptions")
         .select("id, prescription_type, prescription_date, signa").eq("patient_id", patientId)
         .order("prescription_date", { ascending: false }).limit(50);
+      if (loadErr6) reportLoadError("prescriptions", loadErr6);
       rows = (data ?? []).map((r: any) => ({
         id: r.id,
         title: `Рецепт (${r.prescription_type ?? "—"}) — ${r.prescription_date ? new Date(r.prescription_date).toLocaleDateString("ru") : ""}`,

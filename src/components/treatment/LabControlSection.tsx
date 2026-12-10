@@ -13,6 +13,7 @@ import { Plus, X, FlaskConical, ChevronDown, GripVertical } from "lucide-react";
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, arrayMove, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 export interface LabTest {
   id: string;
@@ -216,7 +217,7 @@ export function LabControlSection({ enabled, onEnabledChange, points, onChange }
     if (allTests.length) return;
     supabase.from("lab_tests_catalog").select("id, name, short_name, category, unit")
       .eq("is_active", true).order("category").order("name")
-      .then(({ data }) => setAllTests((data as any) || []));
+      .then(({ data, error }) => { if (error) reportLoadError("lab_tests_catalog", error); setAllTests((data as any) || []); });
   }, [enabled, allTests.length]);
 
   const addPoint = () => {

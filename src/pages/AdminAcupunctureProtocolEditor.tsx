@@ -19,6 +19,7 @@ import {
   SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, arrayMove, useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Protocol {
   id: string;
@@ -129,11 +130,13 @@ export default function AdminAcupunctureProtocolEditor() {
     (async () => {
       if (!id) return;
       setBusy(true);
-      const { data: p } = await supabase.from("acupuncture_protocols" as any).select("*").eq("id", id).maybeSingle();
-      const { data: pts } = await supabase
+      const { data: p, error: loadErr1 } = await supabase.from("acupuncture_protocols" as any).select("*").eq("id", id).maybeSingle();
+      if (loadErr1) reportLoadError("acupuncture_protocols", loadErr1);
+      const { data: pts, error: loadErr2 } = await supabase
         .from("acupuncture_protocol_points" as any)
         .select("*, acupoints(who_code, pinyin, name_ru)")
         .eq("protocol_id", id).order("order_index");
+      if (loadErr2) reportLoadError("acupuncture_protocol_points", loadErr2);
       setProtocol(p as any);
       setRows(((pts as any[]) || []).map(r => ({
         id: r.id, protocol_id: r.protocol_id, acupoint_id: r.acupoint_id, order_index: r.order_index,
@@ -148,7 +151,8 @@ export default function AdminAcupunctureProtocolEditor() {
   useEffect(() => {
     if (!pickerOpen || allPoints.length) return;
     (async () => {
-      const { data } = await supabase.from("acupoints").select("id,who_code,pinyin,name_ru,manipulation_default,depth_mm").order("who_code");
+      const { data, error: loadErr3 } = await supabase.from("acupoints").select("id,who_code,pinyin,name_ru,manipulation_default,depth_mm").order("who_code");
+      if (loadErr3) reportLoadError("acupoints", loadErr3);
       setAllPoints((data as any) || []);
     })();
   }, [pickerOpen, allPoints.length]);
@@ -212,7 +216,8 @@ export default function AdminAcupunctureProtocolEditor() {
     if (pe) { toast.error(pe.message); setSaving(false); return; }
 
     // Wipe & re-insert points (simpler than diffing)
-    await supabase.from("acupuncture_protocol_points" as any).delete().eq("protocol_id", id);
+    const { error: loadErr4 } = await supabase.from("acupuncture_protocol_points" as any).delete().eq("protocol_id", id);
+    if (loadErr4) reportLoadError("acupuncture_protocol_points", loadErr4, { write: true });
     if (rows.length) {
       const payload = rows.map((r, i) => ({
         protocol_id: id, acupoint_id: r.acupoint_id, order_index: i,

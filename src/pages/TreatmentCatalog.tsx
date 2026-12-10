@@ -18,6 +18,7 @@ import { CsvImportDialog } from "@/components/treatment/CsvImportDialog";
 import { CATALOG_KNOWN_COLUMNS, serializeCsv } from "@/lib/treatmentCsv";
 import { formatRub, priceFreshness, effectivePrice } from "@/lib/treatment/cost";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface PriceSource { source: string; url: string; price: number; fetched_at: string }
 
@@ -87,10 +88,11 @@ export default function TreatmentCatalog() {
 
   useEffect(() => {
     (async () => {
-      const { data } = await (supabase as any)
+      const { data, error: loadErr1 } = await (supabase as any)
         .from("acupuncture_protocols")
         .select("id, name")
         .order("name");
+      if (loadErr1) reportLoadError("acupuncture_protocols", loadErr1);
       setAcuProtocols(data || []);
     })();
   }, []);
@@ -164,7 +166,8 @@ export default function TreatmentCatalog() {
 
   const load = async () => {
     setBusy(true);
-    const { data } = await supabase.from("treatment_catalog").select("*").order("category").order("name");
+    const { data, error: loadErr2 } = await supabase.from("treatment_catalog").select("*").order("category").order("name");
+    if (loadErr2) reportLoadError("treatment_catalog", loadErr2);
     setRows((data as any) || []);
     setBusy(false);
   };

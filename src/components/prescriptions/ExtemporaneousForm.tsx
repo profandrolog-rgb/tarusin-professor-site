@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { PatientSelect } from "./PatientSelect";
 import { PrescriptionPrint } from "./PrescriptionPrint";
 import { PrescriptionPreview } from "./PrescriptionPreview";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Ingredient {
   ingredient_name: string;
@@ -91,11 +92,12 @@ export function ExtemporaneousForm({ onSaved }: ExtemporaneousFormProps) {
     if (query.length < 2) { setSuggestions([]); return; }
     setSearchLoading(true);
     try {
-      const { data } = await supabase
+      const { data, error: loadErr1 } = await supabase
         .from("extemporaneous_substances")
         .select("id, latin_name, russian_name, default_unit, category, description")
         .or(`latin_name.ilike.%${query}%,russian_name.ilike.%${query}%`)
         .limit(15);
+      if (loadErr1) reportLoadError("extemporaneous_substances", loadErr1);
       setSuggestions(data || []);
     } catch {
       setSuggestions([]);

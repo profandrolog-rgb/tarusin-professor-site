@@ -51,6 +51,7 @@ import {
   statusColor,
   statusLabel,
 } from "@/lib/surgery/referral";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 const levelStyles: Record<string, string> = {
   ok: "",
@@ -117,29 +118,32 @@ export default function AdminSurgeryReferrals() {
       return;
     }
     const { data: u } = await supabase.auth.getUser();
-    await supabase.from("surgery_referral_events").insert({
+    const { error: loadErr1 } = await supabase.from("surgery_referral_events").insert({
       referral_id: row.id,
       event_type: "status_change",
       status,
       comment: comment || null,
       actor: u?.user?.id || null,
     });
+    if (loadErr1) reportLoadError("surgery_referral_events", loadErr1, { write: true });
     toast.success(`Статус: ${statusLabel(status)}`);
     load();
   };
 
   const logCall = async (row: any, comment: string) => {
     const { data: u } = await supabase.auth.getUser();
-    await supabase.from("surgery_referral_events").insert({
+    const { error: loadErr2 } = await supabase.from("surgery_referral_events").insert({
       referral_id: row.id,
       event_type: "call",
       comment: comment || "Связались с пациентом",
       actor: u?.user?.id || null,
     });
-    await supabase
+    if (loadErr2) reportLoadError("surgery_referral_events", loadErr2, { write: true });
+    const { error: loadErr3 } = await supabase
       .from("surgery_referrals")
       .update({ last_contact_at: new Date().toISOString() })
       .eq("id", row.id);
+    if (loadErr3) reportLoadError("surgery_referrals", loadErr3, { write: true });
     toast.success("Контакт зафиксирован");
     load();
   };

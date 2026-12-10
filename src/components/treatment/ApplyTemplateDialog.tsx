@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Loader2, Search } from "lucide-react";
 import type { PlanItem } from "./PlanItemRow";
 import type { TreatmentCategory } from "./sections";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface TemplateLite {
   id: string;
@@ -58,11 +59,12 @@ export function ApplyTemplateDialog({ open, onOpenChange, currentItemsCount, cur
     if (!open) { setSelected(null); setQ(""); return; }
     (async () => {
       setBusy(true);
-      const { data } = await supabase
+      const { data, error: loadErr1 } = await supabase
         .from("protocol_templates")
         .select("id, name, description, mode, duration_days, tags, items:protocol_template_items(count)")
         .eq("is_archived", false)
         .order("name");
+      if (loadErr1) reportLoadError("protocol_templates", loadErr1);
       setTemplates((data || []).map((r: any) => ({ ...r, items_count: r.items?.[0]?.count ?? 0 })));
       setBusy(false);
     })();
@@ -74,18 +76,20 @@ export function ApplyTemplateDialog({ open, onOpenChange, currentItemsCount, cur
     if (!selected) return;
     setLoadingItems(true);
     try {
-      const { data: rows } = await supabase
+      const { data: rows, error: loadErr2 } = await supabase
         .from("protocol_template_items")
         .select("*")
         .eq("template_id", selected.id)
         .order("order_index");
+      if (loadErr2) reportLoadError("protocol_template_items", loadErr2);
       const items = (rows || []) as TemplateItemRow[];
 
       // Re-hydrate flags from catalog where catalog_id present.
       const catalogIds = items.map(r => r.catalog_id).filter(Boolean) as string[];
       let catalogMap = new Map<string, any>();
       if (catalogIds.length) {
-        const { data: cat } = await supabase.from("treatment_catalog").select("*").in("id", catalogIds);
+        const { data: cat, error: loadErr3 } = await supabase.from("treatment_catalog").select("*").in("id", catalogIds);
+        if (loadErr3) reportLoadError("treatment_catalog", loadErr3);
         catalogMap = new Map((cat || []).map((c: any) => [c.id, c]));
       }
 

@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Bot, Send, Loader2, Search, BookOpen, FlaskConical, Pill, User, FileText, AlertTriangle, CheckCircle2, XCircle, Sparkles, ArrowLeft, History } from "lucide-react";
 import { toast } from "sonner";
 import { ChatMarkdown } from "@/components/cabinet/ChatMarkdown";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 const AGENT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-agent`;
 
@@ -61,7 +62,7 @@ export default function CabinetAgent() {
     if (!user) return;
     supabase.from("agent_runs").select("id, task, status, created_at, final_answer")
       .order("created_at", { ascending: false }).limit(20)
-      .then(({ data }) => setHistory(data ?? []));
+      .then(({ data, error }) => { if (error) reportLoadError("agent_runs", error); setHistory(data ?? []); });
   }, [user, running]);
 
   useEffect(() => {

@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 import { runAdminSmokeCheck, fetchLatestSmokeChecks, type SmokeResult } from "@/lib/adminSmokeCheck";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 const LAST_EXPORT_KEY = "admin:last_db_export_at";
 
@@ -219,7 +220,7 @@ const AdminSystemSettings = () => {
 
   const loadStatus = async () => {
     setStatusLoading(true);
-    const [{ data: drug }, { data: lab }, { data: log }] = await Promise.all([
+    const [{ data: drug, error: allErr1_1 }, { data: lab, error: allErr1_2 }, { data: log, error: allErr1_3 }] = await Promise.all([
       supabase.from("price_parse_log").select("created_at")
         .eq("entity_type", "drug").eq("status", "ok")
         .order("created_at", { ascending: false }).limit(1).maybeSingle(),
@@ -230,6 +231,7 @@ const AdminSystemSettings = () => {
         .select("id, entity_type, entity_name, status, sources_count, price_result, error, created_at")
         .order("created_at", { ascending: false }).limit(20),
     ]);
+    { const allErr1 = allErr1_1 || allErr1_2 || allErr1_3; if (allErr1) reportLoadError("price_parse_log", allErr1); }
     setLastOkDrug(drug?.created_at ?? null);
     setLastOkLab(lab?.created_at ?? null);
     setRecent((log as ParseLogRow[]) || []);

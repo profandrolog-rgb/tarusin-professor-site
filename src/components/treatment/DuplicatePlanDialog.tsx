@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2, Search, UserPlus } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Patient { id: string; full_name: string; birth_date: string; }
 
@@ -33,11 +34,12 @@ export function DuplicatePlanDialog({ open, onOpenChange, sourcePlanId, sourcePa
     if (q.trim().length < 2) { setResults([]); return; }
     const t = setTimeout(async () => {
       setBusy(true);
-      const { data } = await supabase
+      const { data, error: loadErr1 } = await supabase
         .from("patients")
         .select("id, full_name, birth_date")
         .ilike("full_name", `%${q}%`)
         .limit(10);
+      if (loadErr1) reportLoadError("patients", loadErr1);
       setResults((data as any) || []);
       setBusy(false);
     }, 200);

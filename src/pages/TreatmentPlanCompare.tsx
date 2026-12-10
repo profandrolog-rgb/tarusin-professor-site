@@ -12,6 +12,7 @@ import { ru } from "date-fns/locale";
 import { SECTIONS, SECTION_MAP, type TreatmentCategory } from "@/components/treatment/sections";
 import { buildDiff, summarize, type DiffEntry, type DiffItem, type IrtSnap, itemKey } from "@/lib/treatment/diff";
 import { fetchIrtForCatalogIds } from "@/lib/treatment/acupunctureExpand";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface LoadedPlan {
   id: string;
@@ -55,17 +56,19 @@ async function loadPlan(idOrVersionRef: string): Promise<LoadedPlan | null> {
   // Format: "version:{versionId}" or plain plan id
   if (idOrVersionRef.startsWith("version:")) {
     const versionId = idOrVersionRef.slice("version:".length);
-    const { data } = await supabase
+    const { data, error: loadErr1 } = await supabase
       .from("treatment_plan_versions")
       .select("*")
       .eq("id", versionId)
       .maybeSingle();
+    if (loadErr1) reportLoadError("treatment_plan_versions", loadErr1);
     if (!data) return null;
     const snap: any = (data as any).snapshot || {};
     const plan = snap.plan || {};
     let patientName: string | null = null;
     if (plan.patient_id) {
-      const { data: p } = await supabase.from("patients").select("full_name").eq("id", plan.patient_id).maybeSingle();
+      const { data: p, error: loadErr2 } = await supabase.from("patients").select("full_name").eq("id", plan.patient_id).maybeSingle();
+      if (loadErr2) reportLoadError("patients", loadErr2);
       patientName = (p as any)?.full_name || null;
     }
     return {
@@ -83,22 +86,25 @@ async function loadPlan(idOrVersionRef: string): Promise<LoadedPlan | null> {
       lab: (snap.lab || []) as any,
     };
   }
-  const { data: plan } = await supabase
+  const { data: plan, error: loadErr3 } = await supabase
     .from("treatment_plans")
     .select("*, patient:patients(full_name)")
     .eq("id", idOrVersionRef)
     .maybeSingle();
+  if (loadErr3) reportLoadError("treatment_plans", loadErr3);
   if (!plan) return null;
-  const { data: items } = await supabase
+  const { data: items, error: loadErr4 } = await supabase
     .from("treatment_plan_items")
     .select("*")
     .eq("plan_id", idOrVersionRef)
     .order("order_index", { ascending: true });
-  const { data: lab } = await supabase
+  if (loadErr4) reportLoadError("treatment_plan_items", loadErr4);
+  const { data: lab, error: loadErr5 } = await supabase
     .from("treatment_plan_lab_control")
     .select("control_point, at_day")
     .eq("plan_id", idOrVersionRef)
     .order("at_day", { ascending: true });
+  if (loadErr5) reportLoadError("treatment_plan_lab_control", loadErr5);
 
   // Attach live IRT expansion per catalog_id
   const catIds = Array.from(new Set(((items as any[]) || []).map(i => i.catalog_id).filter(Boolean)));

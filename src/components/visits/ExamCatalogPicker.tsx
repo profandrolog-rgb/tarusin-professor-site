@@ -21,6 +21,7 @@ export function ExamCatalogPicker({ onAdd }: { onAdd: (texts: string[]) => void 
 
   const { data: exams = [], error: examsError, refetch: refetchExams, isFetching: examsFetching } = useQuery({
     queryKey: ["examinations_catalog", "active"],
+    meta: { silentError: true },
     retry: 3,
     enabled: open,
     queryFn: async () => {
@@ -32,6 +33,7 @@ export function ExamCatalogPicker({ onAdd }: { onAdd: (texts: string[]) => void 
   });
   const { data: links = [] } = useQuery({
     queryKey: ["diagnosis_examinations"],
+    meta: { silentError: true },
     retry: 3,
     enabled: open,
     queryFn: async () => {

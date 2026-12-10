@@ -44,6 +44,7 @@ import {
 } from "@/lib/markdown/galleryMarkers";
 
 import { isStorageCollisionError, nextGalleryImageIndex } from "@/lib/markdown/galleryImageFilenames";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Props {
   articleId: string;
@@ -624,9 +625,10 @@ const PlaceholderGallery = ({
         // Файлы в хранилище убираем best-effort, чтобы не оставлять мусор.
         try {
           if (existing.length) {
-            await supabase.storage
+            const { error: loadErr1 } = await supabase.storage
               .from(ARTICLE_IMAGES_BUCKET)
               .remove(existing.map((e) => `${ARTICLE_IMAGES_FOLDER}/${e.filename}`));
+            if (loadErr1) reportLoadError("данные", loadErr1, { write: true });
           }
         } catch { /* noop */ }
         toast.success("Галерея удалена");
@@ -689,9 +691,10 @@ const PlaceholderGallery = ({
       );
       if (!ok) return;
       try {
-        await supabase.storage
+        const { error: loadErr2 } = await supabase.storage
           .from("disease-media")
           .remove([`${ARTICLE_IMAGES_FOLDER}/${filename}`]);
+        if (loadErr2) reportLoadError("disease-media", loadErr2, { write: true });
       } catch { /* файл-сирота безопаснее, чем битая ссылка */ }
       toast.success("Фото удалено");
     } finally {

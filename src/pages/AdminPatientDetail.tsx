@@ -17,6 +17,7 @@ import { format, differenceInDays, parseISO } from "date-fns";
 import { ru } from "date-fns/locale";
 import { toast } from "sonner";
 import { PatientVaultNotes } from "@/components/vault/PatientVaultNotes";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Patient { id: string; full_name: string; birth_date: string; phone: string | null; history_number: string | null }
 interface Plan {
@@ -54,7 +55,7 @@ export default function AdminPatientDetail() {
     if (!id) return;
     (async () => {
       setBusy(true);
-      const [{ data: p }, { data: pl }, { data: itemsAgg }] = await Promise.all([
+      const [{ data: p, error: allErr1_1 }, { data: pl, error: allErr1_2 }, { data: itemsAgg, error: allErr1_3 }] = await Promise.all([
         supabase.from("patients").select("id, full_name, birth_date, phone, history_number").eq("id", id).maybeSingle(),
         supabase.from("treatment_plans")
           .select("id, course_number, issued_at, duration_days, status, mode, diagnosis_short, based_on_template, total_cost_estimate, template:protocol_templates(name), items:treatment_plan_items(count)")
@@ -64,6 +65,7 @@ export default function AdminPatientDetail() {
           .select("name_snapshot, section_category, plan:treatment_plans!inner(patient_id)")
           .eq("plan.patient_id", id),
       ]);
+      { const allErr1 = allErr1_1 || allErr1_2 || allErr1_3; if (allErr1) reportLoadError("patients", allErr1); }
       setPatient(p as any);
       setPlans(((pl as any[]) || []).map(r => ({ ...r, items_count: r.items?.[0]?.count ?? 0 })));
 
@@ -78,12 +80,13 @@ export default function AdminPatientDetail() {
       }
       setTopItems([...map.values()].sort((a, b) => b.count - a.count).slice(0, 5));
 
-      const { data: repsData } = await supabase
+      const { data: repsData, error: loadErr1 } = await supabase
         .from("complaint_repertorizations")
         .select("id, title, complaint, created_at, selected_remedies")
         .eq("patient_id", id)
         .order("created_at", { ascending: false })
         .limit(10);
+      if (loadErr1) reportLoadError("complaint_repertorizations", loadErr1);
       setReps(((repsData as any[]) || []).map((r) => ({
         ...r,
         selected_remedies: Array.isArray(r.selected_remedies) ? r.selected_remedies : [],

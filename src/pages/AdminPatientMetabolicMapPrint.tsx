@@ -24,6 +24,7 @@ import { buildAutoScene } from "@/lib/metabolic/autoLayout";
 import { CODE_NODE_MAP } from "@/lib/metabolic/codeNodeMap";
 import { buildCatalogIndex, resolveCode } from "@/lib/metabolic/resolveLabCodes";
 import { computeAllAggregates } from "@/lib/metabolic/aggregateNodes";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 // Единый набор кастомных схем — идентично AdminPatientMetabolicMap.tsx,
 // чтобы печатный PDF выглядел ровно как на экране.
@@ -83,7 +84,7 @@ export default function AdminPatientMetabolicMapPrint() {
   useEffect(() => {
     (async () => {
       if (!id) return;
-      const [{ data: p }, { data: pw }, { data: m }, txs, { data: labs }, { data: cat }] = await Promise.all([
+      const [{ data: p, error: allErr1_1 }, { data: pw, error: allErr1_2 }, { data: m, error: allErr1_3 }, txs, { data: labs, error: allErr1_4 }, { data: cat, error: allErr1_5 }] = await Promise.all([
         supabase.from("patients").select("id, full_name, birth_date, history_number").eq("id", id).maybeSingle(),
         (supabase as any).from("pathways").select("id, slug, name, description, nodes, edges, svg_scene").eq("is_active", true),
         (supabase as any).from("metabolic_maps").select("id, aggregate_summary").eq("patient_id", id).maybeSingle(),
@@ -95,6 +96,7 @@ export default function AdminPatientMetabolicMapPrint() {
           .limit(500),
         (supabase as any).from("lab_tests_catalog").select("short_name, name, synonyms, unit").eq("is_active", true),
       ]);
+      { const allErr1 = allErr1_1 || allErr1_2 || allErr1_3 || allErr1_4 || allErr1_5; if (allErr1) reportLoadError("patients", allErr1); }
       setPatient(p as any);
       setPathways(((pw as any) || []) as Pathway[]);
       setSummary((m?.aggregate_summary?.pathways as PathwaySummary[]) || []);
@@ -104,10 +106,11 @@ export default function AdminPatientMetabolicMapPrint() {
 
       // Персональные рабочие копии схем этого пациента из map_schemas.
       if (m?.id) {
-        const { data: sch } = await (supabase as any)
+        const { data: sch, error: loadErr1 } = await (supabase as any)
           .from("map_schemas")
           .select("pathway_code, scene")
           .eq("map_id", m.id);
+        if (loadErr1) reportLoadError("map_schemas", loadErr1);
         const map = new Map<string, SceneJson>();
         for (const row of (sch || []) as Array<{ pathway_code: string; scene: SceneJson }>) {
           if (row?.pathway_code && row?.scene) map.set(row.pathway_code, row.scene);
@@ -116,7 +119,7 @@ export default function AdminPatientMetabolicMapPrint() {
       }
 
       if (m?.id) {
-        const [{ data: f }, { data: r }] = await Promise.all([
+        const [{ data: f, error: allErr2_1 }, { data: r, error: allErr2_2 }] = await Promise.all([
           (supabase as any)
             .from("map_findings")
             .select("id, pathway_id, node_id, severity, label, detail, source_ref")
@@ -131,6 +134,7 @@ export default function AdminPatientMetabolicMapPrint() {
             .order("priority", { ascending: false })
             .order("evidence_level", { ascending: false }),
         ]);
+        { const allErr2 = allErr2_1 || allErr2_2; if (allErr2) reportLoadError("map_findings", allErr2); }
         setFindings((f as Finding[]) || []);
         setRecs((r as any[]) || []);
       }

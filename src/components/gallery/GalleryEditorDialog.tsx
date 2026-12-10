@@ -28,6 +28,7 @@ import {
   GalleryKind, GALLERY_KINDS, GALLERY_KIND_OPTIONS, KIND_SEGMENT_RE,
   galleryUploadFormat, isSupportedGalleryImage, processImageByKind,
 } from "./galleryKinds";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 const ImageAnnotator = lazy(() => import("@/components/annotations/ImageAnnotator"));
 
@@ -351,7 +352,8 @@ export default function GalleryEditorDialog({
       if (error) {
         toast.error(`Не удалось подготовить новое имя изображения: ${error.message}`);
         if (copied.length) {
-          await supabase.storage.from(bucket).remove(copied.map((name) => `${folder}/${name}`));
+          const { error: loadErr1 } = await supabase.storage.from(bucket).remove(copied.map((name) => `${folder}/${name}`));
+          if (loadErr1) reportLoadError("данные", loadErr1, { write: true });
         }
         return;
       }

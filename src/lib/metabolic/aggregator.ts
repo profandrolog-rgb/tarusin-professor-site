@@ -20,6 +20,7 @@ import {
   type PatientCtx,
   type ReferenceRow,
 } from "@/lib/metabolic/referenceResolver";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 export type Severity = "norm" | "mild" | "moderate" | "severe" | "no_data";
 
@@ -298,7 +299,7 @@ export async function runAggregation(opts: RunOptions): Promise<AggregationResul
   }
 
   // 1. загружаем пути с правилами + пол/возраст пациента для фильтра
-  const [{ data: pwRows, error: pwErr }, { data: patientRow }, { data: latestAnthro }] = await Promise.all([
+  const [{ data: pwRows, error: pwErr }, { data: patientRow, error: allErr1_1 }, { data: latestAnthro, error: allErr1_2 }] = await Promise.all([
     (supabase as any).from("pathways").select("id, slug, name, sex, rules").eq("is_active", true),
     (supabase as any).from("patients").select("sex, birth_date").eq("id", patientId).maybeSingle(),
     (supabase as any).from("anthropometry_measurements")
@@ -308,6 +309,7 @@ export async function runAggregation(opts: RunOptions): Promise<AggregationResul
       .limit(1)
       .maybeSingle(),
   ]);
+  { const allErr1 = allErr1_1 || allErr1_2; if (allErr1) reportLoadError("pathways", allErr1); }
   if (pwErr) throw pwErr;
   const patientSex = (patientRow?.sex === "M" || patientRow?.sex === "F") ? patientRow.sex : null;
   const ageYears = calcAgeYears(patientRow?.birth_date || null);
@@ -325,24 +327,26 @@ export async function runAggregation(opts: RunOptions): Promise<AggregationResul
   let cyclePhase: PatientCtx["cyclePhase"] = null;
   let reproStatus: PatientCtx["reproStatus"] = null;
   if (visitId) {
-    const { data: v } = await supabase
+    const { data: v, error: loadErr1 } = await supabase
       .from("patient_visits")
       .select("visit_date, protocol_data")
       .eq("id", visitId)
       .maybeSingle();
+    if (loadErr1) reportLoadError("patient_visits", loadErr1);
     visitDate = (v?.visit_date as string | undefined) || null;
     const ctx = deriveCycleContext((v as any)?.protocol_data);
     cyclePhase = ctx.cyclePhase;
     reproStatus = ctx.reproStatus;
   } else if (patientSex === "F") {
     // Без явного визита берём контекст цикла из самого свежего визита пациентки.
-    const { data: vLatest } = await supabase
+    const { data: vLatest, error: loadErr2 } = await supabase
       .from("patient_visits")
       .select("visit_date, protocol_data")
       .eq("patient_id", patientId)
       .order("visit_date", { ascending: false })
       .limit(1)
       .maybeSingle();
+    if (loadErr2) reportLoadError("patient_visits", loadErr2);
     const ctx = deriveCycleContext((vLatest as any)?.protocol_data);
     cyclePhase = ctx.cyclePhase;
     reproStatus = ctx.reproStatus;
@@ -377,10 +381,11 @@ export async function runAggregation(opts: RunOptions): Promise<AggregationResul
   // «Каталожный код» = синоним, похожий на код правила (ASCII, uppercase, до 12 символов).
   // Если такого нет — fallback на short_name/name. Это позволяет ГСПГ → SHBG,
   // Общий тестостерон → TESTO и т.п.
-  const { data: catRows } = await (supabase as any)
+  const { data: catRows, error: loadErr3 } = await (supabase as any)
     .from("lab_tests_catalog")
     .select("short_name, name, synonyms")
     .eq("is_active", true);
+  if (loadErr3) reportLoadError("lab_tests_catalog", loadErr3);
   const asciiCodeRe = /^[A-Z0-9_]{2,12}$/;
   type CatEntry = { code: string; keys: string[]; tokens: string[][] };
   const catEntries: CatEntry[] = [];

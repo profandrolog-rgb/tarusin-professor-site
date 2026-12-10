@@ -10,6 +10,7 @@ import {
   calculatePlanCost, formatRub, type CostCatalog, type CostItemInput,
 } from "@/lib/treatment/cost";
 import type { PlanItem } from "@/components/treatment/PlanItemRow";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Props {
   items: PlanItem[];
@@ -32,10 +33,11 @@ export function PlanCostBlock({ items, durationDays, mode, showInPrint, onShowIn
   useEffect(() => {
     if (catalogIds.length === 0) { setCatalogMap(new Map()); return; }
     (async () => {
-      const { data } = await supabase
+      const { data, error: loadErr1 } = await supabase
         .from("treatment_catalog")
         .select("id, price_override, pack_size_num, units_per_dose_num, patient_info, price_auto, price_auto_updated_at, price_updated_at, price_source_preference")
         .in("id", catalogIds);
+      if (loadErr1) reportLoadError("treatment_catalog", loadErr1);
       const m = new Map<string, CostCatalog>();
       (data || []).forEach((r: any) => m.set(r.id, r));
       setCatalogMap(m);

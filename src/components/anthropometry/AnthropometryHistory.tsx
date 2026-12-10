@@ -15,6 +15,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Props {
   patientId: string;
@@ -27,11 +28,12 @@ export function AnthropometryHistory({ patientId }: Props) {
 
   const fetchMeasurements = async () => {
     setLoading(true);
-    const { data } = await supabase
+    const { data, error: loadErr1 } = await supabase
       .from("anthropometry_measurements")
       .select("*")
       .eq("patient_id", patientId)
       .order("measurement_date", { ascending: false });
+    if (loadErr1) reportLoadError("anthropometry_measurements", loadErr1);
     setMeasurements(data || []);
     setLoading(false);
   };

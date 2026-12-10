@@ -65,6 +65,7 @@ import { UnaccountedLabsList } from "@/components/metabolic/UnaccountedLabsList"
 import { computeMappingStats } from "@/lib/metabolic/mappingStats";
 import { normalizeSeverity, severityRank } from "@/lib/metabolic/severityColors";
 import { severityFromRange } from "@/lib/metabolic/referenceResolver";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 
 type Patient = { id: string; full_name: string; birth_date: string | null; history_number: string | null; share_simple_only?: boolean; sex?: "M" | "F" | null };
@@ -199,10 +200,11 @@ export default function AdminPatientMetabolicMap() {
   useEffect(() => { fetchPathwaySeverityTexts().then(setSeverityTexts); }, []);
   useEffect(() => {
     (async () => {
-      const { data } = await (supabase as any)
+      const { data, error: loadErr1 } = await (supabase as any)
         .from("lab_tests_catalog")
         .select("short_name, name, synonyms")
         .eq("is_active", true);
+      if (loadErr1) reportLoadError("lab_tests_catalog", loadErr1);
       setCatalogRows((data as CatalogRow[]) || []);
     })();
   }, []);
@@ -216,7 +218,7 @@ export default function AdminPatientMetabolicMap() {
   const reload = useCallback(async () => {
     if (!id) return;
     setBusy(true);
-    const [{ data: p }, { data: pw }, { data: m }, { data: vs }] = await Promise.all([
+    const [{ data: p, error: allErr1_1 }, { data: pw, error: allErr1_2 }, { data: m, error: allErr1_3 }, { data: vs, error: allErr1_4 }] = await Promise.all([
       supabase.from("patients").select("id, full_name, birth_date, history_number, share_simple_only, sex").eq("id", id).maybeSingle(),
       (supabase as any).from("pathways").select("id, slug, name, description, nodes, edges, svg_scene, group, group_order, consequences, sex, rules").eq("is_active", true).order("group_order").order("name"),
       (supabase as any)
@@ -230,6 +232,7 @@ export default function AdminPatientMetabolicMap() {
         .eq("patient_id", id)
         .order("visit_date", { ascending: false }),
     ]);
+    { const allErr1 = allErr1_1 || allErr1_2 || allErr1_3 || allErr1_4; if (allErr1) reportLoadError("patients", allErr1); }
     setPatient(p as any);
     // Фильтр путей по полу пациента: pathways.sex = пол ИЛИ sex IS NULL.
     // Пол не указан → показываем только общие пути; половые прячем.
@@ -251,10 +254,11 @@ export default function AdminPatientMetabolicMap() {
     // Персональные рабочие копии схем этого пациента (map_schemas).
     // Шаблоны в pathway_schemas остаются нетронутыми и общими для всех.
     if (m?.id) {
-      const { data: sch } = await (supabase as any)
+      const { data: sch, error: loadErr2 } = await (supabase as any)
         .from("map_schemas")
         .select("pathway_code, scene")
         .eq("map_id", m.id);
+      if (loadErr2) reportLoadError("map_schemas", loadErr2);
       const map = new Map<string, SceneJson>();
       for (const row of (sch || []) as Array<{ pathway_code: string; scene: SceneJson }>) {
         if (row?.pathway_code && row?.scene) map.set(row.pathway_code, row.scene);
@@ -265,7 +269,7 @@ export default function AdminPatientMetabolicMap() {
     }
 
     if (m?.id) {
-      const [{ data: f }, { data: r }] = await Promise.all([
+      const [{ data: f, error: allErr2_1 }, { data: r, error: allErr2_2 }] = await Promise.all([
         (supabase as any)
           .from("map_findings")
           .select("id, pathway_id, node_id, severity, label, detail, source_ref, created_at")
@@ -280,6 +284,7 @@ export default function AdminPatientMetabolicMap() {
           .order("priority", { ascending: false })
           .order("evidence_level", { ascending: false }),
       ]);
+      { const allErr2 = allErr2_1 || allErr2_2; if (allErr2) reportLoadError("map_findings", allErr2); }
       setFindings((f as any) || []);
       setRecs((r as any) || []);
     } else {
@@ -288,11 +293,12 @@ export default function AdminPatientMetabolicMap() {
     }
 
     // Лабораторные значения пациента — для подписи узлов SVG значениями (норма + отклонения).
-    const { data: lr } = await (supabase as any)
+    const { data: lr, error: loadErr3 } = await (supabase as any)
       .from("lab_results")
       .select("id, test_name, test_code, value, unit, reference_min, reference_max, test_date")
       .eq("patient_id", id)
       .order("test_date", { ascending: false, nullsFirst: false });
+    if (loadErr3) reportLoadError("lab_results", loadErr3);
     setLabRows(((lr as any[]) || []).map((r) => ({ id: r.id, test_name: r.test_name, test_code: r.test_code, value: r.value, unit: r.unit, reference_min: r.reference_min, reference_max: r.reference_max, test_date: r.test_date })));
     setBusy(false);
   }, [id]);
@@ -346,8 +352,9 @@ export default function AdminPatientMetabolicMap() {
       let status: any = null;
       while (Date.now() < deadline) {
         await new Promise((r) => setTimeout(r, 4000));
-        const { data: row } = await (supabase as any)
+        const { data: row, error: loadErr4 } = await (supabase as any)
           .from("metabolic_maps").select("meta").eq("id", mapId).maybeSingle();
+        if (loadErr4) reportLoadError("metabolic_maps", loadErr4);
         const st = (row as any)?.meta?.ai_status;
         if (st && (!runId || st.run_id === runId) && st.state !== "running") { status = st; break; }
       }

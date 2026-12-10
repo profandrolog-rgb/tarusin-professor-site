@@ -19,6 +19,7 @@ import { PatientSelect } from "@/components/prescriptions/PatientSelect";
 import { pushRxBatch, type ParsedRxItem } from "@/lib/protocolBridge";
 import { format, parseISO } from "date-fns";
 import { ru } from "date-fns/locale";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 const POTENCY_OPTIONS = ["6C", "12C", "30C", "200C", "1M", "10M", "50M", "CM", "LM1", "LM2", "LM3", "LM6"];
 const DEFAULT_PRESCRIBE = { prescribe: false, potency: "30C", frequency: "1 раз в день", duration: "14 дней", quantity: 10 };
@@ -286,11 +287,12 @@ export default function AdminRepertoryByComplaint() {
     setRepTitle(data.title || "");
     setSavedId(data.id);
     if (data.patient_id) {
-      const { data: p } = await supabase
+      const { data: p, error: loadErr1 } = await supabase
         .from("patients")
         .select("id, full_name, birth_date")
         .eq("id", data.patient_id)
         .maybeSingle();
+      if (loadErr1) reportLoadError("patients", loadErr1);
       if (p) setPatient(p as Patient);
     } else {
       setPatient(null);
@@ -436,11 +438,12 @@ export default function AdminRepertoryByComplaint() {
     let cancelled = false;
     (async () => {
       const fetchRows = async () => {
-        const { data } = await supabase
+        const { data, error: loadErr2 } = await supabase
           .from("materia_medica_sections")
           .select("remedy_id, heading, body, body_ru, source_url")
           .in("remedy_id", top5)
           .eq("source", "boericke");
+        if (loadErr2) reportLoadError("materia_medica_sections", loadErr2);
         const grouped: Record<string, { heading: string; body: string; body_ru: string | null; source_url: string | null }[]> = {};
         (data || []).forEach((row: any) => {
           (grouped[row.remedy_id] ||= []).push({ heading: row.heading, body: row.body, body_ru: row.body_ru, source_url: row.source_url });
@@ -453,7 +456,8 @@ export default function AdminRepertoryByComplaint() {
       const needsTranslation = first.data.some((r: any) => !r.body_ru);
       if (needsTranslation) {
         try {
-          await supabase.functions.invoke("translate-mm-sections", { body: { remedy_ids: top5 } });
+          const { error: loadErr3 } = await supabase.functions.invoke("translate-mm-sections", { body: { remedy_ids: top5 } });
+          if (loadErr3) reportLoadError("translate-mm-sections", loadErr3, { write: true });
           if (cancelled) return;
           const second = await fetchRows();
           if (!cancelled) setMmSections(second.grouped);

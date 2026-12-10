@@ -13,6 +13,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetFooter } from "@/com
 import { ArrowLeft, Plus, Loader2, Pencil, RefreshCw, Bot, FlaskConical, ExternalLink } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { formatRub, priceFreshness } from "@/lib/treatment/cost";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface PriceSource { source: string; url: string; price: number; fetched_at: string }
 
@@ -61,11 +62,12 @@ export default function AdminLabTestsCatalog() {
 
   const load = async () => {
     setBusy(true);
-    const { data } = await supabase
+    const { data, error: loadErr1 } = await supabase
       .from("lab_tests_catalog")
       .select("id, name, short_name, category, unit, ref_range_male, is_active, notes, kdl_slug, price_avg, price_auto, price_auto_updated_at, price_auto_sources")
       .order("category", { nullsFirst: true })
       .order("name");
+    if (loadErr1) reportLoadError("lab_tests_catalog", loadErr1);
     setRows((data as any) || []);
     setBusy(false);
   };
@@ -83,7 +85,8 @@ export default function AdminLabTestsCatalog() {
         toast({ title: "Цена обновлена", description: `${formatRub(r.price)} · источников: ${r.sources?.length || 0}` });
         await load();
         if (draft.id === id) {
-          const { data: fresh } = await supabase.from("lab_tests_catalog").select("*").eq("id", id).single();
+          const { data: fresh, error: loadErr2 } = await supabase.from("lab_tests_catalog").select("*").eq("id", id).single();
+          if (loadErr2) reportLoadError("lab_tests_catalog", loadErr2);
           if (fresh) setDraft(fresh as any);
         }
       } else {

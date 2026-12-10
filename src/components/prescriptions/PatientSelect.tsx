@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { Loader2, Plus, Search } from "lucide-react";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Patient {
   id: string;
@@ -83,7 +84,7 @@ export function PatientSelect({ selectedPatient, onSelect }: PatientSelectProps)
     // Fallback: если RLS-select после insert вернул пусто — ищем по ФИО+ДР
     let patient = data as Patient | null;
     if (!patient) {
-      const { data: found } = await supabase
+      const { data: found, error: loadErr1 } = await supabase
         .from("patients")
         .select("id, full_name, birth_date")
         .eq("full_name", newName.trim())
@@ -91,6 +92,7 @@ export function PatientSelect({ selectedPatient, onSelect }: PatientSelectProps)
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
+      if (loadErr1) reportLoadError("patients", loadErr1);
       patient = (found as Patient | null) ?? null;
     }
     if (!patient) {

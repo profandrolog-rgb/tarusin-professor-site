@@ -15,6 +15,7 @@ import { ru } from "date-fns/locale";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import ChecklistBuilder from "@/components/admin/ChecklistBuilder";
 import { CHECKLIST_LEVELS } from "@/data/checklists/levels";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 const LEVEL_COLORS: Record<string, string> = Object.fromEntries(CHECKLIST_LEVELS.map(l => [l.v, l.color]));
 const LEVEL_LABELS: Record<string, string> = Object.fromEntries(CHECKLIST_LEVELS.map(l => [l.v, l.label]));
@@ -117,7 +118,8 @@ const AdminSelfCheck = () => {
   const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
 
   const handleDelete = async (id: string) => {
-    await supabase.from("checklist_responses").delete().eq("id", id);
+    const { error: loadErr1 } = await supabase.from("checklist_responses").delete().eq("id", id);
+    if (loadErr1) reportLoadError("checklist_responses", loadErr1, { write: true });
     setData(prev => prev.filter(r => r.id !== id));
     setSelectedRow(null);
   };

@@ -13,6 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { setActiveContext, clearActiveContextIfMatches } from "@/lib/protocolBridge";
 import { useProtocolFragmentReceiver } from "@/hooks/useProtocolFragmentReceiver";
 import PdfBatchUpload from "@/components/medical/PdfBatchUpload";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 const statusLabels: Record<string, { label: string; color: string }> = {
   draft: { label: "Черновик", color: "bg-muted text-muted-foreground" },
@@ -103,7 +104,8 @@ const AdminConsultations = () => {
   });
 
   const getDocUrl = async (path: string) => {
-    const { data } = await supabase.storage.from("patient-documents").createSignedUrl(path, 3600);
+    const { data, error: loadErr1 } = await supabase.storage.from("patient-documents").createSignedUrl(path, 3600);
+    if (loadErr1) reportLoadError("patient-documents", loadErr1);
     return data?.signedUrl;
   };
 
@@ -123,13 +125,14 @@ const AdminConsultations = () => {
 
       if (error) throw error;
 
-      await supabase
+      const { error: loadErr2 } = await supabase
         .from("consultation_rounds")
         .update({
           ai_assessment: data.assessment,
           ai_assessment_date: new Date().toISOString(),
         })
         .eq("id", roundId);
+      if (loadErr2) reportLoadError("consultation_rounds", loadErr2, { write: true });
 
       qc.invalidateQueries({ queryKey: ["admin-rounds"] });
       toast({ title: "ИИ-анализ завершён" });
@@ -141,13 +144,15 @@ const AdminConsultations = () => {
   };
 
   const updateRound = async (roundId: string, fields: Record<string, any>) => {
-    await supabase.from("consultation_rounds").update(fields as any).eq("id", roundId);
+    const { error: loadErr3 } = await supabase.from("consultation_rounds").update(fields as any).eq("id", roundId);
+    if (loadErr3) reportLoadError("consultation_rounds", loadErr3, { write: true });
     qc.invalidateQueries({ queryKey: ["admin-rounds"] });
   };
 
   const updateCaseStatus = async (status: string) => {
     if (!selectedId) return;
-    await supabase.from("consultation_cases").update({ status }).eq("id", selectedId);
+    const { error: loadErr4 } = await supabase.from("consultation_cases").update({ status }).eq("id", selectedId);
+    if (loadErr4) reportLoadError("consultation_cases", loadErr4, { write: true });
     qc.invalidateQueries({ queryKey: ["admin-consultations"] });
     toast({ title: `Статус: ${statusLabels[status]?.label || status}` });
   };

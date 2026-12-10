@@ -10,6 +10,7 @@ import { SECTIONS, TreatmentCategory } from "@/components/treatment/sections";
 import { calculatePlanCost, formatRub, latestPriceDate, type CostCatalog, type CostItemInput } from "@/lib/treatment/cost";
 import { fetchIrtForCatalogIds, formatIrtPointLine, type IrtCatalogMap } from "@/lib/treatment/acupunctureExpand";
 import { WritePrescriptionsButton } from "@/components/treatment/WritePrescriptionsButton";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 
 interface PlanItemDB {
@@ -149,13 +150,16 @@ export default function TreatmentPlanPrint() {
 
   useEffect(() => {
     (async () => {
-      const { data: p } = await supabase.from("treatment_plans")
+      const { data: p, error: loadErr1 } = await supabase.from("treatment_plans")
         .select("id, issued_at, duration_days, diagnosis_short, clinical_summary, status, mode, course_number, show_cost_in_print, lab_control_enabled, is_public, public_hash, patient:patients(id, full_name, birth_date)")
         .eq("id", id!).maybeSingle();
-      const { data: rows } = await supabase.from("treatment_plan_items")
+      if (loadErr1) reportLoadError("treatment_plans", loadErr1);
+      const { data: rows, error: loadErr2 } = await supabase.from("treatment_plan_items")
         .select("*").eq("plan_id", id!).order("section_category").order("order_index");
-      const { data: lc } = await supabase.from("treatment_plan_lab_control" as any)
+      if (loadErr2) reportLoadError("treatment_plan_items", loadErr2);
+      const { data: lc, error: loadErr3 } = await supabase.from("treatment_plan_lab_control" as any)
         .select("*").eq("plan_id", id!).order("order_index");
+      if (loadErr3) reportLoadError("treatment_plan_lab_control", loadErr3);
 
       const planItems = (rows as any[]) || [];
       const lcRows = (lc as any[]) || [];
@@ -164,10 +168,11 @@ export default function TreatmentPlanPrint() {
       const allTestIds = new Set<string>();
       lcRows.forEach(r => (r.test_ids || []).forEach((tid: string) => allTestIds.add(tid)));
       if (allTestIds.size) {
-        const { data: lt } = await supabase
+        const { data: lt, error: loadErr4 } = await supabase
           .from("lab_tests_catalog")
           .select("id, name, short_name")
           .in("id", Array.from(allTestIds));
+        if (loadErr4) reportLoadError("lab_tests_catalog", loadErr4);
         const m = new Map<string, LabTest>();
         (lt || []).forEach((t: any) => m.set(t.id, t));
         setLabTestsMap(m);
@@ -176,10 +181,11 @@ export default function TreatmentPlanPrint() {
       // Catalog pricing (only for items that have a catalog_id)
       const catIds = Array.from(new Set(planItems.map(i => i.catalog_id).filter(Boolean) as string[]));
       if (catIds.length) {
-        const { data: cat } = await supabase
+        const { data: cat, error: loadErr5 } = await supabase
           .from("treatment_catalog")
           .select("id, price_override, pack_size_num, units_per_dose_num, patient_info, price_auto, price_auto_updated_at, price_updated_at, price_source_preference")
           .in("id", catIds);
+        if (loadErr5) reportLoadError("treatment_catalog", loadErr5);
         const m = new Map<string, CostCatalog>();
         (cat || []).forEach((c: any) => m.set(c.id, c));
         setCatalogMap(m);
@@ -192,7 +198,8 @@ export default function TreatmentPlanPrint() {
       setItems(planItems);
       setLabControl(lcRows);
       setBusy(false);
-      await supabase.from("treatment_plans").update({ print_count: ((p as any)?.print_count ?? 0) + 1 } as any).eq("id", id!);
+      const { error: loadErr6 } = await supabase.from("treatment_plans").update({ print_count: ((p as any)?.print_count ?? 0) + 1 } as any).eq("id", id!);
+      if (loadErr6) reportLoadError("treatment_plans", loadErr6, { write: true });
 
       if ((p as any)?.is_public && (p as any)?.public_hash) {
         try {

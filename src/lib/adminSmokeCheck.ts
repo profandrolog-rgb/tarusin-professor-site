@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 /**
  * Каждая проверка — быстрый запрос к таблице, которую использует раздел админки.
@@ -101,7 +102,7 @@ export async function runAdminSmokeCheck(opts: {
 
   // Пишем в журнал одним батчем
   try {
-    await supabase.from("admin_smoke_checks").insert(
+    const { error: loadErr1 } = await supabase.from("admin_smoke_checks").insert(
       results.map((r) => ({
         deploy_id: opts.deployId ?? null,
         deploy_status: opts.deployStatus ?? null,
@@ -113,6 +114,7 @@ export async function runAdminSmokeCheck(opts: {
         triggered_by: opts.userId ?? null,
       })),
     );
+    if (loadErr1) reportLoadError("admin_smoke_checks", loadErr1, { write: true });
   } catch (e) {
     console.error("smoke check log write failed", e);
   }

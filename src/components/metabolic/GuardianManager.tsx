@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, UserPlus, Trash2 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 type Guardian = { id: string; user_id: string; relation: string | null; created_at: string };
 
@@ -31,10 +32,11 @@ export function GuardianManager({
 
   const load = async () => {
     setBusy(true);
-    const { data } = await (supabase as any)
+    const { data, error: loadErr1 } = await (supabase as any)
       .from("patient_guardians")
       .select("id, user_id, relation, created_at")
       .eq("patient_id", patientId);
+    if (loadErr1) reportLoadError("patient_guardians", loadErr1);
     setGuardians((data as any) || []);
     setBusy(false);
   };
@@ -48,11 +50,12 @@ export function GuardianManager({
     setSaving(true);
     try {
       // Ищем пользователя по email через профили (если такое есть)
-      const { data: profile } = await (supabase as any)
+      const { data: profile, error: loadErr2 } = await (supabase as any)
         .from("profiles")
         .select("id, email")
         .eq("email", email.trim())
         .maybeSingle();
+      if (loadErr2) reportLoadError("profiles", loadErr2);
       if (!profile?.id) {
         toast({
           title: "Пользователь не найден",

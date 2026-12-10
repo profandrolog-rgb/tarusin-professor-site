@@ -1,6 +1,7 @@
 import { Outlet, useLocation, useNavigation } from "react-router-dom";
 import { Suspense, useEffect, useRef } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { reportLoadError } from "@/lib/reportLoadError";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -16,6 +17,16 @@ import { scheduleBackendKeepAlive } from "@/lib/backendKeepAlive";
 import { createSiteMetricsTracker, installSiteLinkTracking } from "@/lib/siteMetrics";
 
 const queryClient = new QueryClient({
+  // Любой список, который не загрузился после повторов, сообщает об этом вместо
+  // молчаливой пустоты. Фоновые обновления уже показанных данных не шумят;
+  // экраны со своей плашкой «Повторить» ставят meta: { silentError: true }.
+  queryCache: new QueryCache({
+    onError: (error, query) => {
+      if (query.meta?.silentError || query.state.data !== undefined) return;
+      const key = Array.isArray(query.queryKey) ? String(query.queryKey[0] ?? "данные") : "данные";
+      reportLoadError(key, error);
+    },
+  }),
   defaultOptions: {
     queries: {
       staleTime: 1000 * 60 * 5,

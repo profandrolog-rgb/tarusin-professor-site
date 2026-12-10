@@ -13,6 +13,7 @@ import PageMeta from "@/components/PageMeta";
 import ConsultationForm from "@/components/consultation/ConsultationForm";
 import ConsultationTimeline from "@/components/consultation/ConsultationTimeline";
 import AddRoundForm from "@/components/consultation/AddRoundForm";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 const statusLabels: Record<string, { en: string; ru: string; color: string }> = {
   draft: { en: "Draft", ru: "Черновик", color: "bg-muted text-muted-foreground" },
@@ -76,20 +77,22 @@ const PatientPortal = () => {
 
   const handleAcknowledge = async () => {
     if (!selectedCaseId) return;
-    await supabase
+    const { error: loadErr1 } = await supabase
       .from("consultation_cases")
       .update({ status: "acknowledged", patient_acknowledged_at: new Date().toISOString() })
       .eq("id", selectedCaseId);
+    if (loadErr1) reportLoadError("consultation_cases", loadErr1, { write: true });
     qc.invalidateQueries({ queryKey: ["my-consultations"] });
     toast({ title: isEn ? "Acknowledged" : "Ознакомление подтверждено" });
   };
 
   const handleNextStep = async (step: string) => {
     if (!selectedCaseId) return;
-    await supabase
+    const { error: loadErr2 } = await supabase
       .from("consultation_cases")
       .update({ patient_next_step: step, status: "closed" })
       .eq("id", selectedCaseId);
+    if (loadErr2) reportLoadError("consultation_cases", loadErr2, { write: true });
     qc.invalidateQueries({ queryKey: ["my-consultations"] });
     toast({
       title: isEn

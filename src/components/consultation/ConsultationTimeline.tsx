@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FileText, Download, CheckCircle2, Clock, AlertCircle, MessageCircle } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface ConsultationTimelineProps {
   caseId: string;
@@ -61,7 +62,8 @@ export default function ConsultationTimeline({
   });
 
   const getDocUrl = async (path: string) => {
-    const { data } = await supabase.storage.from("patient-documents").createSignedUrl(path, 3600);
+    const { data, error: loadErr1 } = await supabase.storage.from("patient-documents").createSignedUrl(path, 3600);
+    if (loadErr1) reportLoadError("patient-documents", loadErr1);
     return data?.signedUrl;
   };
 

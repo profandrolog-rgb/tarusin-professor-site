@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Lead {
   id: string;
@@ -43,11 +44,12 @@ const MaterialLeadsDialog = ({ materialId, materialTitle }: Props) => {
     if (!open) return;
     setLoading(true);
     (async () => {
-      const { data } = await supabase
+      const { data, error: loadErr1 } = await supabase
         .from("parents_material_leads" as any)
         .select("id, name, email, phone, created_at, user_agent, referrer")
         .eq("material_id", materialId)
         .order("created_at", { ascending: false });
+      if (loadErr1) reportLoadError("parents_material_leads", loadErr1);
       setLeads((data as unknown as Lead[]) ?? []);
       setLoading(false);
     })();

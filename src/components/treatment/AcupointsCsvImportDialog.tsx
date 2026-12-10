@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Loader2, Upload, FileSpreadsheet, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { parseCsv } from "@/lib/treatmentCsv";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 // Supported v9 columns (semicolon-delimited). Required: who_code.
 // Optional: meridian_code (resolved -> meridian_id), pinyin, chinese, name_ru,
@@ -102,14 +103,16 @@ export function AcupointsCsvImportDialog({ open, onOpenChange, onComplete }: Pro
       const codes = Array.from(new Set(valid.map(r => r.meridian_code).filter(Boolean) as string[]));
       const meridianMap = new Map<string, string>();
       if (codes.length) {
-        const { data: mers } = await supabase.from("acupoint_meridians").select("id, code").in("code", codes);
+        const { data: mers, error: loadErr1 } = await supabase.from("acupoint_meridians").select("id, code").in("code", codes);
+        if (loadErr1) reportLoadError("acupoint_meridians", loadErr1);
         (mers || []).forEach((m: any) => meridianMap.set(m.code, m.id));
       }
       // Existing who_codes
       const allCodes = valid.map(r => r.payload.who_code as string);
       const existing = new Set<string>();
       if (allCodes.length) {
-        const { data: ex } = await supabase.from("acupoints").select("who_code").in("who_code", allCodes);
+        const { data: ex, error: loadErr2 } = await supabase.from("acupoints").select("who_code").in("who_code", allCodes);
+        if (loadErr2) reportLoadError("acupoints", loadErr2);
         (ex || []).forEach((e: any) => existing.add(e.who_code));
       }
       for (const r of valid) {

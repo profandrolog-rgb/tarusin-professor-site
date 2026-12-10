@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Loader2, Upload, FileText, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface AddRoundFormProps {
   caseId: string;
@@ -53,17 +54,19 @@ export default function AddRoundForm({ caseId, userId, nextRoundNumber, isEn, on
         const filePath = `${userId}/${caseId}/${Date.now()}_${file.name}`;
         const { error: upErr } = await supabase.storage.from("patient-documents").upload(filePath, file);
         if (upErr) continue;
-        await supabase.from("consultation_documents").insert({
+        const { error: loadErr1 } = await supabase.from("consultation_documents").insert({
           round_id: round.id,
           user_id: userId,
           file_name: file.name,
           file_path: filePath,
           file_type: file.type,
         });
+        if (loadErr1) reportLoadError("consultation_documents", loadErr1, { write: true });
       }
 
       // Reopen case
-      await supabase.from("consultation_cases").update({ status: "submitted" }).eq("id", caseId);
+      const { error: loadErr2 } = await supabase.from("consultation_cases").update({ status: "submitted" }).eq("id", caseId);
+      if (loadErr2) reportLoadError("consultation_cases", loadErr2, { write: true });
 
       toast({ title: isEn ? "New round submitted!" : "Новое обращение отправлено!" });
       onCreated();

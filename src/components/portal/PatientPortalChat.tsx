@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Send, Bot, User, Loader2 } from "lucide-react";
 import { ChatMarkdown } from "@/components/cabinet/ChatMarkdown";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 type Msg = { role: "user" | "assistant"; content: string };
 
@@ -49,11 +50,12 @@ const PatientPortalChat = ({ userId, isEn }: PatientPortalChatProps) => {
   }, [messages]);
 
   const saveMessage = async (role: string, content: string) => {
-    await supabase.from("patient_chat_messages").insert({
+    const { error: loadErr1 } = await supabase.from("patient_chat_messages").insert({
       user_id: userId,
       role,
       content,
     });
+    if (loadErr1) reportLoadError("patient_chat_messages", loadErr1, { write: true });
   };
 
   const sendMessage = useCallback(async (text: string) => {

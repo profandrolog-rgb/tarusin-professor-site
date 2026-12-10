@@ -3,6 +3,7 @@
 
 import { supabase } from "@/integrations/supabase/client";
 import { PRIMARY_BASE } from "@/lib/backendEndpoints";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 // Понятное сообщение вместо внутреннего AbortError «замка» сессии.
 const LOCKED_SESSION_HINT =
@@ -101,7 +102,8 @@ export async function runSystemReadinessCheck(): Promise<ReadinessReport> {
         .from("patient-lab-docs")
         .upload(path, new Blob(["ok"], { type: "text/plain" }), { upsert: true });
       if (error) throw new Error(humanizeAbort(error.message));
-      await supabase.storage.from("patient-lab-docs").remove([path]);
+      const { error: loadErr1 } = await supabase.storage.from("patient-lab-docs").remove([path]);
+      if (loadErr1) reportLoadError("patient-lab-docs", loadErr1, { write: true });
     }),
   );
 

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Loader2, Sparkles, Trash2 } from "lucide-react";
 import { QuoteContextMenu } from "@/components/common/QuoteContextMenu";
 import type { IndexResult } from "@/lib/metabolic/metaIndices";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Group { title: string; indices?: string[]; assessment: string; actions?: string }
 
@@ -22,11 +23,12 @@ export default function IndicesInterpretation({ patientId, indices, patientSex }
 
   useEffect(() => {
     (async () => {
-      const { data } = await (supabase as any)
+      const { data, error: loadErr1 } = await (supabase as any)
         .from("metabolic_maps")
         .select("indices_interpretation")
         .eq("patient_id", patientId)
         .maybeSingle();
+      if (loadErr1) reportLoadError("metabolic_maps", loadErr1);
       const p = data?.indices_interpretation;
       if (p?.groups) { setGroups(p.groups); setTs(p.generated_at || null); }
     })();
@@ -76,10 +78,11 @@ export default function IndicesInterpretation({ patientId, indices, patientSex }
               title="Сбросить кэш интерпретации"
               disabled={busy}
               onClick={async () => {
-                await (supabase as any)
+                const { error: loadErr2 } = await (supabase as any)
                   .from("metabolic_maps")
                   .update({ indices_interpretation: null })
                   .eq("patient_id", patientId);
+                if (loadErr2) reportLoadError("metabolic_maps", loadErr2, { write: true });
                 setGroups([]);
                 setTs(null);
                 setErr(null);

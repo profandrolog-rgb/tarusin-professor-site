@@ -11,6 +11,7 @@
  */
 
 import { supabase } from "@/integrations/supabase/client";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 export interface CatalogRow {
   id: string;
@@ -156,28 +157,31 @@ export async function rebuildMapRecommendations({ mapId, patientId }: BuildOptio
   );
 
   // 2) пути (нужны slug'и)
-  const { data: pw } = await (supabase as any)
+  const { data: pw, error: loadErr1 } = await (supabase as any)
     .from("pathways")
     .select("id, slug, name")
     .eq("is_active", true);
+  if (loadErr1) reportLoadError("pathways", loadErr1);
   const pathways = ((pw as PathwayLite[]) || []);
   const pwById = new Map(pathways.map((p) => [p.id, p]));
 
   // 3) пациент — возраст
-  const { data: patient } = await supabase
+  const { data: patient, error: loadErr2 } = await supabase
     .from("patients")
     .select("id, birth_date")
     .eq("id", patientId)
     .maybeSingle();
+  if (loadErr2) reportLoadError("patients", loadErr2);
   const ageYears = yearsBetween((patient as any)?.birth_date || null);
 
   // 4) каталог (только активные; берём mm_targets, если заданы, иначе targets)
-  const { data: cat } = await (supabase as any)
+  const { data: cat, error: loadErr3 } = await (supabase as any)
     .from("treatment_catalog")
     .select(
       "id, name, subcategory, category, targets, contraindications, age_min_years, age_max_years, evidence_level, catalog_priority, default_dose, dose_unit, default_route_label, default_frequency, application_point, is_active, mm_targets, mm_application_point, mm_evidence_level, mm_priority, mm_contraindications",
     )
     .eq("is_active", true);
+  if (loadErr3) reportLoadError("treatment_catalog", loadErr3);
   const evidenceLetterToNum = (v?: string | null) =>
     v ? ({ A: 4, B: 3, C: 2, D: 1 } as Record<string, number>)[v.toUpperCase()] ?? 0 : 0;
   const catalog = (((cat as CatalogRow[]) || []).map((r) => {
