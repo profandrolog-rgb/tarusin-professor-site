@@ -209,22 +209,30 @@ Deno.serve(async (req) => {
 
         const origin = req.headers.get("origin") || "https://tarusin.pro";
 
-        const aiRes = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${OPENROUTER_API_KEY}`,
-            "Content-Type": "application/json",
-            "HTTP-Referer": origin,
-            "X-Title": "Tarusin.pro Rx Normalize",
-          },
-          body: JSON.stringify({
-            model: "google/gemini-2.5-flash",
-            messages: [
-              { role: "system", content: systemPrompt },
-              { role: "user", content: JSON.stringify(payload) },
-            ],
-          }),
-        });
+        // Модели по очереди: если поставщик отключил или не обслуживает модель,
+        // латинизация не останавливается, а переходит к следующей.
+        const RX_MODELS = ["google/gemini-3.8-flash", "google/gemini-3.6-flash", "google/gemini-3-flash-preview", "openai/gpt-5-mini"];
+        let aiRes!: Response;
+        for (const model of RX_MODELS) {
+          aiRes = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${OPENROUTER_API_KEY}`,
+              "Content-Type": "application/json",
+              "HTTP-Referer": origin,
+              "X-Title": "Tarusin.pro Rx Normalize",
+            },
+            body: JSON.stringify({
+              model,
+              messages: [
+                { role: "system", content: systemPrompt },
+                { role: "user", content: JSON.stringify(payload) },
+              ],
+            }),
+          });
+          if (aiRes.ok || aiRes.status === 429 || aiRes.status === 402) break;
+          console.error("AI model failed, trying next", model, aiRes.status);
+        }
 
         if (aiRes.status === 429) return json({ error: "Слишком много запросов, попробуйте позже" }, 429);
         if (aiRes.status === 402) return json({ error: "Необходимо пополнить баланс OpenRouter" }, 402);

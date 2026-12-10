@@ -1,1 +1,3 @@
 - AI requests prepare Storage PDFs server-side via `_shared/inlineStoragePdfs.ts`: own `chat-attachments` files are read by path with the service key (history links expire), small files go as fresh links, large ones are split by pages into cached `<user>/_split/` parts sent as links (inline only when unsplittable), repeats/overflow in older messages become notes — the provider rejects the whole request past its 5 MB download or 8 MB text limit.
+
+- Model ids are checked against the live OpenRouter catalog before use; a single hard-coded model with no fallback stops the feature when the provider retires it (`google/gemini-2.5-flash` was retired on 10.12.2026), so user-facing clinical functions such as `rx-normalize-items` try a short list of models in order.

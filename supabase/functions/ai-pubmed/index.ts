@@ -94,7 +94,7 @@ Deno.serve(async (req) => {
     const retmax = Math.min(50, Math.max(1, Number(filters.retmax) || 10));
     const retstart = Math.max(0, Number(body.retstart) || 0);
     const sort = filters.sort === "pub_date" ? "pub_date" : "relevance";
-    const model = typeof body.model === "string" && body.model ? body.model : "google/gemini-2.5-flash";
+    const model = typeof body.model === "string" && body.model ? body.model : "google/gemini-3.8-flash";
     const systemPrompt = typeof body.system === "string" && body.system.trim() ? body.system : "";
     const skipAnswer = body.skip_answer === true;
     // Optional: caller can pass an explicit English query to skip re-translation (used by "Показать ещё")

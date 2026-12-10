@@ -21,7 +21,7 @@ const corsHeaders = {
 };
 
 // Flash — быстрый дефолт (обычно ≤ 20 с). Про можно передать явно из клиента.
-const DEFAULT_MODEL = "google/gemini-2.5-flash";
+const DEFAULT_MODEL = "google/gemini-3.8-flash";
 
 const SYSTEM_PROMPT = `Ты — клинический интерпретатор метаболической карты.
 Тебе передают ДЕТЕРМИНИРОВАННЫЙ черновик (статусы путей по правилам) и полный контекст
@@ -266,7 +266,7 @@ Deno.serve(async (req) => {
     // --- вызов модели
     const origin = req.headers.get("origin") ?? "https://lovable.app";
     const fallbackModel = Deno.env.get("METABOLIC_BUILD_FALLBACK_MODEL")
-      || (model === "google/gemini-2.5-pro" ? "google/gemini-2.5-flash" : "google/gemini-2.5-pro");
+      || (model === "google/gemini-2.5-pro" ? "google/gemini-3.8-flash" : "google/gemini-2.5-pro");
     let aiResult;
     try {
       aiResult = await callWithFallback({

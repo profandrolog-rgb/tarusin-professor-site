@@ -11,7 +11,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const MODEL = Deno.env.get("METABOLIC_INDICES_MODEL") || "google/gemini-2.5-flash";
+const MODEL = Deno.env.get("METABOLIC_INDICES_MODEL") || "google/gemini-3.8-flash";
 
 async function sha256Hex(s: string) {
   const buf = new TextEncoder().encode(s);
