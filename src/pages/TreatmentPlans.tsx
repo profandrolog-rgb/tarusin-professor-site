@@ -19,6 +19,7 @@ import type { DateRange } from "react-day-picker";
 import { parseSearchQuery } from "@/lib/treatment/searchParser";
 import { toast } from "sonner";
 import DOMPurify from "dompurify";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface PlanRow {
   id: string;
@@ -105,11 +106,12 @@ export default function TreatmentPlans() {
   useEffect(() => {
     (async () => {
       setBusy(true);
-      const { data } = await supabase
+      const { data, error: loadErr1 } = await supabase
         .from("treatment_plans")
         .select("id, issued_at, diagnosis_short, duration_days, status, mode, course_number, patient:patients(id, full_name), items:treatment_plan_items(count)")
         .order("issued_at", { ascending: false })
         .limit(200);
+      if (loadErr1) reportLoadError("treatment_plans", loadErr1);
       const mapped = (data || []).map((r: any) => ({
         ...r,
         items_count: r.items?.[0]?.count ?? 0,

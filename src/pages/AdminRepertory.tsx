@@ -13,6 +13,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { ArrowLeft, Loader2, ChevronRight, BookOpen, X, Search, Sparkles, Zap, BookMarked } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { toast } from "@/hooks/use-toast";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Chapter { id: string; ord: number; name_en: string; name_ru: string }
 interface Rubric { id: string; chapter_id: string; parent_id: string | null; name: string; name_ru: string | null; kent_page: number | null }
@@ -97,9 +98,10 @@ export default function AdminRepertory() {
   const [mmStarting, setMmStarting] = useState(false);
 
   async function refreshMmJob() {
-    const { data } = await supabase.from("mm_import_jobs")
+    const { data, error: loadErr1 } = await supabase.from("mm_import_jobs")
       .select("id,status,processed_remedies,total_remedies,inserted_sections")
       .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (loadErr1) reportLoadError("mm_import_jobs", loadErr1);
     if (data) setMmJob({ id: data.id, status: data.status, processed: data.processed_remedies, total: data.total_remedies, inserted: data.inserted_sections });
   }
   useEffect(() => { refreshMmJob(); refreshEmbedStats(); }, []);

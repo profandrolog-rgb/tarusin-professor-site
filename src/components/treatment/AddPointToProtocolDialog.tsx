@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Loader2, Search, Check } from "lucide-react";
 import { toast } from "sonner";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Props {
   open: boolean;
@@ -37,13 +38,14 @@ export default function AddPointToProtocolDialog({
     if (!open || !user) return;
     setBusy(true);
     (async () => {
-      const { data } = await supabase
+      const { data, error: loadErr1 } = await supabase
         .from("acupuncture_protocols")
         .select("id,name,is_template,created_by")
         .eq("is_archived", false)
         .eq("is_template", false)
         .eq("created_by", user.id)
         .order("name");
+      if (loadErr1) reportLoadError("acupuncture_protocols", loadErr1);
       setList((data as any) || []);
       setBusy(false);
     })();
@@ -57,13 +59,14 @@ export default function AddPointToProtocolDialog({
   const addToProtocol = async (protocolId: string) => {
     setSavingId(protocolId);
     try {
-      const { data: maxRow } = await supabase
+      const { data: maxRow, error: loadErr2 } = await supabase
         .from("acupuncture_protocol_points")
         .select("order_index")
         .eq("protocol_id", protocolId)
         .order("order_index", { ascending: false })
         .limit(1)
         .maybeSingle();
+      if (loadErr2) reportLoadError("acupuncture_protocol_points", loadErr2);
       const nextIdx = ((maxRow as any)?.order_index ?? -1) + 1;
 
       const { error } = await supabase.from("acupuncture_protocol_points").insert({

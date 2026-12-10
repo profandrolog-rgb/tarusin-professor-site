@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Database, ChevronDown, ChevronUp, Loader2 } from "lucide-react";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 type Props = {
   patientId: string;
@@ -37,11 +38,12 @@ export function DataContextPanel({ patientId, visitId }: Props) {
 
       let cutoff: string | null = null;
       if (visitId) {
-        const { data: v } = await supabase
+        const { data: v, error: loadErr1 } = await supabase
           .from("patient_visits")
           .select("visit_date")
           .eq("id", visitId)
           .maybeSingle();
+        if (loadErr1) reportLoadError("patient_visits", loadErr1);
         cutoff = (v?.visit_date as string | undefined) || null;
       }
 

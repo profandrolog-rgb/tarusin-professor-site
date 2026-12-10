@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Save, Star, Trash2, RotateCcw, ChevronDown, ChevronUp } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 export type PubmedFilters = {
   ages: string[];
@@ -178,7 +179,8 @@ export function PubmedPanel({
 
   const setAsDefault = async () => {
     if (!selectedPresetId) return;
-    await supabase.from("pubmed_search_presets").update({ is_default: false }).eq("user_id", userId);
+    const { error: loadErr1 } = await supabase.from("pubmed_search_presets").update({ is_default: false }).eq("user_id", userId);
+    if (loadErr1) reportLoadError("pubmed_search_presets", loadErr1, { write: true });
     const { error } = await supabase.from("pubmed_search_presets").update({ is_default: true }).eq("id", selectedPresetId);
     if (error) { toast.error("Не удалось сделать пресет по умолчанию"); return; }
     setPresets((prev) => prev.map((p) => ({ ...p, is_default: p.id === selectedPresetId })));

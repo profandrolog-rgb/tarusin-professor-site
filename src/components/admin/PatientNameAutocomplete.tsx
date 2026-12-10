@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Loader2, FileText, User } from "lucide-react";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 export interface PatientSuggestionPick {
   patient_name: string;
@@ -125,7 +126,7 @@ export function PatientNameAutocomplete({
         // Последние визиты (протоколы) для найденных пациентов
         const visitsByPatient: Record<string, string> = {};
         if (patients.length > 0) {
-          const { data: visits } = await supabase
+          const { data: visits, error: loadErr1 } = await supabase
             .from("patient_visits")
             .select("patient_id, diagnosis, visit_date")
             .in(
@@ -133,6 +134,7 @@ export function PatientNameAutocomplete({
               patients.map((p) => p.id),
             )
             .order("visit_date", { ascending: false });
+          if (loadErr1) reportLoadError("patient_visits", loadErr1);
           for (const v of (visits ?? []) as Array<{ patient_id: string; diagnosis: string | null }>) {
             if (!(v.patient_id in visitsByPatient)) {
               visitsByPatient[v.patient_id] = (v.diagnosis ?? "").trim();

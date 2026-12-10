@@ -25,6 +25,7 @@ import {
   AGE_LABELS, AUDIENCE_LABELS, FORMAT_LABELS, LEVEL_LABELS,
   TRANSCRIPT_STATUS_LABELS, VIDEO_RUBRIC_FALLBACK, formatDuration, slugifyVideo,
 } from "@/lib/video/constants";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Draft {
   slug: string;
@@ -98,7 +99,8 @@ const AdminVideoEditor = () => {
       .select("slug, title")
       .eq("is_active", true)
       .order("sort_order", { ascending: true })
-      .then(({ data }) => {
+      .then(({ data, error }) => {
+        if (error) reportLoadError("video_rubrics", error);
         if (data?.length) setRubrics(data as any[]);
       });
   }, []);
@@ -136,11 +138,12 @@ const AdminVideoEditor = () => {
   useEffect(() => {
     if (transcriptStatus !== "processing" || !videoId) return;
     const timer = setInterval(async () => {
-      const { data } = await supabase
+      const { data, error: loadErr1 } = await supabase
         .from("videos")
         .select("transcript, transcript_status, transcript_error, duration_sec")
         .eq("id", videoId)
         .maybeSingle();
+      if (loadErr1) reportLoadError("videos", loadErr1);
       if (!data) return;
       setTranscriptStatus(data.transcript_status ?? null);
       setTranscriptError(data.transcript_error ?? null);
@@ -220,11 +223,12 @@ const AdminVideoEditor = () => {
         const status = (data as any)?.status ?? "processing";
         setTranscriptStatus(status);
         if (status === "done") {
-          const { data: fresh } = await supabase
+          const { data: fresh, error: loadErr2 } = await supabase
             .from("videos")
             .select("transcript, duration_sec")
             .eq("id", id)
             .maybeSingle();
+          if (loadErr2) reportLoadError("videos", loadErr2);
           if (fresh) {
             setDraft((d) => ({ ...d, transcript: fresh.transcript ?? "" }));
             setDuration(fresh.duration_sec ?? null);

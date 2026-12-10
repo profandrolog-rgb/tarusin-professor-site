@@ -8,6 +8,7 @@ import { exportNodeToPdf } from "@/lib/exportPdf";
 import { useToast } from "@/hooks/use-toast";
 import { toast as sonnerToast } from "sonner";
 import { formatRuDate, plannedDateText } from "@/lib/surgery/referral";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 export default function AdminSurgeryReferralPrint() {
   const { id } = useParams<{ id: string }>();
@@ -27,12 +28,14 @@ export default function AdminSurgeryReferralPrint() {
   useEffect(() => {
     if (!id) return;
     (async () => {
-      const { data } = await supabase.from("surgery_referrals").select("*").eq("id", id).maybeSingle();
-      const { data: rows } = await supabase
+      const { data, error: loadErr1 } = await supabase.from("surgery_referrals").select("*").eq("id", id).maybeSingle();
+      if (loadErr1) reportLoadError("surgery_referrals", loadErr1);
+      const { data: rows, error: loadErr2 } = await supabase
         .from("surgery_referral_items")
         .select("*")
         .eq("referral_id", id)
         .order("sort_order");
+      if (loadErr2) reportLoadError("surgery_referral_items", loadErr2);
       setRef(data);
       setItems(rows || []);
       if (data?.public_hash) {

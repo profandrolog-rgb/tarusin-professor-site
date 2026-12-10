@@ -12,6 +12,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 type UserType = "medical_specialist" | "patient" | "researcher";
 
@@ -98,7 +99,8 @@ const Auth = () => {
     }
     const { data: { user: newUser } } = await supabase.auth.getUser();
     if (newUser && userType) {
-      await supabase.from("profiles").insert({ user_id: newUser.id, email, user_type: userType });
+      const { error: loadErr1 } = await supabase.from("profiles").insert({ user_id: newUser.id, email, user_type: userType });
+      if (loadErr1) reportLoadError("profiles", loadErr1, { write: true });
     }
     setLoading(false);
     toast({ title: isEn ? "Registration successful" : "Регистрация успешна", description: isEn ? "You have been registered and signed in" : "Вы успешно зарегистрированы и вошли в систему" });

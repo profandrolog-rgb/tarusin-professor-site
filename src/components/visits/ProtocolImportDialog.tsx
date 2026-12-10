@@ -23,6 +23,7 @@ import {
   flattenProtocolData,
   setByPath, deleteByPath, type ParsedProtocol, type FlatField,
 } from "@/lib/visits/protocolImport";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface PatientOption {
   id: string;
@@ -120,11 +121,12 @@ export function ProtocolImportDialog({
     }
     let cancelled = false;
     const t = setTimeout(async () => {
-      const { data: rows } = await supabase
+      const { data: rows, error: loadErr1 } = await supabase
         .from("patients")
         .select("id, full_name, birth_date, history_number")
         .ilike("full_name", `%${patientSearch.trim()}%`)
         .limit(10);
+      if (loadErr1) reportLoadError("patients", loadErr1);
       if (!cancelled) setPatientOptions((rows as PatientOption[]) || []);
     }, 300);
     return () => { cancelled = true; clearTimeout(t); };
@@ -136,12 +138,13 @@ export function ProtocolImportDialog({
   useEffect(() => {
     if (!effectivePatientId || target !== "existing") return;
     (async () => {
-      const { data: rows } = await supabase
+      const { data: rows, error: loadErr2 } = await supabase
         .from("patient_visits")
         .select("id, visit_date, protocol_type")
         .eq("patient_id", effectivePatientId)
         .order("visit_date", { ascending: false })
         .limit(50);
+      if (loadErr2) reportLoadError("patient_visits", loadErr2);
       setVisitOptions((rows as VisitOption[]) || []);
     })();
   }, [effectivePatientId, target]);

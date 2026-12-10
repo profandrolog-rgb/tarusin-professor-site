@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Activity, RefreshCw, Loader2, ExternalLink } from "lucide-react";
 import { runAggregation, SEVERITY_LABEL, type Severity, type PathwaySummary } from "@/lib/metabolic/aggregator";
 import { toast } from "@/hooks/use-toast";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 const STATUS_CLS: Record<Severity, string> = {
   no_data: "bg-muted text-muted-foreground border-border",
@@ -26,11 +27,12 @@ export default function MetabolicMapMiniCard({ patientId, patientName }: Props) 
   const load = async () => {
     setLoading(true);
     try {
-      const { data } = await (supabase as any)
+      const { data, error: loadErr1 } = await (supabase as any)
         .from("metabolic_maps")
         .select("aggregate_summary, last_aggregated_at")
         .eq("patient_id", patientId)
         .maybeSingle();
+      if (loadErr1) reportLoadError("metabolic_maps", loadErr1);
       setSummary((data?.aggregate_summary?.pathways as PathwaySummary[]) || []);
       setLastAt(data?.last_aggregated_at || null);
     } finally {

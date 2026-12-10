@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Notebook, Plus, ExternalLink, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface VaultNoteRow {
   note_id: string;
@@ -26,10 +27,11 @@ export function PatientVaultNotes({ patientId, patientName }: { patientId: strin
   useEffect(() => {
     (async () => {
       setLoading(true);
-      const { data } = await supabase
+      const { data, error: loadErr1 } = await supabase
         .from("vault_note_patients")
         .select("note_id, note:vault_notes(id, title, folder_path, updated_at)")
         .eq("patient_id", patientId);
+      if (loadErr1) reportLoadError("vault_note_patients", loadErr1);
       setRows(((data as any) ?? []).filter((r: VaultNoteRow) => r.note));
       setLoading(false);
     })();
@@ -50,7 +52,8 @@ export function PatientVaultNotes({ patientId, patientName }: { patientId: strin
       patient_id: patientId,
     }).select("id").single();
     if (error || !note) { toast.error(error?.message ?? "Ошибка"); setCreating(false); return; }
-    await supabase.from("vault_note_patients").insert({ note_id: note.id, patient_id: patientId });
+    const { error: loadErr2 } = await supabase.from("vault_note_patients").insert({ note_id: note.id, patient_id: patientId });
+    if (loadErr2) reportLoadError("vault_note_patients", loadErr2, { write: true });
     navigate(`/cabinet/vault?note=${note.id}`);
   }
 

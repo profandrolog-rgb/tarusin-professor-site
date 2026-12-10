@@ -670,6 +670,7 @@ function CatalogPicker({
 
   const { data: rows = [], error: rowsError, refetch: refetchRows, isFetching: rowsFetching } = useQuery({
     queryKey: [queryKey, "active"],
+    meta: { silentError: true },
     retry: 3,
     queryFn: async () => {
       const { data, error } = await supabase

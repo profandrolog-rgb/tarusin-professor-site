@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Props {
   entity_type: "blog_post" | "disease_article" | "research_article";
@@ -58,13 +59,14 @@ export default function EnTranslationPanel({ entity_type, entity_id }: Props) {
     let cancelled = false;
     setLoading(true);
     (async () => {
-      const { data } = await supabase
+      const { data, error: loadErr1 } = await supabase
         .from("content_translations")
         .select("*")
         .eq("entity_type", entity_type)
         .eq("entity_id", entity_id)
         .eq("locale", "en")
         .maybeSingle();
+      if (loadErr1) reportLoadError("content_translations", loadErr1);
       if (cancelled) return;
       if (data) {
         setRow({

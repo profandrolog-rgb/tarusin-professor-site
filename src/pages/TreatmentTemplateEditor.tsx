@@ -18,6 +18,7 @@ import { PlanItemRow, PlanItem } from "@/components/treatment/PlanItemRow";
 import { GanttHeader } from "@/components/treatment/GanttStrip";
 import { DndContext, closestCenter, PointerSensor, useSensor, useSensors, DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy, arrayMove } from "@dnd-kit/sortable";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto) ? crypto.randomUUID() : Math.random().toString(36).slice(2);
 
@@ -66,18 +67,21 @@ export default function TreatmentTemplateEditor() {
       setBusy(true);
       if (isNew) { setBusy(false); return; }
       setTplId(id!);
-      const { data: t } = await supabase.from("protocol_templates").select("*").eq("id", id!).maybeSingle();
+      const { data: t, error: loadErr1 } = await supabase.from("protocol_templates").select("*").eq("id", id!).maybeSingle();
+      if (loadErr1) reportLoadError("protocol_templates", loadErr1);
       if (t) {
         setName(t.name); setDescription(t.description || ""); setTarget(t.target_patient || "");
         setMode((t.mode as any) || "flat"); setDurationDays(t.duration_days || 10);
         setTags(t.tags || []);
       }
-      const { data: rows } = await supabase.from("protocol_template_items").select("*").eq("template_id", id!).order("section_category").order("order_index");
+      const { data: rows, error: loadErr2 } = await supabase.from("protocol_template_items").select("*").eq("template_id", id!).order("section_category").order("order_index");
+      if (loadErr2) reportLoadError("protocol_template_items", loadErr2);
       // hydrate inn/form/flags from catalog where possible
       const catIds = (rows || []).map((r: any) => r.catalog_id).filter(Boolean) as string[];
       let catMap = new Map<string, any>();
       if (catIds.length) {
-        const { data: cat } = await supabase.from("treatment_catalog").select("*").in("id", catIds);
+        const { data: cat, error: loadErr3 } = await supabase.from("treatment_catalog").select("*").in("id", catIds);
+        if (loadErr3) reportLoadError("treatment_catalog", loadErr3);
         catMap = new Map((cat || []).map((c: any) => [c.id, c]));
       }
       setItems((rows || []).map((r: any): PlanItem => {
@@ -163,7 +167,8 @@ export default function TreatmentTemplateEditor() {
       } else {
         const { error } = await supabase.from("protocol_templates").update(payload as any).eq("id", useId!);
         if (error) throw error;
-        await supabase.from("protocol_template_items").delete().eq("template_id", useId!);
+        const { error: loadErr4 } = await supabase.from("protocol_template_items").delete().eq("template_id", useId!);
+        if (loadErr4) reportLoadError("protocol_template_items", loadErr4, { write: true });
       }
       if (items.length) {
         const rows = items.map((it, idx) => ({

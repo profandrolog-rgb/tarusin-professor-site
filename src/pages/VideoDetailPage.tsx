@@ -17,6 +17,7 @@ import {
   VIDEO_RUBRIC_FALLBACK,
 } from "@/lib/video/constants";
 import { SITE_URL } from "@/lib/i18nUrls";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface VideoRow {
   id: string;
@@ -57,7 +58,7 @@ const VideoDetailPage = () => {
     setLoading(true);
     setNotFound(false);
     (async () => {
-      const { data } = await supabase
+      const { data, error: loadErr1 } = await supabase
         .from("videos")
         .select(
           "id, slug, title, summary_short, summary_plain, seo_title, seo_description, video_url, poster_url, duration_sec, transcript, rubric, audience, age_groups, format, tags, faq_questions, cluster_slug, series_slug, is_graphic, published_at",
@@ -66,6 +67,7 @@ const VideoDetailPage = () => {
         .eq("is_published", true)
         .eq("access_level", "public")
         .maybeSingle();
+      if (loadErr1) reportLoadError("videos", loadErr1);
 
       if (cancelled) return;
       if (!data) {

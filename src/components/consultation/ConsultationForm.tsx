@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Loader2, Upload, X, FileText } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { trackGoal } from "@/lib/siteMetrics";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface ConsultationFormProps {
   userId: string;
@@ -103,13 +104,14 @@ export default function ConsultationForm({ userId, isEn, onCreated }: Consultati
           continue;
         }
 
-        await supabase.from("consultation_documents").insert({
+        const { error: loadErr1 } = await supabase.from("consultation_documents").insert({
           round_id: roundData.id,
           user_id: userId,
           file_name: file.name,
           file_path: filePath,
           file_type: file.type,
         });
+        if (loadErr1) reportLoadError("consultation_documents", loadErr1, { write: true });
       }
 
       trackGoal("consultation_submit", { form: "portal_consultation" });

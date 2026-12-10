@@ -19,6 +19,7 @@ import {
   PRESET_MODELS, DEFAULT_ENABLED, isValidModelId, GENERAL_SYSTEM_PROMPT, GENERAL_SUMMARIZER_PROMPT,
   CENSOR_LABELS, type CensorLevel,
 } from "@/lib/privateOrchestrator/models";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-chat`;
 const COUNCIL_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-council`;
@@ -225,21 +226,24 @@ function Workspace({ userId, models, setModels, onLock }: {
   }, [models]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadConvs = useCallback(async () => {
-    const { data } = await (supabase.from as any)("private_conversations").select("id,title,mode,updated_at").order("updated_at", { ascending: false });
+    const { data, error: loadErr1 } = await (supabase.from as any)("private_conversations").select("id,title,mode,updated_at").order("updated_at", { ascending: false });
+    if (loadErr1) reportLoadError("данные", loadErr1);
     setConvs(data ?? []);
   }, []);
   useEffect(() => { loadConvs(); }, [loadConvs]);
 
   const openConv = async (id: string) => {
     setActiveId(id);
-    const { data } = await (supabase.from as any)("private_messages").select("id,role,content,meta").eq("conversation_id", id).order("created_at");
+    const { data, error: loadErr2 } = await (supabase.from as any)("private_messages").select("id,role,content,meta").eq("conversation_id", id).order("created_at");
+    if (loadErr2) reportLoadError("данные", loadErr2);
     setMsgs(data ?? []);
   };
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs]);
 
   const deleteConv = async (id: string) => {
     if (!confirm("Удалить беседу?")) return;
-    await (supabase.from as any)("private_conversations").delete().eq("id", id);
+    const { error: loadErr3 } = await (supabase.from as any)("private_conversations").delete().eq("id", id);
+    if (loadErr3) reportLoadError("данные", loadErr3, { write: true });
     if (activeId === id) { setActiveId(null); setMsgs([]); }
     loadConvs();
   };
@@ -274,7 +278,8 @@ function Workspace({ userId, models, setModels, onLock }: {
     }
     const history: Msg[] = [...msgs, { role: "user", content: text }];
     setMsgs([...history, { role: "assistant", content: "" }]);
-    await (supabase.from as any)("private_messages").insert({ conversation_id: convId, user_id: userId, role: "user", content: text });
+    const { error: loadErr4 } = await (supabase.from as any)("private_messages").insert({ conversation_id: convId, user_id: userId, role: "user", content: text });
+    if (loadErr4) reportLoadError("данные", loadErr4, { write: true });
 
     let answer = "";
     let councilAnswers: any[] | undefined;
@@ -336,8 +341,10 @@ function Workspace({ userId, models, setModels, onLock }: {
       if (usedModel) meta.used_model = usedModel;
       if (councilAnswers) meta.answers = councilAnswers;
       setMsgs((m) => { const c = [...m]; c[c.length - 1] = { role: "assistant", content: answer, meta }; return c; });
-      await (supabase.from as any)("private_messages").insert({ conversation_id: convId, user_id: userId, role: "assistant", content: answer, meta });
-      await (supabase.from as any)("private_conversations").update({ updated_at: new Date().toISOString() }).eq("id", convId);
+      const { error: loadErr5 } = await (supabase.from as any)("private_messages").insert({ conversation_id: convId, user_id: userId, role: "assistant", content: answer, meta });
+      if (loadErr5) reportLoadError("данные", loadErr5, { write: true });
+      const { error: loadErr6 } = await (supabase.from as any)("private_conversations").update({ updated_at: new Date().toISOString() }).eq("id", convId);
+      if (loadErr6) reportLoadError("данные", loadErr6, { write: true });
       setBusy(false); setStatus(""); loadConvs();
     }
   };

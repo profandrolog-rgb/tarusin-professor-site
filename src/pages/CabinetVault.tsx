@@ -18,6 +18,7 @@ import { ChatMarkdown } from "@/components/cabinet/ChatMarkdown";
 import { parseWikiLinks, parseTags, renderWikiLinksToAnchors } from "@/lib/vault/parseWikiLinks";
 import ForceGraph2D from "react-force-graph-2d";
 import { VaultContextPanel } from "@/components/vault/VaultContextPanel";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Note {
   id: string;
@@ -77,10 +78,11 @@ export default function CabinetVault() {
   const loadAll = useCallback(async () => {
     if (!user) return;
     setLoading(true);
-    const [{ data: n }, { data: l }] = await Promise.all([
+    const [{ data: n, error: allErr1_1 }, { data: l, error: allErr1_2 }] = await Promise.all([
       supabase.from("vault_notes").select("*").order("updated_at", { ascending: false }),
       supabase.from("vault_links").select("*"),
     ]);
+    { const allErr1 = allErr1_1 || allErr1_2; if (allErr1) reportLoadError("vault_notes", allErr1); }
     setNotes((n as any) ?? []);
     setLinks((l as any) ?? []);
     setLoading(false);
@@ -170,7 +172,8 @@ export default function CabinetVault() {
       }
 
       // Replace links
-      await supabase.from("vault_links").delete().eq("from_note_id", id!);
+      const { error: loadErr1 } = await supabase.from("vault_links").delete().eq("from_note_id", id!);
+      if (loadErr1) reportLoadError("vault_links", loadErr1, { write: true });
       const parsed = parseWikiLinks(draftBody);
       if (parsed.length) {
         const rows = parsed.map((p) => ({
@@ -180,7 +183,8 @@ export default function CabinetVault() {
           to_title: p.target,
           context_snippet: p.context,
         }));
-        await supabase.from("vault_links").insert(rows);
+        const { error: loadErr2 } = await supabase.from("vault_links").insert(rows);
+        if (loadErr2) reportLoadError("vault_links", loadErr2, { write: true });
       }
 
       // Trigger embedding (fire-and-forget)
@@ -233,7 +237,8 @@ export default function CabinetVault() {
   const deleteNote = useCallback(async () => {
     if (!active) return;
     if (!confirm(`Удалить «${active.title}»?`)) return;
-    await supabase.from("vault_notes").delete().eq("id", active.id);
+    const { error: loadErr3 } = await supabase.from("vault_notes").delete().eq("id", active.id);
+    if (loadErr3) reportLoadError("vault_notes", loadErr3, { write: true });
     setActiveId(null);
     await loadAll();
     toast.success("Удалено");

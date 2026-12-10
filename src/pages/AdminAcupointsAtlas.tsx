@@ -10,6 +10,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ArrowLeft, Loader2, AlertTriangle, Save, Move } from "lucide-react";
 import { toast } from "sonner";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Acupoint {
   id: string;
@@ -82,7 +83,8 @@ export default function AdminAcupointsAtlas() {
 
   const load = async () => {
     setBusy(true);
-    const { data } = await supabase.from("acupoints").select("*").order("who_code");
+    const { data, error: loadErr1 } = await supabase.from("acupoints").select("*").order("who_code");
+    if (loadErr1) reportLoadError("acupoints", loadErr1);
     setPoints(((data as any) || []) as Acupoint[]);
     setBusy(false);
   };

@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 // Изображения хранятся в существующем публичном бакете `disease-media`.
 // - Обложки карточек: parents/
@@ -48,7 +49,8 @@ export async function uploadParentsHandoutPdf(file: File, slug?: string): Promis
 
 export async function deleteParentsMedia(path: string | null | undefined): Promise<void> {
   if (!path) return;
-  await supabase.storage.from(PARENTS_MEDIA_BUCKET).remove([path]);
+  const { error: loadErr1 } = await supabase.storage.from(PARENTS_MEDIA_BUCKET).remove([path]);
+  if (loadErr1) reportLoadError("данные", loadErr1, { write: true });
 }
 
 export type ParentsMaterialKind = "article" | "video" | "podcast" | "handout";

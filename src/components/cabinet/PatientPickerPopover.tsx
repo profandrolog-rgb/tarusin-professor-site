@@ -10,6 +10,7 @@ import {
   subscribeActiveContext,
   type ActivePatientContext,
 } from "@/lib/protocolBridge";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 export type PatientSelection = { id: string | null; name: string | null };
 
@@ -65,7 +66,7 @@ export function PatientPickerPopover({
     const t = setTimeout(async () => {
       setSearching(true);
       try {
-        const { data } = await supabase
+        const { data, error: loadErr1 } = await supabase
           .from("patients")
           .select("id, full_name, last_name, first_name, birth_date")
           .or(
@@ -73,6 +74,7 @@ export function PatientPickerPopover({
           )
           .order("updated_at", { ascending: false })
           .limit(15);
+        if (loadErr1) reportLoadError("patients", loadErr1);
         setResults(((data ?? []) as PatientRow[]));
       } finally {
         setSearching(false);

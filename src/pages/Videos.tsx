@@ -9,6 +9,7 @@ import { useAuth } from "@/hooks/useAuth";
 import PageMeta from "@/components/PageMeta";
 import JsonLd from "@/components/JsonLd";
 import { useTranslation } from "react-i18next";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface VideoFile {
   name: string;
@@ -79,9 +80,10 @@ const Videos = () => {
       // Generate signed URLs for private bucket (valid for 1 hour)
       const videoFilesWithUrls = await Promise.all(
         filteredFiles.map(async (file) => {
-          const { data: signedUrlData } = await supabase.storage
+          const { data: signedUrlData, error: loadErr1 } = await supabase.storage
             .from("videos")
             .createSignedUrl(file.name, 3600); // 1 hour expiry
+          if (loadErr1) reportLoadError("videos", loadErr1);
 
           return {
             name: file.name,

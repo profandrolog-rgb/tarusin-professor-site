@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { BookOpen, Search } from "lucide-react";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Substance {
   id: string;
@@ -60,11 +61,12 @@ export function SubstanceReference() {
 
   const loadSubstances = async () => {
     setLoading(true);
-    const { data } = await supabase
+    const { data, error: loadErr1 } = await supabase
       .from("extemporaneous_substances")
       .select("*")
       .order("category")
       .order("latin_name");
+    if (loadErr1) reportLoadError("extemporaneous_substances", loadErr1);
     setSubstances((data as Substance[]) || []);
     setLoading(false);
   };

@@ -36,6 +36,7 @@ import { fetchActiveProtocolText } from "@/lib/protocolContextFetcher";
 import { fetchPatientHistory, summarizeCounts } from "@/lib/patientHistoryFetcher";
 import { Progress } from "@/components/ui/progress";
 import { Link2, Activity } from "lucide-react";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-chat`;
 const COUNCIL_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-council`;
@@ -1149,17 +1150,20 @@ export default function Cabinet() {
     const userContent = `📚 Пакетный анализ документов: ${task}`;
     const priv = isPrivateConv(convId);
     if (!priv) {
-      await supabase.from("ai_messages").insert({
+      const { error: loadErr3 } = await supabase.from("ai_messages").insert({
         conversation_id: convId, user_id: user.id, role: "user", content: userContent, model: "batch-input",
       });
+      if (loadErr3) reportLoadError("ai_messages", loadErr3, { write: true });
       const batchJson = JSON.stringify({ task, partial });
       const b64 = btoa(unescape(encodeURIComponent(batchJson)));
-      await supabase.from("ai_messages").insert({
+      const { error: loadErr4 } = await supabase.from("ai_messages").insert({
         conversation_id: convId, user_id: user.id, role: "assistant",
         content: final, model: "anthropic/claude-sonnet-4.6 (batch)",
         attachments: [{ name: "__batch__", type: "application/json", dataUrl: `data:application/json;base64,${b64}` }] as any,
       });
-      await supabase.from("ai_conversations").update({ updated_at: new Date().toISOString() }).eq("id", convId);
+      if (loadErr4) reportLoadError("ai_messages", loadErr4, { write: true });
+      const { error: loadErr5 } = await supabase.from("ai_conversations").update({ updated_at: new Date().toISOString() }).eq("id", convId);
+      if (loadErr5) reportLoadError("ai_conversations", loadErr5, { write: true });
     }
     // Append to local view
     setMessages((prev) => [
@@ -1176,7 +1180,7 @@ export default function Cabinet() {
   ) => {
     if (!user || isPrivateConv(convId)) return;
     const pubmedB64 = btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
-    await supabase.from("ai_messages").insert({
+    const { error: loadErr6 } = await supabase.from("ai_messages").insert({
       conversation_id: convId,
       user_id: user.id,
       role: "assistant",
@@ -1184,7 +1188,9 @@ export default function Cabinet() {
       model: `pubmed:${model}`,
       attachments: [{ name: "__pubmed__", type: "application/json", dataUrl: `data:application/json;base64,${pubmedB64}` }] as any,
     });
-    await supabase.from("ai_conversations").update({ updated_at: new Date().toISOString() }).eq("id", convId);
+    if (loadErr6) reportLoadError("ai_messages", loadErr6, { write: true });
+    const { error: loadErr7 } = await supabase.from("ai_conversations").update({ updated_at: new Date().toISOString() }).eq("id", convId);
+    if (loadErr7) reportLoadError("ai_conversations", loadErr7, { write: true });
     loadConversations();
   };
 
@@ -1201,9 +1207,10 @@ export default function Cabinet() {
     setMessages((prev) => [...prev, userMsg, { role: "assistant", content: "" }]);
     setInput("");
     if (!isPrivateConv(convId)) {
-      await supabase.from("ai_messages").insert({
+      const { error: loadErr8 } = await supabase.from("ai_messages").insert({
         conversation_id: convId, user_id: user.id, role: "user", content: text, model,
       });
+      if (loadErr8) reportLoadError("ai_messages", loadErr8, { write: true });
     }
 
     try {
@@ -1281,9 +1288,10 @@ export default function Cabinet() {
       setMessages((prev) => prev.map((m, i) => i === msgIndex ? { ...m, pubmed: updated } : m));
       if (msg.id && !isPrivateConv(activeId)) {
         const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(updated))));
-        await supabase.from("ai_messages").update({
+        const { error: loadErr9 } = await supabase.from("ai_messages").update({
           attachments: [{ name: "__pubmed__", type: "application/json", dataUrl: `data:application/json;base64,${b64}` }] as any,
         }).eq("id", msg.id);
+        if (loadErr9) reportLoadError("ai_messages", loadErr9, { write: true });
       }
     } catch (e: any) {
       toast.error("Не удалось дозагрузить: " + (e?.message || ""));
@@ -1314,11 +1322,13 @@ export default function Cabinet() {
     if (!convId || !user || isPrivateConv(convId)) return;
     const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(meta))));
     const att = { name: "__fulltext__", type: "application/json", dataUrl: `data:application/json;base64,${b64}` };
-    await supabase.from("ai_messages").insert({
+    const { error: loadErr10 } = await supabase.from("ai_messages").insert({
       conversation_id: convId, user_id: user.id, role: "assistant", content,
       model: `pubmed-fulltext:${model}`, attachments: [att] as any,
     });
-    await supabase.from("ai_conversations").update({ updated_at: new Date().toISOString() }).eq("id", convId);
+    if (loadErr10) reportLoadError("ai_messages", loadErr10, { write: true });
+    const { error: loadErr11 } = await supabase.from("ai_conversations").update({ updated_at: new Date().toISOString() }).eq("id", convId);
+    if (loadErr11) reportLoadError("ai_conversations", loadErr11, { write: true });
     loadConversations();
   };
 
@@ -1358,9 +1368,10 @@ export default function Cabinet() {
     const userMsg: Msg = { role: "user", content: userQuestion };
     setMessages((prev) => [...prev, userMsg]);
     if (activeId && !isPrivateConv(activeId)) {
-      await supabase.from("ai_messages").insert({
+      const { error: loadErr12 } = await supabase.from("ai_messages").insert({
         conversation_id: activeId, user_id: user.id, role: "user", content: userQuestion, model,
       });
+      if (loadErr12) reportLoadError("ai_messages", loadErr12, { write: true });
     }
     try {
       const { ok, json } = await callFulltext({
@@ -1389,7 +1400,8 @@ export default function Cabinet() {
   // ─── Image generation ────────────────────────────────────────────────────
   const addImageRefFromStorage = async (bucket: string, path: string, name?: string) => {
     try {
-      const { data: signed } = await supabase.storage.from(bucket).createSignedUrl(path, 60 * 60);
+      const { data: signed, error: loadErr1 } = await supabase.storage.from(bucket).createSignedUrl(path, 60 * 60);
+      if (loadErr1) reportLoadError("данные", loadErr1);
       setImageRefs((prev) => [...prev, { bucket, path, signedUrl: signed?.signedUrl, name }]);
     } catch {
       setImageRefs((prev) => [...prev, { bucket, path, name }]);
@@ -1459,7 +1471,7 @@ export default function Cabinet() {
     const refsForCall = opts?.refsOverride ?? imageRefs.map((r) => ({ bucket: r.bucket, path: r.path }));
 
     if (!priv) {
-      await supabase.from("ai_messages").insert({
+      const { error: loadErr13 } = await supabase.from("ai_messages").insert({
         conversation_id: convId,
         user_id: user.id,
         role: "user",
@@ -1467,6 +1479,7 @@ export default function Cabinet() {
         attachments: (refAttachments.map((a) => ({ name: a.name, type: a.type, path: a.path })) as any),
         model,
       });
+      if (loadErr13) reportLoadError("ai_messages", loadErr13, { write: true });
     }
 
     try {
@@ -1500,7 +1513,7 @@ export default function Cabinet() {
       });
 
       if (!priv) {
-        await supabase.from("ai_messages").insert({
+        const { error: loadErr14 } = await supabase.from("ai_messages").insert({
           conversation_id: convId,
           user_id: user.id,
           role: "assistant",
@@ -1511,7 +1524,9 @@ export default function Cabinet() {
           image_cost: typeof j.cost === "number" ? j.cost : null,
           image_refs: allRefs.map((r) => `${r.bucket}/${r.path}`),
         } as any);
-        await supabase.from("ai_conversations").update({ model, updated_at: new Date().toISOString() }).eq("id", convId);
+        if (loadErr14) reportLoadError("ai_messages", loadErr14, { write: true });
+        const { error: loadErr15 } = await supabase.from("ai_conversations").update({ model, updated_at: new Date().toISOString() }).eq("id", convId);
+        if (loadErr15) reportLoadError("ai_conversations", loadErr15, { write: true });
         loadConversations();
       }
 
@@ -1594,7 +1609,7 @@ export default function Cabinet() {
       });
 
       if (!priv) {
-        await supabase.from("ai_messages").insert({
+        const { error: loadErr16 } = await supabase.from("ai_messages").insert({
           conversation_id: convId,
           user_id: user.id,
           role: "assistant",
@@ -1605,7 +1620,9 @@ export default function Cabinet() {
           image_cost: typeof j.cost === "number" ? j.cost : null,
           image_refs: [],
         } as any);
-        await supabase.from("ai_conversations").update({ updated_at: new Date().toISOString() }).eq("id", convId);
+        if (loadErr16) reportLoadError("ai_messages", loadErr16, { write: true });
+        const { error: loadErr17 } = await supabase.from("ai_conversations").update({ updated_at: new Date().toISOString() }).eq("id", convId);
+        if (loadErr17) reportLoadError("ai_conversations", loadErr17, { write: true });
       }
 
       if (typeof j.cost === "number" && j.cost > 0) {
@@ -1820,7 +1837,8 @@ export default function Cabinet() {
 
     const attachmentsForSend = await Promise.all(attachments.map(async (a) => {
       if (a.dataUrl || !a.path) return a;
-      const { data: signed } = await supabase.storage.from("chat-attachments").createSignedUrl(a.path, 60 * 60);
+      const { data: signed, error: loadErr2 } = await supabase.storage.from("chat-attachments").createSignedUrl(a.path, 60 * 60);
+      if (loadErr2) reportLoadError("chat-attachments", loadErr2);
       return signed?.signedUrl ? { ...a, dataUrl: signed.signedUrl } : a;
     }));
     const unavailable = attachmentsForSend.filter((a) => !a.dataUrl);
@@ -2137,7 +2155,7 @@ export default function Cabinet() {
         if (collectedSources.length) {
           persistAtts.push({ name: "__sources__", type: "application/json", dataUrl: `data:application/json;base64,${btoa(unescape(encodeURIComponent(JSON.stringify(collectedSources))))}` });
         }
-        await supabase.from("ai_messages").insert({
+        const { error: loadErr18 } = await supabase.from("ai_messages").insert({
           conversation_id: convId,
           user_id: user.id,
           role: "assistant",
@@ -2145,7 +2163,9 @@ export default function Cabinet() {
           model: persistModel,
           attachments: persistAtts as any,
         });
-        await supabase.from("ai_conversations").update({ model: persistModel, updated_at: new Date().toISOString() }).eq("id", convId);
+        if (loadErr18) reportLoadError("ai_messages", loadErr18, { write: true });
+        const { error: loadErr19 } = await supabase.from("ai_conversations").update({ model: persistModel, updated_at: new Date().toISOString() }).eq("id", convId);
+        if (loadErr19) reportLoadError("ai_conversations", loadErr19, { write: true });
         loadConversations();
       }
     } catch (e: any) {

@@ -21,6 +21,7 @@ import { toast as sonnerToast } from "sonner";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 import { useHashOpen } from "@/hooks/useHashOpen";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface BlogPost {
   id: string;
@@ -235,11 +236,12 @@ const Blog = () => {
         const existingCount = allPostImages.filter((i) => i.post_id === postId).length;
         for (let i = 0; i < imageFiles.length; i++) {
           const path = await uploadImage(imageFiles[i]);
-          await supabase.from("blog_post_images").insert({
+          const { error: loadErr1 } = await supabase.from("blog_post_images").insert({
             post_id: postId,
             image_path: path,
             sort_order: existingCount + i,
           });
+          if (loadErr1) reportLoadError("blog_post_images", loadErr1, { write: true });
         }
       }
 

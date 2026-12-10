@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Trash2, MessageCircle } from "lucide-react";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Comment {
   id: string;
@@ -56,12 +57,14 @@ const ResearchComments = ({ articleId, comments, onCommentChange }: ResearchComm
   };
 
   const handleApprove = async (id: string) => {
-    await supabase.from("research_article_comments").update({ is_approved: true }).eq("id", id);
+    const { error: loadErr1 } = await supabase.from("research_article_comments").update({ is_approved: true }).eq("id", id);
+    if (loadErr1) reportLoadError("research_article_comments", loadErr1, { write: true });
     onCommentChange();
   };
 
   const handleDelete = async (id: string) => {
-    await supabase.from("research_article_comments").delete().eq("id", id);
+    const { error: loadErr2 } = await supabase.from("research_article_comments").delete().eq("id", id);
+    if (loadErr2) reportLoadError("research_article_comments", loadErr2, { write: true });
     onCommentChange();
   };
 

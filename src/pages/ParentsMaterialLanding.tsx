@@ -26,6 +26,7 @@ import {
 } from "@/lib/parentsMaterialsBucket";
 import { SITE_URL } from "@/lib/i18nUrls";
 import { trackGoal } from "@/lib/siteMetrics";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 const audienceLabelRu: Record<string, string> = {
   parent: "Памятка для родителей",
@@ -66,13 +67,14 @@ const ParentsMaterialLanding = () => {
     let cancelled = false;
     (async () => {
       if (!initialItem) setLoading(true);
-      const { data } = await supabase
+      const { data, error: loadErr1 } = await supabase
         .from("parents_materials" as any)
         .select("*")
         .eq("slug", slug!)
         .eq("kind", "handout")
         .eq("is_published", true)
         .maybeSingle();
+      if (loadErr1) reportLoadError("parents_materials", loadErr1);
       if (cancelled) return;
       if (!data) {
         setNotFound(true);
@@ -82,7 +84,7 @@ const ParentsMaterialLanding = () => {
       const rec = data as unknown as ParentsMaterial;
       setItem(rec);
 
-      const { data: rel } = await supabase
+      const { data: rel, error: loadErr2 } = await supabase
         .from("parents_materials" as any)
         .select("*")
         .eq("kind", "handout")
@@ -91,9 +93,10 @@ const ParentsMaterialLanding = () => {
         .eq("audience", rec.audience ?? "parent")
         .order("sort_order", { ascending: true })
         .limit(3);
+      if (loadErr2) reportLoadError("parents_materials", loadErr2);
       let relRows = ((rel as unknown as ParentsMaterial[]) ?? []).slice(0, 3);
       if (relRows.length < 3) {
-        const { data: fallback } = await supabase
+        const { data: fallback, error: loadErr3 } = await supabase
           .from("parents_materials" as any)
           .select("*")
           .eq("kind", "handout")
@@ -101,6 +104,7 @@ const ParentsMaterialLanding = () => {
           .neq("id", rec.id)
           .order("created_at", { ascending: false })
           .limit(3 - relRows.length);
+        if (loadErr3) reportLoadError("parents_materials", loadErr3);
         const extra = ((fallback as unknown as ParentsMaterial[]) ?? []).filter(
           (r) => !relRows.some((x) => x.id === r.id),
         );

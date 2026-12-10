@@ -39,6 +39,7 @@ import { UnsavedChangesBar } from "@/components/common/UnsavedChangesBar";
 import type { CostCatalog } from "@/lib/treatment/cost";
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, arrayMove } from "@dnd-kit/sortable";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Patient { id: string; full_name: string; birth_date: string; sex?: string | null; }
 
@@ -104,12 +105,13 @@ export default function TreatmentPlanEditor() {
     let catalogRows: any[] = [];
     if (names.length) {
       const orExpr = names.map((n) => `name.ilike.%${n.replace(/[,()]/g, " ").trim().split(/\s+/)[0]}%`).join(",");
-      const { data } = await supabase
+      const { data, error: loadErr1 } = await supabase
         .from("treatment_catalog")
         .select("*")
         .eq("is_active", true)
         .or(orExpr)
         .limit(200);
+      if (loadErr1) reportLoadError("treatment_catalog", loadErr1);
       catalogRows = data || [];
     }
     const findMatch = (name: string, section: string) => {
@@ -242,14 +244,16 @@ export default function TreatmentPlanEditor() {
       if (isNew) {
         const pid = params.get("patientId");
         if (pid) {
-          const { data } = await supabase.from("patients").select("*").eq("id", pid).maybeSingle();
+          const { data, error: loadErr2 } = await supabase.from("patients").select("*").eq("id", pid).maybeSingle();
+          if (loadErr2) reportLoadError("patients", loadErr2);
           if (data) setPatient(data as any);
         }
         setBusy(false);
         return;
       }
-      const { data: plan } = await supabase.from("treatment_plans")
+      const { data: plan, error: loadErr3 } = await supabase.from("treatment_plans")
         .select("*, patient:patients(*)").eq("id", id!).maybeSingle();
+      if (loadErr3) reportLoadError("treatment_plans", loadErr3);
       if (plan) {
         setPatient((plan as any).patient);
         setIssuedAt(plan.issued_at);
@@ -263,8 +267,9 @@ export default function TreatmentPlanEditor() {
         setLabControlEnabled(!!(plan as any).lab_control_enabled);
         setIsPublic(!!(plan as any).is_public);
         setPublicHash((plan as any).public_hash || null);
-        const { data: rows } = await supabase.from("treatment_plan_items")
+        const { data: rows, error: loadErr4 } = await supabase.from("treatment_plan_items")
           .select("*").eq("plan_id", id!).order("section_category").order("order_index");
+        if (loadErr4) reportLoadError("treatment_plan_items", loadErr4);
         setItems((rows || []).map((r: any): PlanItem => ({
           client_id: newId(), catalog_id: r.catalog_id, section_category: r.section_category,
           name_snapshot: r.name_snapshot, inn_snapshot: r.inn_snapshot, form_snapshot: r.form_snapshot,
@@ -275,8 +280,9 @@ export default function TreatmentPlanEditor() {
           repertory_remedy_id: r.repertory_remedy_id, potency: r.potency, dosing_schedule: r.dosing_schedule,
 
         })));
-        const { data: lc } = await supabase.from("treatment_plan_lab_control" as any)
+        const { data: lc, error: loadErr5 } = await supabase.from("treatment_plan_lab_control" as any)
           .select("*").eq("plan_id", id!).order("order_index");
+        if (loadErr5) reportLoadError("treatment_plan_lab_control", loadErr5);
         setLabPoints(((lc as any) || []).map((p: any) => ({
           client_id: newId(), id: p.id, control_point: p.control_point || "",
           at_day: p.at_day, test_ids: p.test_ids || [], custom_tests: p.custom_tests || [],
@@ -391,8 +397,10 @@ export default function TreatmentPlanEditor() {
       } else {
         const { error } = await supabase.from("treatment_plans").update(planPayload).eq("id", id!);
         if (error) throw error;
-        await supabase.from("treatment_plan_items").delete().eq("plan_id", id!);
-        await supabase.from("treatment_plan_lab_control" as any).delete().eq("plan_id", id!);
+        const { error: loadErr7 } = await supabase.from("treatment_plan_items").delete().eq("plan_id", id!);
+        if (loadErr7) reportLoadError("treatment_plan_items", loadErr7, { write: true });
+        const { error: loadErr8 } = await supabase.from("treatment_plan_lab_control" as any).delete().eq("plan_id", id!);
+        if (loadErr8) reportLoadError("treatment_plan_lab_control", loadErr8, { write: true });
       }
       if (items.length) {
         const rows = items.map((it, idx) => ({
@@ -440,16 +448,17 @@ export default function TreatmentPlanEditor() {
     try {
       // Fetch catalog price data + lab control rows in parallel
       const catIds = Array.from(new Set(items.map(i => i.catalog_id).filter(Boolean) as string[]));
-      const [{ data: cat }, { data: lc }] = await Promise.all([
+      const [{ data: cat, error: allErr1_1 }, { data: lc, error: allErr1_2 }] = await Promise.all([
         catIds.length
           ? supabase.from("treatment_catalog")
               .select("id, price_override, pack_size_num, units_per_dose_num, patient_info, price_auto, price_auto_updated_at, price_source_preference")
               .in("id", catIds)
-          : Promise.resolve({ data: [] as any[] }),
+          : Promise.resolve({ data: [] as any[], error: null }),
         id
           ? supabase.from("treatment_plan_lab_control" as any).select("*, lab_tests_catalog(*)" as any).eq("plan_id", id).order("order_index")
-          : Promise.resolve({ data: [] as any[] }),
+          : Promise.resolve({ data: [] as any[], error: null }),
       ]);
+      { const allErr1 = allErr1_1 || allErr1_2; if (allErr1) reportLoadError("treatment_catalog", allErr1); }
       const catalogMap = new Map<string, CostCatalog>();
       const catalogPatientMap = new Map<string, any>();
       (cat || []).forEach((c: any) => {
@@ -463,10 +472,11 @@ export default function TreatmentPlanEditor() {
       (lc || []).forEach((row: any) => (row.test_ids || []).forEach((tid: string) => allTestIds.add(tid)));
       let testNameMap = new Map<string, string>();
       if (allTestIds.size) {
-        const { data: lt } = await supabase
+        const { data: lt, error: loadErr6 } = await supabase
           .from("lab_tests_catalog")
           .select("id, name, short_name")
           .in("id", Array.from(allTestIds));
+        if (loadErr6) reportLoadError("lab_tests_catalog", loadErr6);
         (lt || []).forEach((t: any) => testNameMap.set(t.id, t.short_name || t.name));
       }
       const labControl = (lc || []).map((row: any) => ({

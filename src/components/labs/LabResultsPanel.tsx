@@ -24,6 +24,7 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Patient {
   id: string;
@@ -96,13 +97,14 @@ export function LabResultsPanel() {
   const fetchHistory = async () => {
     if (!patient) return;
     setHistoryLoading(true);
-    const { data } = await supabase
+    const { data, error: loadErr1 } = await supabase
       .from("lab_results")
       .select("*")
       .eq("patient_id", patient.id)
       .order("test_date", { ascending: false })
       .order("test_group")
       .order("test_name");
+    if (loadErr1) reportLoadError("lab_results", loadErr1);
     setHistory(data || []);
     setHistoryLoading(false);
   };

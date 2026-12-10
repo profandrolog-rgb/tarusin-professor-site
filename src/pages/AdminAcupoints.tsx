@@ -12,6 +12,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "
 import { ArrowLeft, Loader2, Search, AlertTriangle, MapPin, X, Upload, Plus, ExternalLink, Flame, Zap } from "lucide-react";
 import { AcupointsCsvImportDialog } from "@/components/treatment/AcupointsCsvImportDialog";
 import AddPointToProtocolDialog from "@/components/treatment/AddPointToProtocolDialog";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Meridian {
   id: string;
@@ -65,7 +66,8 @@ export default function AdminAcupoints() {
   const [addToProtoOpen, setAddToProtoOpen] = useState(false);
 
   const reloadPoints = async () => {
-    const { data } = await supabase.from("acupoints").select("*").order("who_code");
+    const { data, error: loadErr1 } = await supabase.from("acupoints").select("*").order("who_code");
+    if (loadErr1) reportLoadError("acupoints", loadErr1);
     setPoints((data as any) || []);
   };
 

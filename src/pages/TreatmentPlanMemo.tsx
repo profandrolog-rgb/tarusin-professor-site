@@ -18,6 +18,7 @@ import {
 } from "@/lib/treatment/cost";
 import { fetchIrtForCatalogIds, formatIrtPointLine, type IrtCatalogMap } from "@/lib/treatment/acupunctureExpand";
 import { WritePrescriptionsButton } from "@/components/treatment/WritePrescriptionsButton";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 export default function TreatmentPlanMemo() {
   const { id } = useParams<{ id: string }>();
@@ -39,21 +40,24 @@ export default function TreatmentPlanMemo() {
   useEffect(() => {
     (async () => {
       setBusy(true);
-      const { data: p } = await supabase.from("treatment_plans")
+      const { data: p, error: loadErr1 } = await supabase.from("treatment_plans")
         .select("*, patient:patients(*)").eq("id", id!).maybeSingle();
+      if (loadErr1) reportLoadError("treatment_plans", loadErr1);
       if (!p) { setBusy(false); return; }
       setPlan(p);
       setPatient((p as any).patient);
       setShowCost(!!(p as any).show_cost_in_memo);
-      const { data: rows } = await supabase.from("treatment_plan_items")
+      const { data: rows, error: loadErr2 } = await supabase.from("treatment_plan_items")
         .select("*").eq("plan_id", id!).order("section_category").order("order_index");
+      if (loadErr2) reportLoadError("treatment_plan_items", loadErr2);
       setItems((rows as any) || []);
       const catIds = Array.from(new Set((rows || []).map((r: any) => r.catalog_id).filter(Boolean) as string[]));
       if (catIds.length) {
-        const { data: cat } = await supabase
+        const { data: cat, error: loadErr3 } = await supabase
           .from("treatment_catalog")
           .select("id, price_override, pack_size_num, units_per_dose_num, patient_info, price_auto, price_auto_updated_at, price_updated_at, price_source_preference")
           .in("id", catIds);
+        if (loadErr3) reportLoadError("treatment_catalog", loadErr3);
         const m = new Map<string, CostCatalog>();
         const mp = new Map<string, any>();
         (cat || []).forEach((c: any) => {
@@ -108,7 +112,8 @@ export default function TreatmentPlanMemo() {
 
   const onToggleCost = async (v: boolean) => {
     setShowCost(v);
-    await supabase.from("treatment_plans").update({ show_cost_in_memo: v } as any).eq("id", id!);
+    const { error: loadErr4 } = await supabase.from("treatment_plans").update({ show_cost_in_memo: v } as any).eq("id", id!);
+    if (loadErr4) reportLoadError("treatment_plans", loadErr4, { write: true });
   };
 
   const onExportDocx = async () => {

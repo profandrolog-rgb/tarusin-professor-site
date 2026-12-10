@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Loader2, ArrowLeft, Printer, Info } from "lucide-react";
 import { fetchPathwayTexts, pickText, type PathwayText } from "@/lib/metabolic/texts";
 import { SEVERITY_LABEL, type Severity, type PathwaySummary } from "@/lib/metabolic/aggregator";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 const STATUS_BADGE: Record<Severity, string> = {
   no_data: "bg-muted text-muted-foreground",
@@ -37,7 +38,7 @@ export default function ParentMetabolicMap() {
     if (!id) return;
     (async () => {
       setBusy(true);
-      const [{ data: p }, { data: pw }, { data: m }, ts] = await Promise.all([
+      const [{ data: p, error: allErr1_1 }, { data: pw, error: allErr1_2 }, { data: m, error: allErr1_3 }, ts] = await Promise.all([
         (supabase as any).from("patients").select("id, full_name, share_simple_only, sex").eq("id", id).maybeSingle(),
         (supabase as any).from("pathways").select("id, slug, name, description, sex").eq("is_active", true).order("name"),
         (supabase as any)
@@ -47,6 +48,7 @@ export default function ParentMetabolicMap() {
           .maybeSingle(),
         fetchPathwayTexts(),
       ]);
+      { const allErr1 = allErr1_1 || allErr1_2 || allErr1_3; if (allErr1) reportLoadError("patients", allErr1); }
       setPatient(p as any);
       // Фильтр по полу: если пол не указан — только общие пути (sex IS NULL).
       const patientSex = ((p as any)?.sex === "M" || (p as any)?.sex === "F") ? (p as any).sex : null;
@@ -58,11 +60,12 @@ export default function ParentMetabolicMap() {
       setSummary(((m as any)?.aggregate_summary?.pathways as PathwaySummary[]) || []);
       setTexts(ts as any);
       if (m?.id) {
-        const { data: r } = await (supabase as any)
+        const { data: r, error: loadErr1 } = await (supabase as any)
           .from("map_recommendations")
           .select("id, pathway_id, application_point, catalog:treatment_catalog(name, subcategory, default_dose, dose_unit, default_frequency)")
           .eq("map_id", m.id)
           .eq("include_in_print", true);
+        if (loadErr1) reportLoadError("map_recommendations", loadErr1);
         setRecs((r as any) || []);
       }
       setBusy(false);

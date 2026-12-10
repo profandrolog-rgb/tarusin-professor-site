@@ -24,6 +24,7 @@ import {
 import { cn } from "@/lib/utils";
 import { calcAgeText, DEFAULT_MEMO_BODY, plannedDateText, joinOperations } from "@/lib/surgery/referral";
 import { loadWithRetry } from "@/lib/surgery/examCatalogLoader";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Props {
   patientId?: string | null;
@@ -143,10 +144,11 @@ export function SurgeryReferralDialog({ patientId, patientName, birthDate, visit
     if (protocolOperation.length) setOpList(protocolOperation);
     void loadExamCatalog();
     (async () => {
-      const [{ data: memo }, { data: ops }] = await Promise.all([
+      const [{ data: memo, error: allErr1_1 }, { data: ops, error: allErr1_2 }] = await Promise.all([
         supabase.from("surgery_memo_templates").select("*").eq("is_active", true).maybeSingle(),
         supabase.from("surgery_catalog").select("name").order("name").limit(300),
       ]);
+      { const allErr1 = allErr1_1 || allErr1_2; if (allErr1) reportLoadError("surgery_memo_templates", allErr1); }
       if (memo) {
         setMemoTitle(memo.title || memoTitle);
         setMemoBody(memo.body || DEFAULT_MEMO_BODY);
@@ -271,13 +273,14 @@ export function SurgeryReferralDialog({ patientId, patientName, birthDate, visit
       );
       if (itemsErr) throw itemsErr;
 
-      await supabase.from("surgery_referral_events").insert({
+      const { error: loadErr1 } = await supabase.from("surgery_referral_events").insert({
         referral_id: ref.id,
         event_type: "issued",
         status: "issued",
         comment: "Путёвка выдана из протокола осмотра",
         actor: userData?.user?.id || null,
       });
+      if (loadErr1) reportLoadError("surgery_referral_events", loadErr1, { write: true });
 
       toast.success("Путёвка создана");
       setOpen(false);

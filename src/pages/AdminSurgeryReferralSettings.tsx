@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { DEFAULT_MEMO_BODY } from "@/lib/surgery/referral";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 export default function AdminSurgeryReferralSettings() {
   const [loading, setLoading] = useState(true);
@@ -21,10 +22,11 @@ export default function AdminSurgeryReferralSettings() {
 
   const load = async () => {
     setLoading(true);
-    const [{ data: m }, { data: c }] = await Promise.all([
+    const [{ data: m, error: allErr1_1 }, { data: c, error: allErr1_2 }] = await Promise.all([
       supabase.from("surgery_memo_templates").select("*").eq("is_active", true).maybeSingle(),
       supabase.from("surgery_exam_catalog").select("*").order("sort_order"),
     ]);
+    { const allErr1 = allErr1_1 || allErr1_2; if (allErr1) reportLoadError("surgery_memo_templates", allErr1); }
     setMemo(
       m || {
         title: "Памятка пациенту, которому предстоит оперативное лечение",

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ArrowLeft, Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Props { mode: "create" | "edit"; }
 
@@ -32,11 +33,12 @@ export default function AdminPatientForm({ mode }: Props) {
     if (mode !== "edit" || !id) return;
     (async () => {
       setBusy(true);
-      const { data } = await supabase
+      const { data, error: loadErr1 } = await supabase
         .from("patients")
         .select("full_name, birth_date, phone, history_number, sex")
         .eq("id", id)
         .maybeSingle();
+      if (loadErr1) reportLoadError("patients", loadErr1);
       if (data) {
         setFullName((data as any).full_name || "");
         setBirthDate((data as any).birth_date || "");

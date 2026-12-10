@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Loader2, Upload, X, FileText, FileArchive, Image as ImageIcon, AlertCircle, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 const BUCKET = "chat-attachments";
 const MAX_FILES = 50;
@@ -97,7 +98,8 @@ export function BatchAnalysisDialog({ open, onOpenChange, userId, conversationId
     if (phase !== "uploading" && phase !== "analyzing") return;
     const id = activeBatch.id;
     const timer = setInterval(async () => {
-      const { data } = await supabase.from("analysis_batches").select("*").eq("id", id).maybeSingle();
+      const { data, error: loadErr1 } = await supabase.from("analysis_batches").select("*").eq("id", id).maybeSingle();
+      if (loadErr1) reportLoadError("analysis_batches", loadErr1);
       if (!data) return;
       const row = data as unknown as BatchRow;
       setActiveBatch(row);
@@ -113,7 +115,7 @@ export function BatchAnalysisDialog({ open, onOpenChange, userId, conversationId
     if (!open || !userId) return;
     let cancelled = false;
     (async () => {
-      const { data } = await supabase
+      const { data, error: loadErr2 } = await supabase
         .from("analysis_batches")
         .select("*")
         .eq("user_id", userId)
@@ -121,6 +123,7 @@ export function BatchAnalysisDialog({ open, onOpenChange, userId, conversationId
         .gte("created_at", new Date(Date.now() - 30 * 60 * 1000).toISOString())
         .order("created_at", { ascending: false })
         .limit(1);
+      if (loadErr2) reportLoadError("analysis_batches", loadErr2);
       const row = data?.[0] as unknown as BatchRow | undefined;
       if (cancelled || !row) return;
       setActiveBatch(row);
@@ -248,15 +251,17 @@ export function BatchAnalysisDialog({ open, onOpenChange, userId, conversationId
 
     if (!uploadedPaths.length) {
       toast.error("Не загружено ни одного файла");
-      await supabase.from("analysis_batches").update({ status: "error", error: "Нет загруженных файлов" }).eq("id", batchId);
+      const { error: loadErr3 } = await supabase.from("analysis_batches").update({ status: "error", error: "Нет загруженных файлов" }).eq("id", batchId);
+      if (loadErr3) reportLoadError("analysis_batches", loadErr3, { write: true });
       setUploading(false); setPhase("error"); return;
     }
 
     // 4. Update batch with final file list and total
-    await supabase.from("analysis_batches").update({
+    const { error: loadErr4 } = await supabase.from("analysis_batches").update({
       file_paths: uploadedPaths,
       total_files: uploadedPaths.length,
     }).eq("id", batchId);
+    if (loadErr4) reportLoadError("analysis_batches", loadErr4, { write: true });
 
     // 5. Trigger analyzer
     setPhase("analyzing");

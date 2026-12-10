@@ -1,6 +1,7 @@
 // Resolves IRT acupuncture protocols + ordered points for catalog items
 // whose `acupuncture_protocol_id` is set. Used by print page & DOCX export.
 import { supabase } from "@/integrations/supabase/client";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 export interface IrtPointView {
   order_index: number;
@@ -48,10 +49,11 @@ export async function fetchIrtForCatalogIds(catalogIds: string[]): Promise<IrtCa
   if (!catalogIds.length) return map;
 
   // 1. catalog -> protocol_id
-  const { data: cats } = await supabase
+  const { data: cats, error: loadErr1 } = await supabase
     .from("treatment_catalog")
     .select("id, acupuncture_protocol_id" as any)
     .in("id", catalogIds);
+  if (loadErr1) reportLoadError("treatment_catalog", loadErr1);
   const catToProto = new Map<string, string>();
   ((cats as any[]) || []).forEach((c) => {
     if (c.acupuncture_protocol_id) catToProto.set(c.id, c.acupuncture_protocol_id);
@@ -59,7 +61,7 @@ export async function fetchIrtForCatalogIds(catalogIds: string[]): Promise<IrtCa
   if (catToProto.size === 0) return map;
 
   const protoIds = Array.from(new Set(catToProto.values()));
-  const [{ data: protos }, { data: pts }] = await Promise.all([
+  const [{ data: protos, error: allErr1_1 }, { data: pts, error: allErr1_2 }] = await Promise.all([
     supabase.from("acupuncture_protocols" as any)
       .select("id, name, session_count, session_duration_min, frequency")
       .in("id", protoIds),
@@ -68,6 +70,7 @@ export async function fetchIrtForCatalogIds(catalogIds: string[]): Promise<IrtCa
       .in("protocol_id", protoIds)
       .order("order_index"),
   ]);
+  { const allErr1 = allErr1_1 || allErr1_2; if (allErr1) reportLoadError("acupuncture_protocols", allErr1); }
 
   const protoMap = new Map<string, IrtProtocolView>();
   ((protos as any[]) || []).forEach((p) => {

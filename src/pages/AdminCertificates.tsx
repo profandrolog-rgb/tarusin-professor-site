@@ -17,6 +17,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 type Certificate = {
   id: string;
@@ -67,7 +68,8 @@ const AdminCertificates = () => {
   };
 
   const deleteImage = async (imagePath: string) => {
-    await supabase.storage.from("certificates").remove([imagePath]);
+    const { error: loadErr1 } = await supabase.storage.from("certificates").remove([imagePath]);
+    if (loadErr1) reportLoadError("certificates", loadErr1, { write: true });
   };
 
   const createMutation = useMutation({
@@ -177,15 +179,17 @@ const AdminCertificates = () => {
 
       const targetCertificate = certificates[targetIndex];
 
-      await supabase
+      const { error: loadErr2 } = await supabase
         .from("certificates")
         .update({ sort_order: targetCertificate.sort_order })
         .eq("id", certificate.id);
+      if (loadErr2) reportLoadError("certificates", loadErr2, { write: true });
 
-      await supabase
+      const { error: loadErr3 } = await supabase
         .from("certificates")
         .update({ sort_order: certificate.sort_order })
         .eq("id", targetCertificate.id);
+      if (loadErr3) reportLoadError("certificates", loadErr3, { write: true });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["certificates"] });

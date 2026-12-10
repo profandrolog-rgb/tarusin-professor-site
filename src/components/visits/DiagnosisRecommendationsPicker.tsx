@@ -64,6 +64,7 @@ export function DiagnosisRecommendationsPicker({ value, onApply }: Props) {
 
   const { data: items = [], error: itemsError, refetch: refetchItems, isFetching: itemsFetching } = useQuery({
     queryKey: ["diagnosis_recommendations"],
+    meta: { silentError: true },
     retry: 3,
     queryFn: async () => {
       const { data, error } = await supabase
@@ -78,6 +79,7 @@ export function DiagnosisRecommendationsPicker({ value, onApply }: Props) {
 
   const { data: specialists = [], error: specialistsError, refetch: refetchSpecialists } = useQuery({
     queryKey: ["referral_specialists"],
+    meta: { silentError: true },
     retry: 3,
     queryFn: async () => {
       const { data, error } = await supabase

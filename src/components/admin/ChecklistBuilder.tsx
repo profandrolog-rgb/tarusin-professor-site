@@ -15,6 +15,7 @@ import { CSS } from "@dnd-kit/utilities";
 import type { ChecklistQuestion, ChecklistResultRule } from "@/data/checklists/types";
 import type { ChecklistRow } from "@/hooks/useChecklists";
 import { CHECKLIST_LEVELS } from "@/data/checklists/levels";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 const ICONS = ["HeartPulse", "Droplets", "Activity", "ClipboardCheck"];
 const LEVELS = CHECKLIST_LEVELS.map(x => ({ v: x.v, l: x.label, c: x.color }));
@@ -123,7 +124,8 @@ export default function ChecklistBuilder() {
 
   const load = async () => {
     setLoading(true);
-    const { data } = await supabase.from("checklists").select("*").order("sort_order");
+    const { data, error: loadErr1 } = await supabase.from("checklists").select("*").order("sort_order");
+    if (loadErr1) reportLoadError("checklists", loadErr1);
     setList((data as unknown as ChecklistRow[]) || []);
     setLoading(false);
   };
@@ -144,7 +146,8 @@ export default function ChecklistBuilder() {
 
   const remove = async (row: ChecklistRow) => {
     if (!confirm(`Удалить тест «${row.title}»? Результаты прохождений сохранятся.`)) return;
-    await supabase.from("checklists").delete().eq("id", row.id);
+    const { error: loadErr2 } = await supabase.from("checklists").delete().eq("id", row.id);
+    if (loadErr2) reportLoadError("checklists", loadErr2, { write: true });
     load();
   };
 

@@ -30,6 +30,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { PlanItemsPreviewDialog, type EditableItem } from "./PlanItemsPreviewDialog";
 import { RxItemsPreviewDialog, type EditableRxItem } from "./RxItemsPreviewDialog";
 import type { PatientSelection } from "./PatientPickerPopover";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 const KIND_LABEL: Record<string, string> = {
   visit: "осмотр",
@@ -200,7 +201,7 @@ export function SelectionContextMenu({
 
   async function findLatestVisitId(patientId: string): Promise<string | null> {
     const cutoff = new Date(Date.now() - RECENT_VISIT_HOURS * 3600 * 1000).toISOString();
-    const { data } = await supabase
+    const { data, error: loadErr1 } = await supabase
       .from("patient_visits")
       .select("id, created_at, visit_date")
       .eq("patient_id", patientId)
@@ -209,6 +210,7 @@ export function SelectionContextMenu({
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
+    if (loadErr1) reportLoadError("patient_visits", loadErr1);
     return (data as any)?.id ?? null;
   }
 

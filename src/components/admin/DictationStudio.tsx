@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { Mic, Square, Sparkles, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 type Fragment = { idx: number; text: string; audioPath?: string; ms: number };
 
@@ -278,13 +279,14 @@ export default function DictationStudio({ onAssembled, initialTitle }: Props) {
     (async () => {
       const { data: u } = await supabase.auth.getUser();
       if (!u?.user) return;
-      const { data } = await supabase
+      const { data, error: loadErr1 } = await supabase
         .from("article_dictations")
         .select("id, fragments")
         .eq("user_id", u.user.id)
         .order("updated_at", { ascending: false })
         .limit(1)
         .maybeSingle();
+      if (loadErr1) reportLoadError("article_dictations", loadErr1);
       if (cancelled || !data) return;
       const restored = (Array.isArray(data.fragments) ? data.fragments : []) as unknown as Fragment[];
       if (!restored.length) return;

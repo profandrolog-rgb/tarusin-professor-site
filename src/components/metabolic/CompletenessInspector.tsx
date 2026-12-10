@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { CheckCircle2, ClipboardList, AlertCircle } from "lucide-react";
 import type { PathwaySummary } from "@/lib/metabolic/aggregator";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 type PathwayLite = {
   id: string;
@@ -83,10 +84,11 @@ export function CompletenessInspector({ patientId, pathways, summary, visitDate,
   useEffect(() => {
     let alive = true;
     (async () => {
-      const { data } = await (supabase as any)
+      const { data, error: loadErr1 } = await (supabase as any)
         .from("lab_tests_catalog")
         .select("short_name, name, synonyms")
         .eq("is_active", true);
+      if (loadErr1) reportLoadError("lab_tests_catalog", loadErr1);
       if (!alive) return;
       const map: Record<string, string> = {};
       const aliases: Record<string, string> = {};

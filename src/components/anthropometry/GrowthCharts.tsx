@@ -11,6 +11,7 @@ import {
   WHO_BMI_BOYS, WHO_BMI_GIRLS,
   WHO_HEAD_BOYS, WHO_HEAD_GIRLS,
 } from "@/utils/anthropometry/who-reference";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Props {
   patientId: string;
@@ -42,11 +43,12 @@ export function GrowthCharts({ patientId, sex }: Props) {
   useEffect(() => {
     const fetch = async () => {
       setLoading(true);
-      const { data } = await supabase
+      const { data, error: loadErr1 } = await supabase
         .from("anthropometry_measurements")
         .select("*")
         .eq("patient_id", patientId)
         .order("measurement_date", { ascending: true });
+      if (loadErr1) reportLoadError("anthropometry_measurements", loadErr1);
       setMeasurements(data || []);
       setLoading(false);
     };

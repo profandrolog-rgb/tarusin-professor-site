@@ -9,6 +9,7 @@ import { toast } from "@/hooks/use-toast";
 import { PatientSelect } from "@/components/prescriptions/PatientSelect";
 import { PROTOCOL_TYPES, ProtocolType } from "@/lib/visits/protocolTypes";
 import { DEFAULT_PROTOCOL_DATA } from "@/lib/visits/protocolSchemas";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Patient {
   id: string;
@@ -37,7 +38,7 @@ export default function AdminPatientVisitNew() {
     const pid = params.get("patient_id");
     if (pid && !patient) {
       supabase.from("patients").select("id, full_name, birth_date").eq("id", pid).maybeSingle()
-        .then(({ data }) => { if (data) setPatient(data as Patient); });
+        .then(({ data, error }) => { if (error) reportLoadError("patients", error); if (data) setPatient(data as Patient); });
     }
   }, [params, patient]);
 

@@ -12,6 +12,7 @@ import { useAutoSave } from "@/hooks/useAutoSave";
 import { Upload, X, Save } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { toast as sonnerToast } from "sonner";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 // Character limits
 const LIMITS = {
@@ -132,7 +133,8 @@ export function TeamMemberForm({ member, onSuccess, nextSortOrder }: TeamMemberF
 
         // Delete old photo if exists
         if (member?.photo_path) {
-          await supabase.storage.from("team-photos").remove([member.photo_path]);
+          const { error: loadErr1 } = await supabase.storage.from("team-photos").remove([member.photo_path]);
+          if (loadErr1) reportLoadError("team-photos", loadErr1, { write: true });
         }
         
         photoPath = fileName;

@@ -12,6 +12,7 @@ import SocialBar from "@/components/SocialLinks";
 import PageMeta from "@/components/PageMeta";
 import { ru } from "date-fns/locale";
 import DOMPurify from "dompurify";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 const stripHtml = (html: string) =>
   html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
@@ -62,12 +63,13 @@ const ResearchPostDetail = ({ articleId, onBack }: ResearchPostDetailProps) => {
       if (totalsError) throw totalsError;
       let myType: string | null = null;
       if (own.data.user) {
-        const { data: mine } = await supabase
+        const { data: mine, error: loadErr1 } = await supabase
           .from("research_article_reactions")
           .select("reaction_type")
           .eq("article_id", articleId)
           .eq("user_id", own.data.user.id)
           .maybeSingle();
+        if (loadErr1) reportLoadError("research_article_reactions", loadErr1);
         myType = mine?.reaction_type ?? null;
       }
       return {

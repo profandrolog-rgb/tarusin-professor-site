@@ -28,6 +28,7 @@ import {
   PRESET_COLORS,
   newId,
 } from "./annotationTypes";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Props {
   imagePath: string;
@@ -74,13 +75,14 @@ const ImageAnnotator = ({ imagePath, bucket = "disease-media", initialLabel = "d
     let cancelled = false;
     (async () => {
       setLoading(true);
-      const { data } = await supabase
+      const { data, error: loadErr1 } = await supabase
         .from("image_annotations")
         .select("annotation_data")
         .eq("image_path", imagePath)
         .eq("bucket", bucket)
         .eq("label", label)
         .maybeSingle();
+      if (loadErr1) reportLoadError("image_annotations", loadErr1);
       if (cancelled) return;
       if (data?.annotation_data) {
         setDoc(data.annotation_data as unknown as AnnotationDoc);

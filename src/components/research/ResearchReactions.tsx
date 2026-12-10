@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 const REACTIONS = [
   { type: "like", emoji: "👍", label: "Нравится" },
@@ -40,21 +41,24 @@ const ResearchReactions = ({ articleId, reactions, onReactionChange }: ResearchR
     setLoading(true);
     try {
       if (userReaction === type) {
-        await supabase
+        const { error: loadErr1 } = await supabase
           .from("research_article_reactions")
           .delete()
           .eq("article_id", articleId)
           .eq("user_id", user.id);
+        if (loadErr1) reportLoadError("research_article_reactions", loadErr1, { write: true });
       } else if (userReaction) {
-        await supabase
+        const { error: loadErr2 } = await supabase
           .from("research_article_reactions")
           .update({ reaction_type: type })
           .eq("article_id", articleId)
           .eq("user_id", user.id);
+        if (loadErr2) reportLoadError("research_article_reactions", loadErr2, { write: true });
       } else {
-        await supabase
+        const { error: loadErr3 } = await supabase
           .from("research_article_reactions")
           .insert({ article_id: articleId, user_id: user.id, reaction_type: type });
+        if (loadErr3) reportLoadError("research_article_reactions", loadErr3, { write: true });
       }
       onReactionChange();
     } catch {

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 export interface AnalyticsFilters {
   from: string | null; // YYYY-MM-DD
@@ -36,11 +37,12 @@ export function useAnalyticsSection<T = any>(section: AnalyticsSection, filters:
     queryKey: ["analytics", section, filters],
     queryFn: async (): Promise<T> => {
       // Try cache
-      const { data: cached } = await supabase
+      const { data: cached, error: loadErr1 } = await supabase
         .from("analytics_cache")
         .select("payload, computed_at")
         .eq("cache_key", cacheKey)
         .maybeSingle();
+      if (loadErr1) reportLoadError("analytics_cache", loadErr1);
 
       if (cached && Date.now() - new Date(cached.computed_at).getTime() < CACHE_TTL_MS) {
         return cached.payload as T;
@@ -57,11 +59,12 @@ export function useAnalyticsSection<T = any>(section: AnalyticsSection, filters:
       if (error) throw error;
 
       // Upsert cache
-      await supabase.from("analytics_cache").upsert({
+      const { error: loadErr2 } = await supabase.from("analytics_cache").upsert({
         cache_key: cacheKey,
         payload: data as any,
         computed_at: new Date().toISOString(),
       });
+      if (loadErr2) reportLoadError("analytics_cache", loadErr2, { write: true });
 
       return data as T;
     },

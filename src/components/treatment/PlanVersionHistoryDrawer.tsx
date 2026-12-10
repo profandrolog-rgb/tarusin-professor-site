@@ -9,6 +9,7 @@ import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 import { toast } from "@/hooks/use-toast";
 import { SECTIONS, TreatmentCategory } from "./sections";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 interface Version {
   id: string;
@@ -47,11 +48,12 @@ export function PlanVersionHistoryDrawer({ open, onOpenChange, planId, userId }:
     if (!open) { setSelected(null); return; }
     (async () => {
       setBusy(true);
-      const { data } = await supabase
+      const { data, error: loadErr1 } = await supabase
         .from("treatment_plan_versions")
         .select("*")
         .eq("plan_id", planId)
         .order("version_no", { ascending: false });
+      if (loadErr1) reportLoadError("treatment_plan_versions", loadErr1);
       setVersions((data as any) || []);
       setBusy(false);
     })();

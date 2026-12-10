@@ -33,6 +33,7 @@ import MarkdownArticle from "@/components/parents/MarkdownArticle";
 import { CURATED_MODELS, resolveCuratedModel } from "@/config/aiModels";
 import { useOpenRouterModels } from "@/hooks/useOpenRouterModels";
 import { useVeniceModels } from "@/hooks/useVeniceModels";
+import { reportLoadError } from "@/lib/reportLoadError";
 
 
 
@@ -434,11 +435,12 @@ export default function AdminArticleOrchestrator() {
       };
       if (diff.lost.length) {
         try {
-          const { data: prev } = await supabase
+          const { data: prev, error: loadErr1 } = await supabase
             .from("research_reviews" as any)
             .select("content_with_markers, refinement_history")
             .eq("id", existingRef.id)
             .maybeSingle();
+          if (loadErr1) reportLoadError("research_reviews", loadErr1);
           const prevMarked = (prev as any)?.content_with_markers as string | null;
           const prevHistory = Array.isArray((prev as any)?.refinement_history)
             ? ((prev as any).refinement_history as any[])
