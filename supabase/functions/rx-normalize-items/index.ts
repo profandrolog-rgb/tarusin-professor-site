@@ -211,7 +211,7 @@ Deno.serve(async (req) => {
 
         // Модели по очереди: если поставщик отключил или не обслуживает модель,
         // латинизация не останавливается, а переходит к следующей.
-        const RX_MODELS = ["google/gemini-3.8-flash", "google/gemini-3.6-flash", "google/gemini-3-flash-preview", "openai/gpt-5-mini"];
+        const RX_MODELS = ["google/gemini-3.8-flash", "google/gemini-3.6-flash", "google/gemini-3-flash-preview", "openai/gpt-6-luna"];
         let aiRes!: Response;
         for (const model of RX_MODELS) {
           aiRes = await fetch("https://openrouter.ai/api/v1/chat/completions", {

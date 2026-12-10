@@ -88,8 +88,8 @@ ${complaints || "не указаны"}
 Анамнез / история обращений:
 ${medical_history || "не указан"}${labsBlock}`;
 
-    const primaryModel = Deno.env.get("ANALYZE_CONSULTATION_MODEL") || "google/gemini-2.5-flash";
-    const fallbackModel = Deno.env.get("ANALYZE_CONSULTATION_FALLBACK_MODEL") || "google/gemini-2.5-pro";
+    const primaryModel = Deno.env.get("ANALYZE_CONSULTATION_MODEL") || "google/gemini-3.8-flash";
+    const fallbackModel = Deno.env.get("ANALYZE_CONSULTATION_FALLBACK_MODEL") || "openai/gpt-5.4-mini";
 
     let aiResult;
     try {

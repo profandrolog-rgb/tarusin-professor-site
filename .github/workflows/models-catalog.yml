@@ -1,0 +1,33 @@
+name: AI models catalog check
+
+# Ручной запуск: сверка моделей в коде с живым каталогом OpenRouter и снимок каталога.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check models
+        env:
+          CATALOG_OUT: openrouter-catalog.json
+        run: node scripts/monitor/check-models.mjs | tee models-report.txt || true
+      - name: Publish snapshot to branch models-catalog-snapshot
+        run: |
+          mkdir -p /tmp/snap && cp openrouter-catalog.json models-report.txt /tmp/snap/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan models-catalog-snapshot
+          git rm -rqf .
+          cp /tmp/snap/* .
+          git add openrouter-catalog.json models-report.txt
+          git commit -qm "Снимок каталога моделей $(date -u +%F)"
+          git push -qf origin models-catalog-snapshot

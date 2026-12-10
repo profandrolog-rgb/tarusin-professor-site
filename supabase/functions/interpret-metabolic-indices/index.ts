@@ -11,7 +11,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const MODEL = Deno.env.get("METABOLIC_INDICES_MODEL") || "google/gemini-2.5-flash";
+const MODEL = Deno.env.get("METABOLIC_INDICES_MODEL") || "google/gemini-3.8-flash";
 
 async function sha256Hex(s: string) {
   const buf = new TextEncoder().encode(s);
@@ -72,7 +72,7 @@ Deno.serve(async (req) => {
 Индексы:
 ${indices.map((i: any) => `- ${i.label || i.id}: ${i.displayValue ?? i.value ?? "—"}${i.unit ? " " + i.unit : ""}${i.target ? ` (цель ${i.target})` : ""}`).join("\n")}`;
 
-    const fallbackModel = Deno.env.get("METABOLIC_INDICES_FALLBACK_MODEL") || "google/gemini-2.5-pro";
+    const fallbackModel = Deno.env.get("METABOLIC_INDICES_FALLBACK_MODEL") || "openai/gpt-5.4-mini";
     let aiResult;
     try {
       aiResult = await callWithFallback({

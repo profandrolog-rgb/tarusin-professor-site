@@ -13,7 +13,7 @@ const corsHeaders = {
 
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 const PRIMARY_MODEL = "claude-sonnet-4-6";
-const FALLBACK_MODEL = "claude-sonnet-4-5-20250929";
+const FALLBACK_MODEL = "claude-sonnet-5-5";
 
 function admin() {
   return createClient(

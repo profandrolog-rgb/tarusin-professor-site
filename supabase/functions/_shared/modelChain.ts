@@ -29,7 +29,7 @@ const CHAT_URL: Record<"lovable" | "openrouter", string> = {
 /** Запасные модели по порядку предпочтения; идентификаторы сверены с обоими каталогами 10.12.2026. */
 const RESERVES: Record<"lovable" | "openrouter", string[]> = {
   lovable: ["google/gemini-3-flash-preview", "openai/gpt-5.4-mini", "google/gemini-3.8-flash"],
-  openrouter: ["google/gemini-3.8-flash", "openai/gpt-5.4-mini", "anthropic/claude-sonnet-4.5"],
+  openrouter: ["google/gemini-3.8-flash", "openai/gpt-6-luna", "anthropic/claude-sonnet-5.5"],
 };
 
 /** Прямой Anthropic: ответ в своём формате, поэтому все три ступени — модели Claude того же класса. */

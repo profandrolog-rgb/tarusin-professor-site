@@ -20,17 +20,18 @@ const SIGNED_URL_TTL = 60 * 60; // 1 hour
 const MAX_FILES = 50;
 
 const FALLBACK_MODELS = [
+  "google/gemini-3.8-flash",
+  "anthropic/claude-sonnet-5.5",
+  "openai/gpt-6-luna",
   "google/gemini-3-flash-preview",
-  "anthropic/claude-sonnet-4.5",
-  "openai/gpt-5-mini",
-  "anthropic/claude-sonnet-4.6",
 ];
 
 const MODEL_FALLBACKS: Record<string, string[]> = {
-  "anthropic/claude-sonnet-4.6": ["anthropic/claude-sonnet-4.5", "google/gemini-3-flash-preview"],
-  "anthropic/claude-sonnet-4.5": ["google/gemini-3-flash-preview", "openai/gpt-5-mini"],
-  "google/gemini-2.5-pro": ["google/gemini-3-flash-preview", "openai/gpt-5-mini"],
-  "google/gemini-3.1-pro-preview": ["google/gemini-3-flash-preview", "openai/gpt-5-mini"],
+  "anthropic/claude-sonnet-5.5": ["google/gemini-3.8-flash", "openai/gpt-6-luna"],
+  "anthropic/claude-sonnet-4.6": ["anthropic/claude-sonnet-5.5", "google/gemini-3.8-flash"],
+  "anthropic/claude-sonnet-4.5": ["anthropic/claude-sonnet-5.5", "google/gemini-3.8-flash"],
+  "google/gemini-2.5-pro": ["google/gemini-4-hydrogen", "google/gemini-3.8-flash"],
+  "google/gemini-3.1-pro-preview": ["google/gemini-4-hydrogen", "google/gemini-3.8-flash"],
 };
 
 const unique = (items: string[]) => items.filter((item, index, arr) => Boolean(item) && arr.indexOf(item) === index);
