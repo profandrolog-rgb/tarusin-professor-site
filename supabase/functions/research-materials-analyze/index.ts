@@ -15,7 +15,7 @@ const PRIMARY_MODEL =
   Deno.env.get('RESEARCH_ANALYZE_MODEL') ||
   Deno.env.get('RESEARCH_AI_MODEL') ||
   'google/gemini-3-flash-preview';
-const FALLBACK_MODEL = Deno.env.get('RESEARCH_AI_MODEL') || 'google/gemini-3.8-flash';
+const FALLBACK_MODEL = Deno.env.get('RESEARCH_AI_MODEL') || 'google/gemini-2.5-flash';
 
 interface ExtractedTable {
   html?: string;

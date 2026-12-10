@@ -266,7 +266,7 @@ Deno.serve(async (req) => {
     // --- вызов модели
     const origin = req.headers.get("origin") ?? "https://lovable.app";
     const fallbackModel = Deno.env.get("METABOLIC_BUILD_FALLBACK_MODEL")
-      || (model === "google/gemini-2.5-pro" ? "google/gemini-3.8-flash" : "google/gemini-2.5-pro");
+      || (model === "google/gemini-4-argon" ? "google/gemini-3.8-flash" : "google/gemini-4-argon");
     let aiResult;
     try {
       aiResult = await callWithFallback({

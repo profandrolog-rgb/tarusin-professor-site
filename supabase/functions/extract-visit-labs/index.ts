@@ -25,7 +25,7 @@ const LAB_FIELDS = new Set([
 ]);
 
 const DEFAULT_EXTRACTION_MODELS =
-  'google/gemini-3-flash-preview,google/gemini-3.1-pro-preview,openai/gpt-5-mini,google/gemini-3.8-flash,google/gemini-2.5-pro';
+  'google/gemini-3-flash-preview,google/gemini-3.1-pro-preview,openai/gpt-5-mini,google/gemini-2.5-flash,google/gemini-2.5-pro';
 const EXTRACTION_MODELS = (Deno.env.get('LAB_EXTRACTION_MODELS') || DEFAULT_EXTRACTION_MODELS)
   .split(',').map((s) => s.trim()).filter(Boolean);
 

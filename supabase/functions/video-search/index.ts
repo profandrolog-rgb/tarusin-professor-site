@@ -9,7 +9,7 @@ const SVC = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY")!;
 
 const PRIMARY = "google/gemini-3-flash-preview";
-const FALLBACK = "google/gemini-3.8-flash";
+const FALLBACK = "google/gemini-2.5-flash";
 
 const URGENT_MARKERS = ["резко", "внезапно", "опухло", "посинело", "сильно болит", "рвота", "не могу терпеть"];
 const KID_MARKERS = ["сын", "ребёнок", "ребенок", "мальчик", "подросток"];
