@@ -10,6 +10,7 @@ import {
   SheetFooter,
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
+import { LoadError } from "@/components/ui/load-error";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -61,8 +62,9 @@ export function DiagnosisRecommendationsPicker({ value, onApply }: Props) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [referrals, setReferrals] = useState<Set<string>>(new Set());
 
-  const { data: items = [] } = useQuery({
+  const { data: items = [], error: itemsError, refetch: refetchItems, isFetching: itemsFetching } = useQuery({
     queryKey: ["diagnosis_recommendations"],
+    retry: 3,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("diagnosis_recommendations" as any)
@@ -74,8 +76,9 @@ export function DiagnosisRecommendationsPicker({ value, onApply }: Props) {
     staleTime: 10 * 60 * 1000,
   });
 
-  const { data: specialists = [] } = useQuery({
+  const { data: specialists = [], error: specialistsError, refetch: refetchSpecialists } = useQuery({
     queryKey: ["referral_specialists"],
+    retry: 3,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("referral_specialists" as any)
@@ -194,6 +197,15 @@ export function DiagnosisRecommendationsPicker({ value, onApply }: Props) {
           <SheetTitle>Рекомендации по диагнозу</SheetTitle>
         </SheetHeader>
 
+        {(itemsError && items.length === 0) || (specialistsError && specialists.length === 0) ? (
+          <LoadError
+            className="mt-3"
+            what="Шаблоны рекомендаций"
+            error={itemsError || specialistsError}
+            onRetry={() => { refetchItems(); refetchSpecialists(); }}
+            retrying={itemsFetching}
+          />
+        ) : null}
         <div className="grid grid-cols-2 gap-2 py-3">
           <Select value={group} onValueChange={setGroup}>
             <SelectTrigger><SelectValue placeholder="Диагноз" /></SelectTrigger>

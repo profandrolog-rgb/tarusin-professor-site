@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ProtocolPrintLayout } from "@/components/visits/ProtocolPrintLayout";
 import { fetchVisitLabs } from "@/lib/visits/visitLabsFetcher";
+import { LoadError } from "@/components/ui/load-error";
+import { rowOrThrow, withRetry } from "@/lib/loadResult";
 import { exportNodeToPdf } from "@/lib/exportPdf";
 import { useToast } from "@/hooks/use-toast";
 
@@ -18,19 +20,38 @@ export default function AdminPatientVisitPrint() {
   const printRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
 
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
     if (!id) return;
+    let cancelled = false;
     (async () => {
-      const { data } = await supabase
-        .from("patient_visits")
-        .select("*, patient:patients(full_name, birth_date, history_number)")
-        .eq("id", id)
-        .maybeSingle();
-      const { labs, previous } = data?.id ? await fetchVisitLabs(data.id) : { labs: [], previous: [] };
-      setVisit(data ? { ...data, recognizedLabs: labs, previousLabs: previous } : null);
-      setLoading(false);
+      setLoading(true);
+      try {
+        // Печать без анализов недопустима: при сбое — ошибка и «Повторить», а не бланк без них.
+        const data: any = await withRetry(async () =>
+          rowOrThrow(
+            (await supabase
+              .from("patient_visits")
+              .select("*, patient:patients(full_name, birth_date, history_number)")
+              .eq("id", id)
+              .maybeSingle()) as any,
+            "Протокол визита",
+          ),
+        );
+        const { labs, previous } = data?.id ? await fetchVisitLabs(data.id) : { labs: [], previous: [] };
+        if (cancelled) return;
+        setVisit(data ? { ...data, recognizedLabs: labs, previousLabs: previous } : null);
+        setLoadError(null);
+      } catch (e) {
+        if (!cancelled) setLoadError(e);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     })();
-  }, [id]);
+    return () => { cancelled = true; };
+  }, [id, attempt]);
 
 
   const handlePdf = async () => {
@@ -48,6 +69,13 @@ export default function AdminPatientVisitPrint() {
   };
 
   if (loading) return <div className="min-h-screen flex items-center justify-center"><Loader2 className="h-8 w-8 animate-spin" /></div>;
+  if (loadError) {
+    return (
+      <div className="p-8 max-w-xl mx-auto">
+        <LoadError what="Протокол и анализы" error={loadError} onRetry={() => setAttempt((a) => a + 1)} />
+      </div>
+    );
+  }
   if (!visit) return <div className="p-8 text-center">Визит не найден</div>;
 
   return (

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { LoadError } from "@/components/ui/load-error";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -18,8 +19,9 @@ export function ExamCatalogPicker({ onAdd }: { onAdd: (texts: string[]) => void 
   const [q, setQ] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
-  const { data: exams = [] } = useQuery({
+  const { data: exams = [], error: examsError, refetch: refetchExams, isFetching: examsFetching } = useQuery({
     queryKey: ["examinations_catalog", "active"],
+    retry: 3,
     enabled: open,
     queryFn: async () => {
       const { data, error } = await db.from("examinations_catalog").select("id, name").eq("is_active", true).limit(5000);
@@ -30,6 +32,7 @@ export function ExamCatalogPicker({ onAdd }: { onAdd: (texts: string[]) => void 
   });
   const { data: links = [] } = useQuery({
     queryKey: ["diagnosis_examinations"],
+    retry: 3,
     enabled: open,
     queryFn: async () => {
       const { data, error } = await db.from("diagnosis_examinations").select("diagnosis_group, examination_id").limit(10000);
@@ -74,7 +77,9 @@ export function ExamCatalogPicker({ onAdd }: { onAdd: (texts: string[]) => void 
           </Select>
         </div>
         <ScrollArea className="flex-1 pr-3 -mr-3">
-          {filtered.length === 0 ? (
+          {examsError && exams.length === 0 ? (
+            <LoadError what="Каталог обследований" error={examsError} onRetry={() => refetchExams()} retrying={examsFetching} />
+          ) : filtered.length === 0 ? (
             <p className="text-sm text-muted-foreground py-8 text-center">Ничего не найдено</p>
           ) : (
             <div className="space-y-1">

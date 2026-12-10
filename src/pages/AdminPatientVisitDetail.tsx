@@ -13,6 +13,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
+import { LoadError } from "@/components/ui/load-error";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
@@ -107,6 +108,8 @@ export default function AdminPatientVisitDetail() {
 
   const [labsRefresh, setLabsRefresh] = useState(0);
   const [previewLabs, setPreviewLabs] = useState<{ labs: any[]; previous: any[] }>({ labs: [], previous: [] });
+  const [previewLabsError, setPreviewLabsError] = useState<unknown>(null);
+  const [previewLabsTick, setPreviewLabsTick] = useState(0);
   const [calendarMonth, setCalendarMonth] = useState<Date | undefined>(undefined);
   const [duplicateOpen, setDuplicateOpen] = useState(false);
   const [duplicateDate, setDuplicateDate] = useState<Date | undefined>(undefined);
@@ -114,11 +117,19 @@ export default function AdminPatientVisitDetail() {
   // Для окна «Предпросмотр»: та же таблица анализов и динамика, что на странице печати
   useEffect(() => {
     if (!previewOpen || !id) return;
+    let cancelled = false;
     (async () => {
-      const { labs, previous } = await fetchVisitLabs(id);
-      setPreviewLabs({ labs, previous });
+      try {
+        const { labs, previous } = await fetchVisitLabs(id);
+        if (cancelled) return;
+        setPreviewLabs({ labs, previous });
+        setPreviewLabsError(null);
+      } catch (e) {
+        if (!cancelled) setPreviewLabsError(e);
+      }
     })();
-  }, [previewOpen, id]);
+    return () => { cancelled = true; };
+  }, [previewOpen, id, previewLabsTick]);
 
   useEffect(() => {
     if (!authLoading && !user) navigate("/auth");
@@ -1131,6 +1142,14 @@ export default function AdminPatientVisitDetail() {
                   </Button>
                 </div>
               </div>
+              {previewLabsError && (
+                <LoadError
+                  className="mx-4 mb-2"
+                  what="Анализы для предпросмотра"
+                  error={previewLabsError}
+                  onRetry={() => setPreviewLabsTick((t) => t + 1)}
+                />
+              )}
               <div className="preview-container flex-1 min-h-0">
                 <div id="protocol-print-content" className="preview-wrapper">
                   <ProtocolPrintLayout visit={{ ...(visit as any), recognizedLabs: previewLabs.labs, previousLabs: previewLabs.previous } as any} />
