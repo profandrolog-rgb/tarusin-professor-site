@@ -6,6 +6,8 @@ import { requireRole } from "../_shared/requireRole.ts";
 import { corsHeaders } from "../_shared/cors.ts";
 import { callWithFallback, extractCompletion } from "../_shared/aiCallWithFallback.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+// автозамена снятых моделей на старшие
+import "../_shared/modelSuccessor.ts";
 
 const GATEWAY_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
 const PRIMARY_MODEL =

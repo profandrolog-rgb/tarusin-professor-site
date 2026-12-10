@@ -9,6 +9,8 @@ import mammoth from 'npm:mammoth@1.9.0';
 import JSZip from 'npm:jszip@3.10.1';
 import { downloadFromYc } from '../_shared/ycStorage.ts';
 import { callWithFallback, extractCompletion } from '../_shared/aiCallWithFallback.ts';
+// автозамена снятых моделей на старшие
+import "../_shared/modelSuccessor.ts";
 
 const GATEWAY_URL = 'https://ai.gateway.lovable.dev/v1/chat/completions';
 const PRIMARY_MODEL =

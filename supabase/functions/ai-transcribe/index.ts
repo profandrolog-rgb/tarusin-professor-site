@@ -3,6 +3,8 @@
 // returns { text } JSON. Keeps LOVABLE_API_KEY server-side.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { shouldFailover } from "../_shared/modelChain.ts";
+// автозамена снятых моделей на старшие
+import "../_shared/modelSuccessor.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",

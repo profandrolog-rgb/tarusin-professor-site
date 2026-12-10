@@ -1,3 +1,5 @@
+// автозамена снятых моделей на старшие
+import "../_shared/modelSuccessor.ts";
 // Прокси для https://openrouter.ai/api/v1/models — каталог моделей недоступен
 // напрямую из браузера в РФ. Кешируется на 30 минут.
 const corsHeaders = {

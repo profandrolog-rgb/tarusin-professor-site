@@ -273,16 +273,21 @@ else
   row 'Сбои посетителей за 24 часа' 'ПРОПУЩЕНО' 'пропущено: нет секрета' '≤ 30'
 fi
 
-# Модели ИИ: снятая поставщиком модель молча ломает функцию (10.12 — латынь в рецептах).
-models_out=$(timeout 60 node scripts/monitor/check-models.mjs 2>/dev/null)
+# Модели ИИ: снятая поставщиком модель автоматически заменяется в Edge-функциях
+# на старшую того же класса (_shared/modelSuccessor.ts). Тревога — только если
+# преемника нет.
+models_out=$(timeout 60 node --experimental-strip-types --no-warnings scripts/monitor/check-models.mjs 2>/dev/null)
 models_rc=$?
 models_line=$(printf '%s\n' "$models_out" | head -1)
-models_bad=$(printf '%s\n' "$models_out" | grep -E '^(MISSING|EXPIRING) ' | awk '{print $2 ($1=="EXPIRING" ? " до "$3 : "")}' | head -8 | paste -sd ', ' -)
-if [[ $models_rc == 0 ]] && [[ "$models_line" == *"EXPIRING 0"* ]]; then
-  row 'Модели ИИ (OpenRouter)' 'OK' "$models_line" 'все модели в каталоге, без даты снятия'
-elif [[ $models_rc == 0 || $models_rc == 1 ]]; then
-  row 'Модели ИИ (OpenRouter)' 'ТРЕВОГА' "$models_line; $models_bad" 'все модели в каталоге, без даты снятия'
-  alarm "Модели ИИ сняты или снимаются: $models_bad"
+models_auto=$(printf '%s\n' "$models_out" | grep -E 'AUTO→' | awk '{for(i=1;i<=NF;i++) if($i=="AUTO→") print $2"→"$(i+1)}' | head -8 | paste -sd ', ' -)
+models_bad=$(printf '%s\n' "$models_out" | grep -E 'NO-SUCCESSOR' | awk '{print $2}' | head -8 | paste -sd ', ' -)
+if [[ $models_rc == 0 && -z "$models_auto" ]]; then
+  row 'Модели ИИ (OpenRouter)' 'OK' "$models_line" 'все модели в каталоге'
+elif [[ $models_rc == 0 ]]; then
+  row 'Модели ИИ (OpenRouter)' 'OK' "автозамена: $models_auto" 'снятые модели заменяются автоматически'
+elif [[ $models_rc == 1 ]]; then
+  row 'Модели ИИ (OpenRouter)' 'ТРЕВОГА' "без преемника: ${models_bad:-логика автозамены не загрузилась}; автозамена: ${models_auto:-нет}" 'у каждой снятой модели есть преемник'
+  alarm "Модели ИИ сняты, и замены нет: ${models_bad:-проверьте check-models}"
 else
   row 'Модели ИИ (OpenRouter)' 'ПРЕДУПРЕЖДЕНИЕ' 'каталог OpenRouter недоступен' 'каталог доступен'
 fi

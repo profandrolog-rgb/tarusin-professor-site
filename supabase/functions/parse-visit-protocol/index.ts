@@ -2,6 +2,8 @@
 // → структурированный protocol_data для patient_visits.
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { createClient } from 'npm:@supabase/supabase-js@2';
+// автозамена снятых моделей на старшие
+import "../_shared/modelSuccessor.ts";
 
 const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY')!;
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;

@@ -15,6 +15,8 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { voicePromptBlock, type VoiceMode } from "../_shared/voicePrompts.ts";
+// автозамена снятых моделей на старшие
+import "../_shared/modelSuccessor.ts";
 
 // Блок защиты меток источников [M#] и галерей [[GALLERY: ...]] — прикладывается только
 // для консилиума научных обзоров, где эти метки обязаны сохраниться.

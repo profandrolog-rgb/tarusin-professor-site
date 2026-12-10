@@ -12,6 +12,8 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { callWithFallback, extractCompletion } from "../_shared/aiCallWithFallback.ts";
+// автозамена снятых моделей на старшие
+import "../_shared/modelSuccessor.ts";
 
 
 const corsHeaders = {

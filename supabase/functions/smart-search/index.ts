@@ -3,6 +3,8 @@
 // research_articles and asks Lovable AI to rank the most relevant for a patient query.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { fetchWithModelChain } from "../_shared/modelChain.ts";
+// автозамена снятых моделей на старшие
+import "../_shared/modelSuccessor.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",

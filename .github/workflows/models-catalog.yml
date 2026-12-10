@@ -19,7 +19,7 @@ jobs:
       - name: Check models
         env:
           CATALOG_OUT: openrouter-catalog.json
-        run: node scripts/monitor/check-models.mjs | tee models-report.txt || true
+        run: node --experimental-strip-types --no-warnings scripts/monitor/check-models.mjs | tee models-report.txt || true
       - name: Publish snapshot to branch models-catalog-snapshot
         run: |
           mkdir -p /tmp/snap && cp openrouter-catalog.json models-report.txt /tmp/snap/

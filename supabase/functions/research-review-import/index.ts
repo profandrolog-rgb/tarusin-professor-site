@@ -6,6 +6,8 @@ import { requireRole } from "../_shared/requireRole.ts";
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { RESEARCH_MODE_SYSTEM_PROMPT } from '../_shared/researchModePrompt.ts';
+// автозамена снятых моделей на старшие
+import "../_shared/modelSuccessor.ts";
 
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const PRIMARY_MODEL = 'anthropic/claude-sonnet-4.5';

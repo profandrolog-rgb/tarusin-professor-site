@@ -6,6 +6,8 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { z } from "npm:zod";
 import { fetchWithModelChain } from "../_shared/modelChain.ts";
+// автозамена снятых моделей на старшие
+import "../_shared/modelSuccessor.ts";
 
 const SUPPORTED_ENTITIES = ["blog_post", "disease_article", "research_article"] as const;
 

@@ -87,7 +87,34 @@ for (const [id, files] of usage) {
   if (!m) missing.push({ id, files: [...files] });
   else if (m.expiration_date) expiring.push({ id, date: m.expiration_date, files: [...files] });
 }
+
+// Та же логика преемника, что у Edge-функций (node ≥ 22.6 с --experimental-strip-types).
+let pickSuccessor = null;
+try {
+  ({ pickSuccessor } = await import("../../supabase/functions/_shared/modelSuccessor.ts"));
+} catch {
+  pickSuccessor = null;
+}
+const asCatalog = catalog.map((m) => ({
+  id: m.id,
+  created: m.created,
+  expiration: m.expiration_date ? Math.floor(Date.parse(m.expiration_date) / 1000) : null,
+  price: (m.pricing?.prompt ?? m.prompt) != null ? Number(m.pricing?.prompt ?? m.prompt) : null,
+  textOut: (m.architecture?.output_modalities ?? m.output)?.includes?.("text"),
+}));
+const succ = (id) => (pickSuccessor ? pickSuccessor(id, asCatalog)?.to ?? null : null);
+
+let unresolved = 0;
 console.log(`CHECKED ${usage.size} MISSING ${missing.length} EXPIRING ${expiring.length}`);
-for (const m of missing) console.log(`MISSING ${m.id} :: ${m.files.join(", ")}`);
-for (const m of expiring) console.log(`EXPIRING ${m.id} ${m.date} :: ${m.files.join(", ")}`);
-process.exit(missing.length ? 1 : 0);
+for (const m of missing) {
+  const to = succ(m.id);
+  if (!to) unresolved++;
+  console.log(`MISSING ${m.id} ${to ? `AUTO→ ${to}` : "NO-SUCCESSOR"} :: ${m.files.join(", ")}`);
+}
+for (const m of expiring) {
+  const to = succ(m.id);
+  if (!to) unresolved++;
+  console.log(`EXPIRING ${m.id} ${m.date} ${to ? `AUTO→ ${to}` : "NO-SUCCESSOR"} :: ${m.files.join(", ")}`);
+}
+console.log(`UNRESOLVED ${unresolved}${pickSuccessor ? "" : " (логика автозамены не загрузилась)"}`);
+process.exit(unresolved || (!pickSuccessor && (missing.length || expiring.length)) ? 1 : 0);
