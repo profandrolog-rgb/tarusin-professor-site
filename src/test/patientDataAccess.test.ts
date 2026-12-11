@@ -271,6 +271,25 @@ describe('parse-medical-pdf: patient binding', () => {
     expect(r.fetchMock).not.toHaveBeenCalled();
   });
 
+  it('refuses a stored file that belongs to another patient folder', async () => {
+    const r = await invokePdf({
+      roles: ['admin'],
+      patientVisible: true,
+      body: { storage_bucket: 'patient-lab-docs', storage_path: 'other-patient/123-scan.pdf', file_name: 'scan.pdf', patient_id: 'synthetic-patient' },
+    });
+    expect(r.response.status).toBe(403);
+    expect(r.fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('accepts a stored file from the same patient folder (reaches storage)', async () => {
+    const r = await invokePdf({
+      roles: ['admin'],
+      patientVisible: true,
+      body: { storage_bucket: 'patient-lab-docs', storage_path: 'synthetic-patient/123-scan.pdf', file_name: 'scan.pdf', patient_id: 'synthetic-patient' },
+    });
+    expect(r.response.status).not.toBe(403);
+  });
+
   it('rejects an editor: articles role cannot write lab results', async () => {
     const r = await invokePdf({ roles: ['editor'], patientVisible: true, visitOk: true });
     expect(r.response.status).toBe(403);
