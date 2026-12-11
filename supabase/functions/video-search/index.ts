@@ -48,7 +48,7 @@ Deno.serve(async (req) => {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-    if (!(await publicAiAllowed("video-search", 2000))) {
+    if (!(await publicAiAllowed("video-search", 500))) {
       return new Response(JSON.stringify({ error: "Поиск временно недоступен, попробуйте завтра" }), {
         status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -80,6 +80,12 @@ Deno.serve(async (req) => {
     // 2. Векторный поиск
     let vector: Array<{ video_id: string; chunk_id: string; start_sec: number; content: string }> = [];
     try {
+      // Платный эмбеддинг — только если в видеотеке есть проиндексированные фрагменты.
+      const { count: indexedChunks } = await sb
+        .from("video_chunks")
+        .select("id", { count: "exact", head: true })
+        .not("embedding", "is", null);
+      if (!indexedChunks) throw new Error("видеотека ещё не проиндексирована");
       const emb = await embedOne(expanded);
       const { data, error } = await sb.rpc("match_video_chunks", {
         query_embedding: emb as unknown as string,
@@ -189,6 +195,8 @@ Deno.serve(async (req) => {
     let answer = "";
     const related: string[] = [];
     try {
+      // Нечего пересказывать — платную модель не вызываем.
+      if (!sources.length) throw new Error("нет найденных видео");
       const top = sources.slice(0, 3);
       const context = top
         .map((s, i) => `[${i + 1}] «${s.title}» (/video/${s.slug}): ${s.snippet}`)

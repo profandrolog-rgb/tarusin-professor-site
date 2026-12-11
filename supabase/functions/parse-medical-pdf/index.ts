@@ -345,6 +345,16 @@ Deno.serve(async (req) => {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
       }
+      // Файл должен лежать в папке того же пациента или случая консультации, что
+      // указан в запросе (так их кладёт PdfBatchUpload): чужой документ по
+      // известному пути не прочитать.
+      const ownerPrefix = `${patient_id || consultation_case_id || 'unassigned'}/`;
+      if (!String(storage_path).startsWith(ownerPrefix) || String(storage_path).includes('..')) {
+        return new Response(JSON.stringify({ error: 'Файл не относится к указанному пациенту' }), {
+          status: 403,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
       const { data: storedFile, error: downloadError } = await supabase.storage
         .from(bucket)
         .download(storage_path);
