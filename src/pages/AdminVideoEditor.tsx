@@ -5,6 +5,7 @@ import {
   Database, Trash2, ExternalLink, UploadCloud,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { autoIndexVideo } from "@/lib/video/autoIndex";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -180,6 +181,18 @@ const AdminVideoEditor = () => {
     [draft],
   );
 
+  // Опубликованное видео само попадает в поиск: расшифровка (если нет) и индексация.
+  const indexInBackground = (id: string) => {
+    void autoIndexVideo(id).then((r) => {
+      if (r.note === "уже в поиске") return;
+      toast({
+        title: r.ok ? "Видео добавлено в поиск" : "Не удалось добавить видео в поиск",
+        description: [r.transcribed ? "речь расшифрована" : "", r.note ?? ""].filter(Boolean).join("; ") || undefined,
+        variant: r.ok ? undefined : "destructive",
+      });
+    });
+  };
+
   const save = async (): Promise<string | null> => {
     if (!draft.title.trim() || !draft.video_url.trim()) {
       toast({ title: "Заполните название и ссылку на видео", variant: "destructive" });
@@ -191,12 +204,14 @@ const AdminVideoEditor = () => {
         const { error } = await supabase.from("videos").update(payload as any).eq("id", videoId);
         if (error) throw new Error(error.message);
         toast({ title: "Сохранено" });
+        if (draft.is_published) indexInBackground(videoId);
         return videoId;
       }
       const { data, error } = await supabase.from("videos").insert(payload as any).select("id").single();
       if (error) throw new Error(error.message);
       setVideoId(data.id);
       toast({ title: "Видео создано" });
+      if (draft.is_published) indexInBackground(data.id);
       navigate(`/admin/videos/${data.id}`, { replace: true });
       return data.id;
     } catch (e) {

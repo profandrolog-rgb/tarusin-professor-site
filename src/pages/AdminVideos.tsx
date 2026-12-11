@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Plus, Upload, LayoutList, Loader2, Eye, EyeOff, Search, GripVertical } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { autoIndexVideo } from "@/lib/video/autoIndex";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -62,6 +63,26 @@ const AdminVideos = () => {
       return;
     }
     setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, is_published: !r.is_published } : r)));
+    if (!row.is_published) void autoIndexVideo(row.id); // опубликовали — сразу в поиск
+  };
+
+  const [indexing, setIndexing] = useState<string | null>(null);
+  // Все опубликованные видео, которых ещё нет в поиске, — одной кнопкой.
+  const indexAll = async () => {
+    const targets = rows.filter((r) => r.is_published);
+    let added = 0, failed = 0;
+    for (let i = 0; i < targets.length; i++) {
+      setIndexing(`${i + 1} из ${targets.length}`);
+      const res = await autoIndexVideo(targets[i].id);
+      if (!res.ok) failed++;
+      else if (res.note !== "уже в поиске") added++;
+    }
+    setIndexing(null);
+    toast({
+      title: `Поиск по видео: добавлено ${added}${failed ? `, ошибок ${failed}` : ""}`,
+      description: targets.length ? undefined : "Нет опубликованных видео",
+      variant: failed ? "destructive" : undefined,
+    });
   };
 
   const filtered = rows.filter((r) =>
@@ -86,6 +107,9 @@ const AdminVideos = () => {
             </Button>
             <Button variant="outline" asChild>
               <Link to="/admin/videos/import"><Upload className="mr-2 h-4 w-4" /> Импорт</Link>
+            </Button>
+            <Button variant="outline" onClick={indexAll} disabled={!!indexing}>
+              {indexing ? `Индексация ${indexing}…` : "Проиндексировать все"}
             </Button>
             <Button asChild>
               <Link to="/admin/videos/new"><Plus className="mr-2 h-4 w-4" /> Новое видео</Link>
