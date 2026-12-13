@@ -67,6 +67,7 @@ jobs:
           echo "последние сообщения xray:"; journalctl -u xray -n 12 --no-pager -o cat 2>/dev/null | sed -E 's/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[uuid]/g' | cut -c1-220
           echo "типы ошибок за 30 дней:"; journalctl -u xray --since '-30 days' --no-pager -o cat 2>/dev/null | grep -iE 'rejected|failed' | sed -E 's/[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:[0-9]+/IP/g; s/^[0-9\/ :.]+//' | cut -c1-120 | sort | uniq -c | sort -rn | head -8
           echo "время сервера: $(date -u +%T) синхронизация: $(timedatectl show -p NTPSynchronized --value 2>/dev/null)"
+          echo "доступность сайтов-маскировок с сервера (TLS1.3):"; for d in www.microsoft.com www.apple.com dl.google.com www.samsung.com www.nvidia.com addons.mozilla.org; do r=$(timeout 8 openssl s_client -connect $d:443 -servername $d -tls1_3 -alpn h2 </dev/null 2>&1 | grep -E "^New,|ALPN protocol" | tr '\n' ' '); t=$(curl -s -o /dev/null -w "%{http_code} %{time_appconnect}s" --max-time 8 https://$d); echo "  $d: ${r:-нет TLS1.3} | $t"; done
           echo "ошибок xray за 30 дней: $(journalctl -u xray --since '-30 days' --no-pager 2>/dev/null | grep -ciE 'rejected|failed')"
           SRV
             cat > /tmp/cred.sh <<'CRED'
