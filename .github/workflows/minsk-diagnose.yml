@@ -25,6 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v4
       - name: Prepare SSH key
         env:
           SSH_KEY_B64: ${{ secrets.MINSK_SSH_KEY_B64 }}
