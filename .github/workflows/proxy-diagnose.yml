@@ -1,0 +1,91 @@
+name: Proxy VPS diagnose
+
+# Только чтение: диагностика минского реверс-прокси (189.74.124.139).
+# Ключ тот же, что у сайтового сервера (MINSK_SSH_KEY_B64). Открытая часть ключа
+# печатается в журнал шага "Public key" (она не секретна) — её добавляют на прокси
+# в ~/.ssh/authorized_keys. Отчёт шифруется и кладётся в ветку proxy-report.
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: proxy-diagnose
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare SSH key
+        env:
+          SSH_KEY_B64: ${{ secrets.MINSK_SSH_KEY_B64 }}
+        run: |
+          echo "$SSH_KEY_B64" | base64 -d > /tmp/k
+          chmod 600 /tmp/k
+      - name: Public key
+        run: ssh-keygen -y -f /tmp/k
+      - name: Diagnose
+        env:
+          HOST: 189.74.124.139
+        run: |
+          cat > /tmp/remote.sh <<'REMOTE'
+          set +e
+          sec() { echo; echo "===== $1 ====="; }
+          sec "time / uptime / os"; date -u; uptime; cat /etc/os-release | head -2
+          sec "cpu / memory / disk"; nproc; free -m; df -h /
+          sec "top processes"; ps -eo pid,pcpu,pmem,rss,etimes,comm --sort=-pcpu | head -15
+          sec "running services"; systemctl list-units --type=service --state=running --no-legend | awk '{print $1}'
+          sec "failed services"; systemctl --failed --no-legend
+          sec "listeners"; ss -ltnup 2>/dev/null | awk '{print $1, $5, $7}' | sed -E 's/pid=[0-9]+,fd=[0-9]+//g' | sort -u
+          sec "docker"; docker ps --format '{{.Names}} {{.Image}} {{.Status}} {{.Ports}}' 2>/dev/null
+          sec "firewall"; ufw status 2>/dev/null | head -30; iptables -S 2>/dev/null | head -30
+          sec "nginx"; systemctl is-active nginx; nginx -T 2>/dev/null | grep -vE '^\s*#' | grep -E 'server_name|listen|proxy_pass|upstream|server [0-9a-z]|ssl_certificate |stream|location|return|root ' | head -80
+          sec "nginx error log"; tail -n 30 /var/log/nginx/error.log 2>/dev/null
+          sec "nginx access codes last hour"; awk -v d="$(date -u -d '-1 hour' '+%d/%b/%Y:%H')" '$4 ~ d {print $9}' /var/log/nginx/access.log 2>/dev/null | sort | uniq -c | sort -rn | head
+          sec "other proxies present"; for b in caddy haproxy xray sing-box v2ray 3x-ui x-ui marzban hysteria trojan wg; do command -v $b >/dev/null 2>&1 && echo "bin: $b"; systemctl is-active $b 2>/dev/null | grep -q active && echo "service active: $b"; done; ls /etc/caddy /etc/haproxy /usr/local/etc/xray /etc/sing-box /usr/local/x-ui /etc/x-ui 2>/dev/null
+          sec "caddy/haproxy upstreams"; grep -hE 'reverse_proxy|server |backend|frontend|bind' /etc/caddy/Caddyfile /etc/haproxy/haproxy.cfg 2>/dev/null | head -40
+          sec "certificates"; ls /etc/letsencrypt/live 2>/dev/null; for d in /etc/letsencrypt/live/*/; do [ -f "$d/cert.pem" ] && echo "$d $(openssl x509 -in $d/cert.pem -noout -enddate)"; done
+          sec "reach site server"; ping -c 10 -i 0.3 -W 2 109.196.110.120 | tail -2; for i in 1 2 3; do curl -s -o /dev/null -w "%{http_code} total=%{time_total}\n" --max-time 10 --resolve api3.tarusin.pro:443:109.196.110.120 https://api3.tarusin.pro/ ; done
+          sec "reach outside"; for h in ya.ru 1.1.1.1; do ping -c 10 -i 0.3 -W 2 $h | tail -2; done
+          sec "auth log (failed ssh, count)"; grep -c "Failed password" /var/log/auth.log 2>/dev/null
+          sec "pending updates / reboot"; ls /var/run/reboot-required 2>/dev/null; apt list --upgradable 2>/dev/null | wc -l
+          REMOTE
+          ssh -i /tmp/k -o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=20 "root@$HOST" "bash -s" < /tmp/remote.sh > /tmp/report.txt 2>&1 || echo "ssh exit $?" >> /tmp/report.txt
+          sed -i -E 's/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[uuid]/Ig; s/eyJ[A-Za-z0-9._-]{20,}/[скрыто]/g; s/((private|secret|password|passwd|token)[A-Za-z_]*["'"'"' :=]+)[^ ,"'"'"']+/\1***/Ig' /tmp/report.txt
+      - name: Encrypt report
+        if: always()
+        env:
+          REPORT_PUBKEY: |
+            -----BEGIN PUBLIC KEY-----
+            MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA3rTd+1fHuUL9uQ+aN0gq
+            N+M1XFD/DeMSWGuvGTaDk4RZ63+rsI0cd/N4pKFTWB7ntzO0nzfDY4Wcy0qyuIrs
+            ZVCNOs7Wfw734bMf0IYSvcnJL9LiWyviJbllyu6ePjZW5t74NU9GS4NgBof+gZZT
+            EWv/b7Ftbw5cOJf1VphrQqpxPPa1AozAPQdjyV2KXf77w8M3tid4OE4sQOvso1jh
+            C5EI707R0y/FRBJvagENzZMSvxabijp+8K6Kd0TccXXoz4Pi+1FnJo3j85xKNysy
+            UVGsWprjegtFd8MZEZK6eIwGvJ/ozp/wUKF3ur3DfMvTh1BzK/fTO5JBd1wSjZVA
+            5oCWd7vQPfjbaSO6eWfJyspGMjLQgG5moux3Pzfzicb7BR/IoF2gU0j8dRcXZeEM
+            kms59IZVOrjc6N1CdLHhd7gQCu3bxujNRxQIKpjhsgRBNHt3rgQ14WHlDUKVmZ02
+            URFS13NMBuaiXzT3XnmYP46CwqodoChIQWyCsiIbFf0lAgMBAAE=
+            -----END PUBLIC KEY-----
+        run: |
+          [ -f /tmp/report.txt ] || echo "отчёт не создан" > /tmp/report.txt
+          printf '%s\n' "$REPORT_PUBKEY" > /tmp/pub.pem
+          openssl rand -out /tmp/k.bin 32
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in /tmp/report.txt -out /tmp/report.enc -pass file:/tmp/k.bin
+          openssl pkeyutl -encrypt -pubin -inkey /tmp/pub.pem -pkeyopt rsa_padding_mode:oaep -in /tmp/k.bin -out /tmp/key.enc
+          rm -f /tmp/report.txt /tmp/k.bin
+      - name: Publish report to branch proxy-report
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan proxy-report
+          git rm -rqf .
+          cp /tmp/report.enc report.enc && cp /tmp/key.enc key.enc
+          git add report.enc key.enc
+          git commit -qm "Диагностика прокси $(date -u +%FT%TZ)"
+          git push -qf origin proxy-report
