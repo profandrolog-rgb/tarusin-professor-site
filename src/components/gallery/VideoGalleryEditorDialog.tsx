@@ -23,6 +23,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { toast } from "sonner";
 import { captureVideoFrame } from "@/lib/video/posters";
+import { POSTER_STALL_MS, posterSourceCandidates } from "@/lib/video/posterSource";
 import {
   VIDEO_CLOUDS, deleteArticleVideo, isPlayableVideo, resolveVideoSrc,
   uploadArticleVideo, uploadVideoPoster, type VideoCloud,
@@ -70,7 +71,7 @@ function formatSize(bytes: number): string {
 }
 
 /** Выбор обложки: любой кадр видео либо свой файл. */
-function PosterPicker({
+export function PosterPicker({
   item, ownerSlug, onOpenChange, onPick,
 }: {
   item: VideoGalleryItem;
@@ -80,22 +81,44 @@ function PosterPicker({
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const [src, setSrc] = useState("");
+  const [sources, setSources] = useState<string[]>([]);
+  const [attempt, setAttempt] = useState(0);
+  const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const src = sources[attempt] || "";
 
   useEffect(() => {
     let alive = true;
-    setSrc("");
+    setSources([]);
+    setAttempt(0);
+    setReady(false);
     setError("");
     (item.key.startsWith("http")
       ? Promise.resolve(item.key)
       : resolveVideoSrc({ cloud: item.cloud, key: item.key })
     )
-      .then((url) => { if (alive) setSrc(url); })
+      .then((url) => { if (alive) setSources(posterSourceCandidates(url)); })
       .catch((e: unknown) => { if (alive) setError(messageOf(e)); });
     return () => { alive = false; };
   }, [item.cloud, item.key]);
+
+  /** Видео не пришло по текущему адресу: пробуем следующий, на последнем — понятная ошибка. */
+  function sourceFailed() {
+    if (attempt + 1 < sources.length) {
+      setAttempt(attempt + 1);
+      return;
+    }
+    setError("Видео не загружается. Проверьте связь и откройте окно заново или выберите «Свой файл обложки».");
+  }
+
+  // Плеер молчит дольше положенного — тот же переход, что и при ошибке загрузки.
+  useEffect(() => {
+    if (!src || ready) return;
+    const timer = window.setTimeout(sourceFailed, POSTER_STALL_MS);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [src, ready]);
 
   async function captureFrame() {
     const video = videoRef.current;
@@ -142,6 +165,8 @@ function PosterPicker({
               controls
               playsInline
               crossOrigin="anonymous"
+              onLoadedData={() => { setReady(true); setError(""); }}
+              onError={sourceFailed}
               className="w-full max-h-[50vh] bg-black rounded"
             />
           ) : (
