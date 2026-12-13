@@ -96,6 +96,7 @@ jobs:
             echo "журнал клиента:"; grep -vE '[0-9a-f]{8}-[0-9a-f]{4}' /tmp/xr.log | grep -viE 'accepted' | cut -c1-200 | tail -15
             kill $XP 2>/dev/null; rm -f /tmp/client.json
             echo "сервер о наших попытках:"; $S "journalctl -u xray --since '-3 min' --no-pager -o cat | grep -v 'failed to read client hello' | sed -E 's/[0-9a-f]{8}-[0-9a-f-]{27}/[uuid]/g' | cut -c1-200 | tail -6"
+            echo "структура конфигурации (значения скрыты):"; $S "systemctl cat xray | grep -E 'ExecStart'; jq -c '.inbounds[0].streamSettings.realitySettings | with_entries(if (.key|test(\"Key|Seed|password\";\"i\")) then .value=(\"<\"+(.value|tostring|length|tostring)+\" симв>\") elif .key==\"shortIds\" then .value=[.value[]|length] else . end)' /usr/local/etc/xray/config.json; jq -c '.inbounds[0].settings.clients[0]|with_entries(if .key==\"id\" then .value=(.value|length) else . end)' /usr/local/etc/xray/config.json"
             echo "проверка ключа (public из private):"; $S 'xray x25519 -i "$(jq -r "[.inbounds[]|select(.streamSettings.security==\"reality\")][0].streamSettings.realitySettings.privateKey" /usr/local/etc/xray/config.json)" | sed -E "s/: .*/: <есть>/"'
           fi
           } > /tmp/action.txt 2>&1
