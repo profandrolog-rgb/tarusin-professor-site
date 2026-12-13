@@ -1,0 +1,94 @@
+name: Minsk VPS diagnose
+
+# Ручная диагностика минского сервера (api3.tarusin.pro). По умолчанию только
+# чтение. Действия: restart-nginx, restart-tarusin. Отчёт шифруется открытым
+# ключом ниже (репозиторий публичный: в журналах сервера есть адреса посетителей)
+# и кладётся в ветку minsk-report; расшифровать может только владелец закрытого ключа.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "diagnose | restart-nginx | restart-tarusin"
+        type: choice
+        options: [diagnose, restart-nginx, restart-tarusin]
+        default: diagnose
+
+permissions:
+  contents: write
+
+concurrency:
+  group: minsk-diagnose
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Prepare SSH key
+        env:
+          SSH_KEY_B64: ${{ secrets.MINSK_SSH_KEY_B64 }}
+        run: |
+          echo "$SSH_KEY_B64" | base64 -d > /tmp/minsk_key
+          chmod 600 /tmp/minsk_key
+      - name: Diagnose
+        env:
+          HOST: ${{ secrets.MINSK_HOST }}
+          USER_: ${{ secrets.MINSK_USER }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          cat > /tmp/remote.sh <<'REMOTE'
+          set +e
+          sec() { echo; echo "===== $1 ====="; }
+          sec "time / uptime"; date -u; uptime
+          sec "cpu / memory / swap"; nproc; free -m; cat /proc/pressure/cpu 2>/dev/null; cat /proc/pressure/memory 2>/dev/null
+          sec "disk"; df -h / /opt 2>/dev/null
+          sec "top processes"; ps -eo pid,pcpu,pmem,rss,etimes,comm --sort=-pcpu | head -15
+          sec "services"; systemctl is-active nginx tarusin; systemctl show nginx -p ActiveEnterTimestamp,NRestarts; systemctl show tarusin -p ActiveEnterTimestamp,NRestarts,MemoryCurrent
+          sec "oom / kernel"; dmesg -T 2>/dev/null | grep -iE "oom|killed process|out of memory|nf_conntrack|syn flood|dropping" | tail -15
+          sec "tcp"; ss -s; echo "443 established: $(ss -Htn state established '( sport = :443 )' | wc -l)"; echo "443 syn-recv: $(ss -Htn state syn-recv '( sport = :443 )' | wc -l)"; ss -ltn '( sport = :443 )'; netstat -s 2>/dev/null | grep -iE "listen|overflow|SYNs to LISTEN|retransmit" | head -10
+          sec "conntrack"; cat /proc/sys/net/netfilter/nf_conntrack_count /proc/sys/net/netfilter/nf_conntrack_max 2>/dev/null
+          sec "nginx limits"; nginx -T 2>/dev/null | grep -E "worker_processes|worker_connections|worker_rlimit|keepalive_timeout|listen .*443|http2|proxy_read_timeout|proxy_buffering|limit_conn|limit_req|ssl_session" | sort | uniq -c | head -40
+          sec "nginx error log (last 40)"; tail -n 40 /var/log/nginx/error.log 2>/dev/null | sed -E 's/(apikey|authorization|token|key)=[^ &"]+/\1=***/Ig'
+          sec "nginx 5xx/499 last hour"; awk -v d="$(date -u -d '-1 hour' '+%d/%b/%Y:%H')" '$4 ~ d {print $9}' /var/log/nginx/access.log 2>/dev/null | sort | uniq -c | sort -rn | head
+          sec "recent deploys (dist age)"; ls -ld --time-style=+%FT%T /opt/tarusin/dist /opt/tarusin/dist.prev 2>/dev/null; ls -d /opt/tarusin/.build-* 2>/dev/null
+          sec "local TLS timing x5"; for i in 1 2 3 4 5; do curl -s -o /dev/null -w "%{http_code} connect=%{time_connect} tls=%{time_appconnect} total=%{time_total}\n" --max-time 10 --resolve api3.tarusin.pro:443:127.0.0.1 https://api3.tarusin.pro/functions/v1/article-video-signurl -X OPTIONS; done
+          sec "other listeners"; ss -ltnp 2>/dev/null | awk '{print $4, $6}' | sed -E 's/pid=[0-9]+,fd=[0-9]+//g' | sort -u | head -30
+          if [ "$ACTION" = "restart-nginx" ]; then sec "ACTION restart nginx"; nginx -t && systemctl reload nginx && sleep 2 && systemctl restart nginx; systemctl is-active nginx; fi
+          if [ "$ACTION" = "restart-tarusin" ]; then sec "ACTION restart tarusin"; systemctl restart tarusin; sleep 3; systemctl is-active tarusin; fi
+          REMOTE
+          ssh -i /tmp/minsk_key -o StrictHostKeyChecking=no -o ConnectTimeout=20 "$USER_@$HOST" "ACTION=$ACTION bash -s" < /tmp/remote.sh > /tmp/report.txt 2>&1 || echo "ssh exit $?" >> /tmp/report.txt
+          sed -i -E 's/eyJ[A-Za-z0-9._-]{20,}/[скрыто]/g; s/sk-[A-Za-z0-9_-]{16,}/[скрыто]/g' /tmp/report.txt
+      - name: Encrypt report
+        if: always()
+        env:
+          REPORT_PUBKEY: |
+            -----BEGIN PUBLIC KEY-----
+            MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA3rTd+1fHuUL9uQ+aN0gq
+            N+M1XFD/DeMSWGuvGTaDk4RZ63+rsI0cd/N4pKFTWB7ntzO0nzfDY4Wcy0qyuIrs
+            ZVCNOs7Wfw734bMf0IYSvcnJL9LiWyviJbllyu6ePjZW5t74NU9GS4NgBof+gZZT
+            EWv/b7Ftbw5cOJf1VphrQqpxPPa1AozAPQdjyV2KXf77w8M3tid4OE4sQOvso1jh
+            C5EI707R0y/FRBJvagENzZMSvxabijp+8K6Kd0TccXXoz4Pi+1FnJo3j85xKNysy
+            UVGsWprjegtFd8MZEZK6eIwGvJ/ozp/wUKF3ur3DfMvTh1BzK/fTO5JBd1wSjZVA
+            5oCWd7vQPfjbaSO6eWfJyspGMjLQgG5moux3Pzfzicb7BR/IoF2gU0j8dRcXZeEM
+            kms59IZVOrjc6N1CdLHhd7gQCu3bxujNRxQIKpjhsgRBNHt3rgQ14WHlDUKVmZ02
+            URFS13NMBuaiXzT3XnmYP46CwqodoChIQWyCsiIbFf0lAgMBAAE=
+            -----END PUBLIC KEY-----
+        run: |
+          [ -f /tmp/report.txt ] || echo "отчёт не создан" > /tmp/report.txt
+          printf '%s\n' "$REPORT_PUBKEY" > /tmp/pub.pem
+          openssl rand -out /tmp/k.bin 32
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in /tmp/report.txt -out /tmp/report.enc -pass file:/tmp/k.bin
+          openssl pkeyutl -encrypt -pubin -inkey /tmp/pub.pem -pkeyopt rsa_padding_mode:oaep -in /tmp/k.bin -out /tmp/key.enc
+          rm -f /tmp/report.txt /tmp/k.bin
+      - name: Publish report to branch minsk-report
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan minsk-report
+          git rm -rqf .
+          cp /tmp/report.enc report.enc && cp /tmp/key.enc key.enc
+          git add report.enc key.enc
+          git commit -qm "Диагностика Минска $(date -u +%FT%TZ)"
+          git push -qf origin minsk-report
