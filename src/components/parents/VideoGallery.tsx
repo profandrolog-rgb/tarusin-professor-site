@@ -7,7 +7,14 @@ import {
   type VideoGalleryEntry,
   type VideoGalleryOptions,
 } from "@/lib/markdown/videoGalleryMarkers";
-import { isDirectVideoUrl, resolveVideoSrc, type VideoRef } from "@/lib/video/videoStorage";
+import {
+  DIRECT_VIDEO_TTL_MS,
+  isDirectVideoUrl,
+  isYandexDirectUrl,
+  resolveVideoSrc,
+  signDirectVideo,
+  type VideoRef,
+} from "@/lib/video/videoStorage";
 import { stalledVideoFallback, VIDEO_STALL_MS } from "@/lib/video/stallFallback";
 
 interface Props {
@@ -69,6 +76,50 @@ const VideoGallery = ({ caption, entries, options }: Props) => {
   const [preloaded, setPreloaded] = useState<Record<string, string>>({});
   const videoElements = useRef(new Map<number, HTMLVideoElement>());
   const mediaKey = (entry: VideoGalleryEntry) => `${entry.cloud}:${entry.key}`;
+  const preloadedRef = useRef(preloaded);
+  preloadedRef.current = preloaded;
+  const signedAt = useRef(new Map<string, number>());
+  const pendingResume = useRef(new Map<number, { time: number; play: boolean }>());
+
+  // Источник видео. Яндекс Облако — сначала прямая ссылка на хранилище
+  // (без api3 и функции Supabase); не вышло — прежний путь через сайт.
+  const firstSource = async (entry: VideoGalleryEntry): Promise<string> => {
+    if (isDirectVideoUrl(entry.key)) return entry.key;
+    const ref = { cloud: entry.cloud, key: entry.key } as VideoRef;
+    if (entry.cloud === "yandex") {
+      try {
+        const url = await signDirectVideo(ref);
+        signedAt.current.set(mediaKey(entry), Date.now());
+        return url;
+      } catch {
+        /* запасной путь ниже */
+      }
+    }
+    return resolveVideoSrc(ref);
+  };
+
+  // Прямая ссылка не ответила или истекла: новая подпись (если старая истекает)
+  // либо прежний путь через сайт; позиция и воспроизведение сохраняются.
+  // Адреса api3/api2 переключает общий обработчик installMediaFallback.
+  const switchSource = async (index: number, entry: VideoGalleryEntry) => {
+    const key = mediaKey(entry);
+    const current = preloadedRef.current[key];
+    if (!current || !isYandexDirectUrl(current)) return;
+    const ref = { cloud: entry.cloud, key: entry.key } as VideoRef;
+    let next: string | null = null;
+    const age = Date.now() - (signedAt.current.get(key) ?? 0);
+    if (age > DIRECT_VIDEO_TTL_MS - 5 * 60_000) {
+      next = await signDirectVideo(ref).then((url) => {
+        signedAt.current.set(key, Date.now());
+        return url;
+      }).catch(() => null);
+    }
+    if (!next) next = await resolveVideoSrc(ref).catch(() => null);
+    if (!next) return;
+    const video = videoElements.current.get(index);
+    if (video) pendingResume.current.set(index, { time: video.currentTime || 0, play: !video.paused });
+    setPreloaded((previous) => (previous[key] === current ? { ...previous, [key]: next as string } : previous));
+  };
 
   // Подготовка начинается с открытия страницы, но не обходит медицинскую шторку.
   useEffect(() => {
@@ -76,10 +127,7 @@ const VideoGallery = ({ caption, entries, options }: Props) => {
     let alive = true;
     for (const entry of entries) {
       const key = mediaKey(entry);
-      const source = isDirectVideoUrl(entry.key)
-        ? Promise.resolve(entry.key)
-        : resolveVideoSrc({ cloud: entry.cloud, key: entry.key });
-      void source.then((url) => {
+      void firstSource(entry).then((url) => {
         if (alive) setPreloaded((previous) => ({ ...previous, [key]: url }));
       }).catch(() => { /* Ошибка показывается при выборе этого видео. */ });
     }
@@ -99,7 +147,12 @@ const VideoGallery = ({ caption, entries, options }: Props) => {
       if (!stallDeadlines.current.has(mark)) stallDeadlines.current.set(mark, Date.now() + VIDEO_STALL_MS);
       const wait = Math.max(0, (stallDeadlines.current.get(mark) as number) - Date.now());
       timers.push(window.setTimeout(() => {
-        const next = stalledVideoFallback(videoElements.current.get(index), url);
+        const video = videoElements.current.get(index);
+        if (isYandexDirectUrl(url)) {
+          if (video && video.readyState === 0 && !video.error && video.src === url) void switchSource(index, entry);
+          return;
+        }
+        const next = stalledVideoFallback(video, url);
         if (next) setPreloaded((previous) => (previous[key] === url ? { ...previous, [key]: next } : previous));
       }, wait));
     });
@@ -145,10 +198,7 @@ const VideoGallery = ({ caption, entries, options }: Props) => {
     setLoading(true);
     setError("");
     setSrc("");
-    (isDirectVideoUrl(entry.key)
-      ? Promise.resolve(entry.key)
-      : resolveVideoSrc({ cloud: entry.cloud, key: entry.key } as VideoRef)
-    )
+    firstSource(entry)
       .then((url) => {
         if (alive) setSrc(url);
       })
@@ -281,7 +331,9 @@ const VideoGallery = ({ caption, entries, options }: Props) => {
                 }}
                 src={preloaded[mediaKey(entry)] || (player?.index === index ? src : undefined)}
                 hidden={player?.index !== index}
-                preload="auto"
+                // Целиком заранее грузится только открытый ролик: параллельная
+                // предзагрузка всех роликов забивала соединения (замер 13.12).
+                preload={player?.index === index ? "auto" : "metadata"}
                 poster={entry.poster || undefined}
                 controls
                 playsInline
@@ -293,6 +345,15 @@ const VideoGallery = ({ caption, entries, options }: Props) => {
                     : "w-full max-h-[80vh] bg-black rounded-lg"
                 }
                 onContextMenu={noContextMenu}
+                onError={() => void switchSource(index, entry)}
+                onLoadedMetadata={(e) => {
+                  const resume = pendingResume.current.get(index);
+                  if (!resume) return;
+                  pendingResume.current.delete(index);
+                  const video = e.currentTarget;
+                  if (resume.time > 0) video.currentTime = resume.time;
+                  if (resume.play && player?.index === index) void video.play().catch(() => {});
+                }}
                 onEnded={() => {
                   if (player?.index === index && player.autoCloseOnEnd) closePlayer();
                 }}
