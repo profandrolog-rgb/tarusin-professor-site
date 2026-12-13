@@ -11,6 +11,7 @@ const server = {
   /** протокол того же пациента, в котором идёт приём этого врача */
   activeVisit: null as string | null,
   implausible: false,
+  foreignAdmin: false,
   now: () => new Date().toISOString(),
 };
 const primary = (visitId: string) => (server.rows.has(visitId) ? visitId : server.links.get(visitId));
@@ -21,7 +22,7 @@ const answer = (visitId: string, extra: Record<string, unknown> = {}) => {
   const act = !t && server.activeVisit ? server.rows.get(server.activeVisit) : null;
   return {
     data: {
-      timing: t ?? null, server_now: server.now(), own: !!t, is_admin: false,
+      timing: t ?? null, server_now: server.now(), own: !!t && !server.foreignAdmin, is_admin: !!server.foreignAdmin,
       linked: !!t && pid !== visitId,
       protocols: t ? 1 + [...server.links.values()].filter((v) => v === pid).length : 0,
       active: act && !act.ended_at ? { started_at: act.started_at, visit_kind: act.visit_kind, planned_minutes: act.planned_minutes } : null,
@@ -88,7 +89,7 @@ const endBtn = () => screen.getByRole("button", { name: "Приём законч
 
 beforeEach(() => {
   server.rows.clear(); server.links.clear(); server.calls = []; server.offline = false; server.otherDoctor = false;
-  server.activeVisit = null; server.implausible = false;
+  server.activeVisit = null; server.implausible = false; server.foreignAdmin = false;
   rpc.mockClear(); sessionStorage.clear();
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
@@ -202,13 +203,24 @@ describe("блок «Длительность приёма»", () => {
     expect(screen.getByRole("button", { name: "Исправить время" })).toBeDisabled();
   });
 
+  it("администратор не исправляет чужой замер: «Исправить время» недоступно", async () => {
+    server.rows.set("v1", { id: "t", visit_id: "v1", doctor_id: "other", visit_kind: "primary", planned_minutes: 30,
+      started_at: new Date(Date.now() - 40 * 60_000).toISOString(), start_source: "manual",
+      ended_at: new Date(Date.now() - 10 * 60_000).toISOString(), end_source: "manual",
+      needs_review: false, review_reason: null, paid_amount: null });
+    server.foreignAdmin = true;
+    bar();
+    await waitFor(() => expect(status()).toHaveTextContent("Завершён"));
+    expect(screen.getByRole("button", { name: "Исправить время" })).toBeDisabled();
+  });
+
   it("приём, требующий проверки: окончание не подставляется, предлагается исправление", async () => {
     server.rows.set("v1", { id: "t", visit_id: "v1", doctor_id: "me", visit_kind: "primary", planned_minutes: 30,
       started_at: new Date(Date.now() - 5 * 3600_000).toISOString(), start_source: "manual", ended_at: null, end_source: null,
-      needs_review: true, review_reason: "Нет отметки окончания: приём длится дольше 3 ч", paid_amount: null });
+      needs_review: true, review_reason: "Нет отметки окончания: приём длится дольше 1 ч 20 мин", paid_amount: null });
     bar();
     await waitFor(() => expect(status()).toHaveTextContent("Требует проверки"));
-    expect(screen.getByText(/приём длится дольше 3 ч/)).toBeInTheDocument();
+    expect(screen.getByText(/приём длится дольше 1 ч 20 мин/)).toBeInTheDocument();
     server.implausible = true;
     fireEvent.click(endBtn());
     await waitFor(() => expect(screen.getByText(/Время окончания не подставлено/)).toBeInTheDocument());

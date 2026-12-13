@@ -126,7 +126,8 @@ function TimerBarInner({ visitId, protocolType, visitDate }: Props) {
   const canStart = !busy && ((status === "none" && visitIsToday && !!state && !choice) || (running && own));
   // Завершённый приём (в том числе закрытый автоматически) кнопкой не меняется — только «Исправить время».
   const canEnd = !busy && own && running;
-  const canCorrect = !!timing && (own || !!state?.isAdmin);
+  // Исправляет время только врач, который вёл приём; администратор чужие замеры не меняет.
+  const canCorrect = !!timing && own;
   const canPlan = !busy && (!timing || own);
 
   const send = (action: PendingAction) => {

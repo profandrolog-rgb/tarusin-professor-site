@@ -162,6 +162,13 @@
       "when": 1797166381279,
       "tag": "0022_visit_timing_keep_on_lead_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797168734736,
+      "tag": "0023_visit_timing_owner_thresholds",
+      "breakpoints": true
     }
   ]
 }
