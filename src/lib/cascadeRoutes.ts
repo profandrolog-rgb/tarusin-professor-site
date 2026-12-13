@@ -7,7 +7,7 @@
 //    Яндекс-шлюз буферизует SSE, на api3 nginx location /functions/v1/ с
 //    proxy_buffering off (05.12.2026).
 //  • Публичные картинки хранилища: шлюз → другой шлюз → api3 → api2.
-//  • Realtime, подписанные ссылки, видео статей и File Browser — api3 → api2.
+//  • Realtime, подписанные ссылки и видео статей — api3 → api2.
 // Preview: api2.tarusin.pro → Яндекс-шлюз 1 → Яндекс-шлюз 2, с ?route_test=
 // и значком маршрута.
 //

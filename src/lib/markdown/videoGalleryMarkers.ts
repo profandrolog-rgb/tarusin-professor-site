@@ -15,7 +15,7 @@ import { htmlToMarkdown, markdownToHtml } from "./galleryMarkers";
 
 export type VideoRatio = "1:1" | "3:4" | "9:16" | "16:9";
 export type VideoMode = "popup" | "overlay";
-export type VideoCloud = "yandex" | "timeweb";
+export type VideoCloud = "yandex";
 
 export interface VideoGalleryEntry {
   /** objectKey облака или полный https-URL видеофайла. */
@@ -23,7 +23,7 @@ export interface VideoGalleryEntry {
   caption: string;
   /** Ключ/URL обложки (пусто — обложка не задана). */
   poster: string;
-  /** Облако, где лежит файл; yandex по умолчанию и в маркере не пишется. */
+  /** Облако, где лежит файл; всегда yandex, в маркере не пишется. */
   cloud: VideoCloud;
 }
 
@@ -85,19 +85,18 @@ export function unescapeVideoGalleryMarkers(content: string): string {
   );
 }
 
-/** Разбирает `key@cloud=timeweb@poster=...`: ключ + служебные метки в любом порядке. */
+/** Разбирает `key@poster=...`: ключ + служебные метки; незнакомые метки отбрасываются. */
 function splitToken(token: string): { key: string; poster: string; cloud: VideoCloud } {
   const parts = token.split("@");
   const key = (parts.shift() || "").trim();
   let poster = "";
-  let cloud: VideoCloud = "yandex";
+  const cloud: VideoCloud = "yandex";
   for (const p of parts) {
     const i = p.indexOf("=");
     if (i < 0) continue;
     const name = p.slice(0, i).toLowerCase();
     const value = p.slice(i + 1).trim();
     if (name === "poster") poster = value;
-    else if (name === "cloud") cloud = value === "timeweb" ? "timeweb" : "yandex";
   }
   return { key, poster, cloud };
 }
@@ -180,9 +179,8 @@ export function withVideoGalleryOptions(
 
 function formatVideoEntry(e: VideoGalleryEntry): string {
   const safeCaption = (e.caption || "").replace(/["'“”]/g, "").replace(/\|/g, "／").trim();
-  const cloud = e.cloud && e.cloud !== "yandex" ? `@cloud=${e.cloud}` : "";
   const poster = e.poster ? `@poster=${e.poster}` : "";
-  const token = `${e.key}${cloud}${poster}`;
+  const token = `${e.key}${poster}`;
   return safeCaption ? `${token} "${safeCaption}"` : token;
 }
 

@@ -10,7 +10,7 @@ EXPECTED_API3_A="109.196.110.120"
 GATEWAY1="d5drtco5eisaooth8hcj.ql6wied2.apigw.yandexcloud.net"
 GATEWAY2="d5d084paseorkfneq44h.7qsg961h.apigw.yandexcloud.net"
 API_HOSTS=("$GATEWAY1" "$GATEWAY2" api2.tarusin.pro api3.tarusin.pro api-ams.tarusin.pro api-nue.tarusin.pro)
-TLS_HOSTS=(tarusin.pro www.tarusin.pro api2.tarusin.pro api3.tarusin.pro api-ams.tarusin.pro api-nue.tarusin.pro video.tarusin.pro "$GATEWAY1" "$GATEWAY2")
+TLS_HOSTS=(tarusin.pro www.tarusin.pro api2.tarusin.pro api3.tarusin.pro api-ams.tarusin.pro api-nue.tarusin.pro "$GATEWAY1" "$GATEWAY2")
 alerts=()
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -133,12 +133,6 @@ for host in "${API_HOSTS[@]}"; do
   row "Каскад: $host" "$status" "HTTP ${codes[*]}; медиана $median с; максимум $maximum с" '3 × 200; медиана < 2 с'
 done
 
-code=$(http -o /dev/null -w '%{http_code}' https://video.tarusin.pro/health)
-if [[ "$code" == 200 ]]; then
-  row 'Видео /health' 'OK' 'HTTP 200' '200'
-else
-  row 'Видео /health' 'ТРЕВОГА' "HTTP ${code:-000}" '200'; alarm 'Видео /health не 200'
-fi
 metrics=$(http -o /dev/null -w '%{http_code} %{redirect_url}' https://www.tarusin.pro/)
 read -r code redirect <<< "$metrics"
 if [[ "$code" == 301 && "$redirect" == https://tarusin.pro/ ]]; then

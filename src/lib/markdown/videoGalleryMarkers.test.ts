@@ -16,7 +16,7 @@ import {
 } from "./videoGalleryMarkers";
 
 const MARKER =
-  '[[VIDEO_GALLERY: caption="Как проходит консультация" | ratio=16:9 | mode=popup | clinical=restricted | article-videos/uuid-one.mp4 "Первый кадр" | clip.mov@cloud=timeweb@poster=https://x/p.jpg "Второй"]]';
+  '[[VIDEO_GALLERY: caption="Как проходит консультация" | ratio=16:9 | mode=popup | clinical=restricted | article-videos/uuid-one.mp4 "Первый кадр" | clip.mov@poster=https://x/p.jpg "Второй"]]';
 
 describe("разбор маркера видеогалереи", () => {
   it("отделяет служебные записи от списка видео", () => {
@@ -35,7 +35,7 @@ describe("разбор маркера видеогалереи", () => {
       key: "clip.mov",
       caption: "Второй",
       poster: "https://x/p.jpg",
-      cloud: "timeweb",
+      cloud: "yandex",
     });
   });
 
@@ -55,6 +55,13 @@ describe("разбор маркера видеогалереи", () => {
     expect(seg.entries[0].caption).toBe("первый");
   });
 
+  it("метку удалённого второго хранилища отбрасывает и обратно не пишет", () => {
+    const md = '[[VIDEO_GALLERY: caption="Старый" | clip.mov@cloud=other@poster=https://x/p.jpg "Кадр"]]';
+    const seg = parseVideoGalleries(md)[0];
+    expect(seg.entries).toEqual([{ key: "clip.mov", caption: "Кадр", poster: "https://x/p.jpg", cloud: "yandex" }]);
+    expect(formatVideoGalleryBody(seg.entries)).toBe('clip.mov@poster=https://x/p.jpg "Кадр"');
+  });
+
   it("восстанавливает экранированный маркер", () => {
     const escaped = "\\[\\[VIDEO_GALLERY: caption=\"Тест\" | a.mp4\\]\\]";
     expect(unescapeVideoGalleryMarkers(escaped)).toBe('[[VIDEO_GALLERY: caption="Тест" | a.mp4]]');
@@ -64,7 +71,7 @@ describe("разбор маркера видеогалереи", () => {
 describe("сборка маркера видеогалереи", () => {
   const entries: VideoGalleryEntry[] = [
     { key: "article-videos/one.mp4", caption: 'Первый "кадр"', poster: "", cloud: "yandex" },
-    { key: "clip.mov", caption: "", poster: "https://x/p.jpg", cloud: "timeweb" },
+    { key: "clip.mov", caption: "", poster: "https://x/p.jpg", cloud: "yandex" },
   ];
 
   it("служебные записи стоят первыми в списке", () => {
@@ -74,7 +81,7 @@ describe("сборка маркера видеогалереи", () => {
     expect(parts[1]).toBe("mode=overlay");
     expect(parts[2]).toBe("clinical=restricted");
     expect(parts[3]).toContain("article-videos/one.mp4");
-    expect(parts[4]).toContain("clip.mov@cloud=timeweb@poster=https://x/p.jpg");
+    expect(parts[4]).toContain("clip.mov@poster=https://x/p.jpg");
   });
 
   it("маркер читается обратно без потерь", () => {
@@ -89,7 +96,7 @@ describe("сборка маркера видеогалереи", () => {
     // Кавычки в подписях вырезаются намеренно: они служат границами подписи в маркере.
     expect(seg.entries).toEqual([
       { key: "article-videos/one.mp4", caption: "Первый кадр", poster: "", cloud: "yandex" },
-      { key: "clip.mov", caption: "", poster: "https://x/p.jpg", cloud: "timeweb" },
+      { key: "clip.mov", caption: "", poster: "https://x/p.jpg", cloud: "yandex" },
     ]);
   });
 

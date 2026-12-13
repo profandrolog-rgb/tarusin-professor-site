@@ -1,7 +1,5 @@
 // Загрузка и воспроизведение видео статей: выбор облака, presigned-ссылки, обложки.
-// Яндекс Object Storage — presigned-ссылки. Timeweb (File Browser на Honest Lacerta):
-// загрузка и чтение только через серверную функцию; пароль и токен File Browser
-// в браузер не попадают. Ключ Timeweb — путь относительно корня учётной записи (/v).
+// Яндекс Object Storage — presigned-ссылки.
 
 import { supabase } from "@/integrations/supabase/client";
 import { runtimeBackendBase } from "@/lib/backendEndpoints";
@@ -9,11 +7,7 @@ import { directMediaBase } from "@/lib/cascadeRoutes";
 import { uploadWithProgress } from "@/lib/research/uploadToYc";
 import { uploadPoster } from "@/lib/video/posters";
 
-const filebrowserFunctionUrl = () =>
-  `${directMediaBase(runtimeBackendBase())}/functions/v1/article-video-filebrowser`;
-const SUPABASE_ANON = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-
-export type VideoCloud = "yandex" | "timeweb";
+export type VideoCloud = "yandex";
 
 export interface VideoCloudOption {
   id: VideoCloud;
@@ -30,17 +24,11 @@ export const VIDEO_CLOUDS: VideoCloudOption[] = [
     hint: "Основное хранилище: постоянный адрес видео, ограничения просмотра сохраняются.",
     ready: true,
   },
-  {
-    id: "timeweb",
-    label: "Timeweb (Honest Lacerta)",
-    hint: "Второе хранилище: файл передаётся через сервер сайта в папку /v.",
-    ready: true,
-  },
 ];
 
 export interface VideoRef {
   cloud: VideoCloud;
-  /** objectKey облака (Яндекс) или путь на сервере (Timeweb). */
+  /** objectKey облака (Яндекс). */
   key: string;
 }
 
@@ -74,35 +62,6 @@ export async function uploadArticleVideo(params: {
     if (!data?.url) throw new Error(data?.error || "Сервер не вернул ссылку на загрузку");
     await uploadWithProgress(data.url, file, onProgress);
     return { cloud: "yandex", key: String(data.objectKey) };
-  }
-
-  if (cloud === "timeweb") {
-    const { data: sess } = await supabase.auth.getSession();
-    const token = sess.session?.access_token;
-    if (!token) throw new Error("Войдите как администратор, чтобы загрузить видео");
-    const url = new URL(filebrowserFunctionUrl());
-    url.searchParams.set("operation", "put");
-    url.searchParams.set("filename", videoFileName(file.name));
-    url.searchParams.set("contentType", file.type || "video/mp4");
-    const result = await new Promise<{ path?: string; error?: string }>((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open("POST", url.toString());
-      xhr.setRequestHeader("Authorization", `Bearer ${token}`);
-      xhr.setRequestHeader("apikey", SUPABASE_ANON);
-      xhr.setRequestHeader("Content-Type", file.type || "video/mp4");
-      xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(Math.round((e.loaded / e.total) * 100)); };
-      xhr.onload = () => {
-        let parsed: { path?: string; error?: string } = {};
-        try { parsed = JSON.parse(xhr.responseText); } catch { /* пусто */ }
-        if (xhr.status >= 200 && xhr.status < 300 && parsed.path) resolve(parsed);
-        else if (parsed.error === "timeweb_auth_failed") reject(new Error("Timeweb: сервер не принял служебную учётную запись — проверьте секрет VIDEO_UPLOADER_PASSWORD"));
-        else reject(new Error(`Timeweb: загрузка не удалась (${xhr.status})`));
-      };
-      xhr.onerror = () => reject(new Error("Timeweb: сеть недоступна"));
-      xhr.send(file);
-    });
-    onProgress?.(100);
-    return { cloud: "timeweb", key: String(result.path) };
   }
 
   throw new Error(`${option.label}: ${option.hint}`);
@@ -145,13 +104,6 @@ export async function resolveVideoSrc(ref: VideoRef): Promise<string> {
     return url.toString();
   }
 
-  if (ref.cloud === "timeweb") {
-    const url = new URL(filebrowserFunctionUrl());
-    url.searchParams.set("operation", "raw");
-    url.searchParams.set("path", ref.key);
-    return url.toString();
-  }
-
   throw new Error("Неизвестное облако");
 }
 
@@ -165,14 +117,6 @@ export async function deleteArticleVideo(ref: VideoRef): Promise<void> {
     if (!data?.url) throw new Error(data?.error || "Сервер не вернул ссылку на удаление");
     const res = await fetch(data.url, { method: "DELETE" });
     if (!res.ok && res.status !== 404) throw new Error(`delete failed: ${res.status}`);
-    return;
-  }
-  if (ref.cloud === "timeweb") {
-    const { data, error } = await supabase.functions.invoke(`article-video-filebrowser?operation=delete`, {
-      body: { path: ref.key },
-    });
-    if (error && !String(error.message || "").includes("404")) throw new Error(error.message || "Не удалось удалить видео");
-    if (data?.error && !String(data.error).includes("404")) throw new Error(String(data.error));
     return;
   }
   throw new Error("Удаление из этого облака пока недоступно");
