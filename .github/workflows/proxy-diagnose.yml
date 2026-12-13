@@ -98,6 +98,19 @@ jobs:
             kill $XP 2>/dev/null; rm -f /tmp/client.json
             echo "сервер о наших попытках:"; $S "journalctl -u xray --since '-3 min' --no-pager -o cat | grep -v 'failed to read client hello' | sed -E 's/[0-9a-f]{8}-[0-9a-f-]{27}/[uuid]/g' | cut -c1-200 | tail -6"
             echo "структура конфигурации (значения скрыты):"; $S "systemctl cat xray | grep -E 'ExecStart'; jq -c '.inbounds[0].streamSettings.realitySettings | with_entries(if (.key|test(\"Key|Seed|password\";\"i\")) then .value=(\"<\"+(.value|tostring|length|tostring)+\" симв>\") elif .key==\"shortIds\" then .value=[.value[]|length] else . end)' /usr/local/etc/xray/config.json; jq -c '.inbounds[0].settings.clients[0]|with_entries(if .key==\"id\" then .value=(.value|length) else . end)' /usr/local/etc/xray/config.json"
+            echo "== локальная проверка на самом сервере (без сети) =="
+            cat > /tmp/loc.sh <<'LOC'
+          C=/usr/local/etc/xray/config.json
+          I=$(jq -c '[.inbounds[]|select(.streamSettings.security=="reality")][0]' $C)
+          PUB=$(xray x25519 -i "$(echo "$I" | jq -r .streamSettings.realitySettings.privateKey)" | grep -iE 'public|password' | head -1 | awk -F': ' '{print $2}')
+          echo "$I" | jq --arg pub "$PUB" '{log:{loglevel:"warning"},inbounds:[{port:10809,listen:"127.0.0.1",protocol:"socks",settings:{udp:false}}],outbounds:[{protocol:"vless",settings:{vnext:[{address:"127.0.0.1",port:.port,users:[{id:.settings.clients[0].id,encryption:"none",flow:(.settings.clients[0].flow//"")}]}]},streamSettings:{network:"tcp",security:"reality",realitySettings:{serverName:.streamSettings.realitySettings.serverNames[0],fingerprint:"chrome",publicKey:$pub,shortId:(.streamSettings.realitySettings.shortIds[0]//"")}}}]}' > /root/.tclient.json
+          chmod 600 /root/.tclient.json
+          xray run -c /root/.tclient.json >/tmp/tc.log 2>&1 & P=$!; sleep 2
+          curl -s -o /dev/null -w "через VPN локально: %{http_code} за %{time_total}s\n" --max-time 15 --socks5-hostname 127.0.0.1:10809 https://www.google.com || echo "через VPN локально: ОШИБКА"
+          echo "внешний IP: $(curl -s --max-time 10 --socks5-hostname 127.0.0.1:10809 https://ifconfig.me)"
+          kill $P; rm -f /root/.tclient.json; grep -viE 'accepted' /tmp/tc.log | sed -E 's/[0-9a-f]{8}-[0-9a-f-]{27}/[uuid]/g' | cut -c1-200 | tail -4
+          LOC
+            $S 'bash -s' < /tmp/loc.sh
             echo "вывод x25519 (только подписи):"; $S 'xray x25519 -i "$(jq -r "[.inbounds[]|select(.streamSettings.security==\"reality\")][0].streamSettings.realitySettings.privateKey" /usr/local/etc/xray/config.json)" | sed -E "s/:.*/: <скрыто>/"'
           fi
           } > /tmp/action.txt 2>&1
