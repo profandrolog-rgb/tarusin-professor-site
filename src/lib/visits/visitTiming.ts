@@ -50,14 +50,36 @@ export const PROTOCOL_TO_VISIT_KIND: Record<string, VisitKind> = {
   unknown: "other",
 };
 
+/**
+ * Плановый интервал по умолчанию: первичный, комплекс варикоцеле и консультация+УЗИ — 60 мин;
+ * повторный — 30 (можно выбрать 60); остальные типы — 30 как исходное значение, врач выбирает сам.
+ */
 const DEFAULT_PLANNED: Record<VisitKind, PlannedMinutes> = {
-  primary: 30, repeat: 30, consult_uzi: 30, varicocele_complex: 60,
+  primary: 60, consult_uzi: 60, varicocele_complex: 60, repeat: 30,
   uzi: 30, postop: 30, dressing: 30, other: 30,
 };
 
+export const defaultPlannedFor = (kind: VisitKind): PlannedMinutes => DEFAULT_PLANNED[kind] ?? 30;
+
 export function defaultTimingPlan(protocolType: string | null | undefined): { kind: VisitKind; planned: PlannedMinutes } {
   const kind = (protocolType && PROTOCOL_TO_VISIT_KIND[protocolType]) || "other";
-  return { kind, planned: DEFAULT_PLANNED[kind] };
+  return { kind, planned: defaultPlannedFor(kind) };
+}
+
+export interface ActiveAppointment { started_at: string; visit_kind: VisitKind; planned_minutes: PlannedMinutes }
+
+/**
+ * Тип и план общего приёма, когда к идущему приёму добавляется ещё один протокол:
+ * консультация (первичная/повторная) + УЗИ → «Консультация + УЗИ»; план не уменьшается.
+ */
+export function mergedPlan(active: ActiveAppointment, addedProtocolType: string): { kind: VisitKind; planned: PlannedMinutes } {
+  const added = defaultTimingPlan(addedProtocolType).kind;
+  const consult = (k: VisitKind) => k === "primary" || k === "repeat";
+  const kind: VisitKind =
+    (consult(active.visit_kind) && added === "uzi") || (active.visit_kind === "uzi" && consult(added))
+      ? "consult_uzi" : active.visit_kind;
+  const planned = Math.max(active.planned_minutes, defaultPlannedFor(kind)) as PlannedMinutes;
+  return { kind, planned };
 }
 
 export interface VisitTiming {
@@ -82,6 +104,12 @@ export interface TimingState {
   otherDoctor: boolean;
   own: boolean;
   isAdmin: boolean;
+  /** этот протокол присоединён к приёму, начатому в другом протоколе */
+  linked: boolean;
+  /** сколько протоколов у этого приёма */
+  protocols: number;
+  /** идущий приём этого же пациента в другом протоколе (нужен явный выбор врача) */
+  active: ActiveAppointment | null;
   skipped?: string;
 }
 
@@ -197,17 +225,25 @@ async function call(name: string, args: Record<string, unknown>): Promise<Timing
     otherDoctor: !!d.other_doctor,
     own: !!d.own,
     isAdmin: !!d.is_admin,
+    linked: !!d.linked,
+    protocols: Number(d.protocols) || (d.timing ? 1 : 0),
+    active: (d.active ?? null) as ActiveAppointment | null,
     skipped: d.skipped,
   };
 }
 
+/** delaySeconds — сколько секунд прошло от нажатия до отправки; опоздавшую отметку сервер помечает «требует проверки». */
 export const timingApi = {
   get: (visitId: string) => call("visit_timing_get", { _visit_id: visitId }),
-  autoStart: (visitId: string, kind: VisitKind, planned: PlannedMinutes) =>
-    call("visit_timing_start", { _visit_id: visitId, _source: "auto_create", _visit_kind: kind, _planned_minutes: planned }),
-  manualStart: (visitId: string, kind: VisitKind, planned: PlannedMinutes, restart = false) =>
-    call("visit_timing_manual_start", { _visit_id: visitId, _restart: restart, _visit_kind: kind, _planned_minutes: planned }),
-  end: (visitId: string) => call("visit_timing_end", { _visit_id: visitId, _source: "manual" }),
+  autoStart: (visitId: string, kind: VisitKind, planned: PlannedMinutes, delaySeconds = 0) =>
+    call("visit_timing_start", { _visit_id: visitId, _source: "auto_create", _visit_kind: kind, _planned_minutes: planned, _delay_seconds: delaySeconds }),
+  manualStart: (visitId: string, kind: VisitKind, planned: PlannedMinutes, restart = false, delaySeconds = 0) =>
+    call("visit_timing_manual_start", { _visit_id: visitId, _restart: restart, _visit_kind: kind, _planned_minutes: planned, _delay_seconds: delaySeconds }),
+  /** «Продолжить текущий приём»: протокол присоединяется к идущему приёму этого пациента. */
+  attach: (visitId: string, kind: VisitKind, planned: PlannedMinutes) =>
+    call("visit_timing_attach", { _visit_id: visitId, _visit_kind: kind, _planned_minutes: planned }),
+  end: (visitId: string, delaySeconds = 0) =>
+    call("visit_timing_end", { _visit_id: visitId, _source: "manual", _delay_seconds: delaySeconds }),
   setPlan: (visitId: string, kind: VisitKind, planned: PlannedMinutes) =>
     call("visit_timing_set_plan", { _visit_id: visitId, _visit_kind: kind, _planned_minutes: planned }),
   correct: (visitId: string, p: { startedAt: string | null; endedAt: string | null; kind: VisitKind; planned: PlannedMinutes; reason: string }) =>
@@ -244,17 +280,19 @@ export function clearPending(visitId: string, at?: number): void {
 }
 
 export function runPending(visitId: string, mark: PendingMark): Promise<TimingState> {
+  const delay = Math.max(0, Math.round((Date.now() - mark.at) / 1000));
   switch (mark.action) {
-    case "auto_start": return timingApi.autoStart(visitId, mark.kind, mark.planned);
-    case "manual_start": return timingApi.manualStart(visitId, mark.kind, mark.planned, false);
-    case "end": return timingApi.end(visitId);
+    case "auto_start": return timingApi.autoStart(visitId, mark.kind, mark.planned, delay);
+    case "manual_start": return timingApi.manualStart(visitId, mark.kind, mark.planned, false, delay);
+    case "end": return timingApi.end(visitId, delay);
   }
 }
 
 /**
  * Автостарт при создании нового протокола. Никогда не бросает исключений и не ждёт ответа:
  * отметка остаётся в sessionStorage, блок таймера на странице протокола повторит её при сбое сети.
- * Не вызывать при импорте и при открытии истории.
+ * Если у этого пациента уже идёт приём, сервер его не закрывает: блок таймера спросит врача,
+ * продолжить текущий приём или начать новый. Не вызывать при импорте и при открытии истории.
  */
 export function requestAutoStart(visitId: string, protocolType: string): void {
   try {

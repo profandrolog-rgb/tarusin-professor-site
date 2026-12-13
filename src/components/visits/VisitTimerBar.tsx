@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   VISIT_KINDS, STATUS_LABEL, SOURCE_LABEL, TimingError,
-  clearPending, defaultTimingPlan, elapsedMs, formatDuration, formatMoscowDateTime, formatMoscowTime,
+  clearPending, defaultPlannedFor, defaultTimingPlan, mergedPlan, elapsedMs, formatDuration, formatMoscowDateTime, formatMoscowTime,
   fromMoscowInput, markPending, moscowDate, readPending, runPending, timingApi, timingStatus, toMoscowInput,
   type PendingAction, type PlannedMinutes, type TimingState, type VisitKind,
 } from "@/lib/visits/visitTiming";
@@ -21,7 +21,6 @@ interface Props {
 }
 
 const RETRY_MS = 10_000;
-const LATE_MS = 60_000;
 const selectCls = "h-9 rounded-md border border-input bg-background px-2 text-sm disabled:opacity-60";
 
 /** Сбой в блоке таймера не должен ронять страницу протокола. */
@@ -45,7 +44,7 @@ function TimerBarInner({ visitId, protocolType, visitDate }: Props) {
   const [state, setState] = useState<TimingState | null>(null);
   const [kind, setKind] = useState<VisitKind>(initialPlan.kind);
   const [planned, setPlanned] = useState<PlannedMinutes>(initialPlan.planned);
-  const [busy, setBusy] = useState<PendingAction | "load" | "restart" | null>("load");
+  const [busy, setBusy] = useState<PendingAction | "load" | "restart" | "attach" | null>("load");
   const [unsaved, setUnsaved] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [, setTick] = useState(0);
@@ -70,14 +69,11 @@ function TimerBarInner({ visitId, protocolType, visitDate }: Props) {
     try {
       const mark = readPending(visitId);
       const s = mark ? await runPending(visitId, mark) : await timingApi.get(visitId);
-      if (mark) {
-        clearPending(visitId, mark.at);
-        const late = Date.now() - mark.at;
-        if (late > LATE_MS && mounted.current) {
-          setNote(`Отметка сохранена с опозданием на ${Math.round(late / 60000)} мин — при необходимости исправьте время.`);
-        }
-      }
+      if (mark) clearPending(visitId, mark.at);
       apply(s);
+      if (mark?.action === "end" && s.skipped === "implausible" && mounted.current) {
+        setNote("Время окончания не подставлено: приём слишком длинный или начат в другой день.");
+      }
       if (mounted.current) setUnsaved(false);
     } catch (e) {
       const err = e as TimingError;
@@ -112,20 +108,24 @@ function TimerBarInner({ visitId, protocolType, visitDate }: Props) {
   const status = timingStatus(state);
   const timing = state?.timing ?? null;
 
+  const running = !!timing && !timing.ended_at;
+
   useEffect(() => {
-    if (status !== "running") return;
+    if (!running) return;
     const t = setInterval(() => setTick((n) => n + 1), 1000);
     return () => clearInterval(t);
-  }, [status]);
+  }, [running]);
 
   const offset = state?.serverOffsetMs ?? 0;
   const today = moscowDate(new Date(Date.now() + offset).toISOString());
   const visitIsToday = visitDate === today;
   const own = !!state?.own;
-  const autoEnded = !!timing?.ended_at && (timing.end_source === "auto_next_visit" || timing.end_source === "auto_close");
+  /** У этого пациента уже идёт приём в другом протоколе: врач явно выбирает, продолжить его или начать новый. */
+  const choice = !timing && !state?.otherDoctor && visitIsToday ? state?.active ?? null : null;
 
-  const canStart = !busy && ((status === "none" && visitIsToday && !!state) || (status === "running" && own));
-  const canEnd = !busy && own && (status === "running" || (status === "ended" && autoEnded));
+  const canStart = !busy && ((status === "none" && visitIsToday && !!state && !choice) || (running && own));
+  // Завершённый приём (в том числе закрытый автоматически) кнопкой не меняется — только «Исправить время».
+  const canEnd = !busy && own && running;
   const canCorrect = !!timing && (own || !!state?.isAdmin);
   const canPlan = !busy && (!timing || own);
 
@@ -138,8 +138,8 @@ function TimerBarInner({ visitId, protocolType, visitDate }: Props) {
 
   const handleStart = async () => {
     if (!canStart) return;
-    if (status === "none") { send("manual_start"); return; }
-    const since = formatMoscowTime(timing?.started_at);
+    if (!timing) { send("manual_start"); return; }
+    const since = formatMoscowTime(timing.started_at);
     if (!window.confirm(`Приём уже идёт с ${since}. Отсчитать начало заново с текущего момента?`)) return;
     setNote(null);
     setBusy("restart");
@@ -155,9 +155,31 @@ function TimerBarInner({ visitId, protocolType, visitDate }: Props) {
 
   const handleEnd = () => {
     if (!canEnd) return;
-    if (status === "ended" && !window.confirm(
-      `Приём уже завершён автоматически в ${formatMoscowTime(timing?.ended_at)}. Заменить время окончания текущим?`)) return;
     send("end");
+  };
+
+  /** «Продолжить текущий приём»: этот протокол присоединяется к идущему приёму, таймер не прерывается. */
+  const handleContinue = async () => {
+    if (!choice || busy) return;
+    setNote(null);
+    setBusy("attach");
+    try {
+      const plan = mergedPlan(choice, protocolType);
+      const s = await timingApi.attach(visitId, plan.kind, plan.planned);
+      apply(s);
+      if (s.skipped === "no_active" && mounted.current) setNote("Текущий приём уже завершён. Нажмите «Приём начат», чтобы начать новый.");
+    } catch (e) {
+      const err = e as TimingError;
+      if (mounted.current) setNote(err?.kind === "network" ? "Нет связи: протокол не присоединён к приёму. Повторите." : err?.message || "Отметка отклонена");
+    } finally {
+      if (mounted.current) setBusy(null);
+    }
+  };
+
+  /** «Начать новый приём»: предыдущий приём этого врача закрывается, для этого протокола начинается новый отсчёт. */
+  const handleStartNew = () => {
+    if (!choice || busy) return;
+    send("manual_start");
   };
 
   const changePlan = async (nextKind: VisitKind, nextPlanned: PlannedMinutes) => {
@@ -183,13 +205,13 @@ function TimerBarInner({ visitId, protocolType, visitDate }: Props) {
       <div className="max-w-5xl mx-auto flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 text-sm">
         {/* Крупный отсчёт: всегда на виду в закреплённой верхней панели протокола */}
         <div className="flex items-center gap-3">
-          <div className={`flex items-center gap-2 rounded-lg border px-3 py-1 ${status === "running" ? "border-primary bg-primary/10 text-primary" : "bg-background text-muted-foreground"}`}>
-            {status === "running"
+          <div className={`flex items-center gap-2 rounded-lg border px-3 py-1 ${running ? "border-primary bg-primary/10 text-primary" : "bg-background text-muted-foreground"}`}>
+            {running
               ? <span className="h-2.5 w-2.5 rounded-full bg-primary animate-pulse" aria-hidden />
               : <Clock className="h-4 w-4" aria-hidden />}
             <span className="text-3xl font-bold leading-none tabular-nums" data-testid="visit-timer-elapsed"
-              aria-label={status === "running" ? "Прошло с начала приёма" : "Длительность приёма"}>
-              {timing && (status === "running" || status === "ended") ? formatDuration(elapsedMs(timing, Date.now(), offset)) : "--:--"}
+              aria-label={running ? "Прошло с начала приёма" : "Длительность приёма"}>
+              {timing ? formatDuration(elapsedMs(timing, Date.now(), offset)) : "--:--"}
             </span>
           </div>
           <Badge variant={badgeVariant} data-testid="visit-timer-status">{busy === "load" && !state ? "Загрузка…" : statusText}</Badge>
@@ -202,13 +224,31 @@ function TimerBarInner({ visitId, protocolType, visitDate }: Props) {
             <span>Окончание: <strong>{formatMoscowTime(timing.ended_at)}</strong>
               {timing.end_source && <span className="text-muted-foreground"> ({SOURCE_LABEL[timing.end_source]})</span>}</span>
             <span className="text-xs text-muted-foreground">время московское</span>
+            {(state?.protocols ?? 1) > 1 && (
+              <span className="text-xs text-muted-foreground" data-testid="visit-timer-shared">
+                один приём, протоколов: {state?.protocols}
+              </span>
+            )}
+          </div>
+        )}
+
+        {choice && (
+          <div className="basis-full flex flex-wrap items-center gap-2 rounded-md border border-primary/40 bg-primary/5 px-3 py-2"
+            role="group" aria-label="Выбор приёма для этого протокола">
+            <span>У этого пациента идёт приём с <strong>{formatMoscowTime(choice.started_at)}</strong>. Этот протокол:</span>
+            <Button type="button" size="sm" disabled={!!busy} onClick={() => void handleContinue()}>
+              Продолжить текущий приём
+            </Button>
+            <Button type="button" size="sm" variant="outline" disabled={!!busy} onClick={handleStartNew}>
+              Начать новый приём
+            </Button>
           </div>
         )}
 
         <div className="flex items-center gap-2">
           <Label htmlFor="visit-timer-kind" className="sr-only">Тип визита</Label>
           <select id="visit-timer-kind" aria-label="Тип визита" className={selectCls} value={kind} disabled={!canPlan}
-            onChange={(e) => void changePlan(e.target.value as VisitKind, planned)}>
+            onChange={(e) => { const k = e.target.value as VisitKind; void changePlan(k, defaultPlannedFor(k)); }}>
             {VISIT_KINDS.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}
           </select>
           <select aria-label="Плановый интервал" className={selectCls} value={planned} disabled={!canPlan}
@@ -231,10 +271,10 @@ function TimerBarInner({ visitId, protocolType, visitDate }: Props) {
           </Button>
         </div>
 
-        {(unsaved || note || (status === "review" && timing?.review_reason)) && (
+        {(unsaved || note || (timing?.needs_review && timing.review_reason)) && (
           <div className="basis-full flex flex-wrap items-center gap-2 text-xs" role="status">
-            {status === "review" && timing?.review_reason && (
-              <span className="text-destructive">{timing.review_reason}. Нажмите «Исправить время».</span>
+            {timing?.needs_review && timing.review_reason && (
+              <span className="text-destructive">{timing.review_reason}. Замер не входит в точную статистику, пока время не исправлено («Исправить время»).</span>
             )}
             {unsaved && (
               <>

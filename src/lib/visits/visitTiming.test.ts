@@ -6,7 +6,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: (...a: unkno
 
 import {
   PROTOCOL_TO_VISIT_KIND, VISIT_KINDS, defaultTimingPlan, elapsedMs, formatDuration, formatMoscowTime,
-  fromMoscowInput, toMoscowInput, moscowDate, timingStatus, timingApi, requestAutoStart,
+  fromMoscowInput, toMoscowInput, moscowDate, timingStatus, timingApi, requestAutoStart, runPending, mergedPlan, defaultPlannedFor,
   readPending, markPending, clearPending, TimingError,
 } from "./visitTiming";
 import { PROTOCOL_TYPES } from "./protocolTypes";
@@ -25,12 +25,29 @@ describe("тип визита и план по типу протокола", () 
     for (const p of PROTOCOL_TYPES) expect(kinds).toContain(PROTOCOL_TO_VISIT_KIND[p.key]);
   });
   it("первичная — первичный, осмотр с УЗИ — консультация+УЗИ, перевязка — перевязка, неизвестный — прочее", () => {
-    expect(defaultTimingPlan("primary_short")).toEqual({ kind: "primary", planned: 30 });
+    expect(defaultTimingPlan("primary_short")).toEqual({ kind: "primary", planned: 60 });
     expect(defaultTimingPlan("repeat_with_uzi").kind).toBe("consult_uzi");
     expect(defaultTimingPlan("uzi_bladder").kind).toBe("uzi");
     expect(defaultTimingPlan("postop_day7").kind).toBe("postop");
     expect(defaultTimingPlan("postop_dressing").kind).toBe("dressing");
     expect(defaultTimingPlan("что-то новое")).toEqual({ kind: "other", planned: 30 });
+  });
+});
+
+describe("плановый интервал по умолчанию", () => {
+  it("первичный, комплекс варикоцеле и консультация+УЗИ — 60 минут; повторный — 30", () => {
+    expect(defaultPlannedFor("primary")).toBe(60);
+    expect(defaultPlannedFor("varicocele_complex")).toBe(60);
+    expect(defaultPlannedFor("consult_uzi")).toBe(60);
+    expect(defaultPlannedFor("repeat")).toBe(30);
+    expect(defaultTimingPlan("repeat_with_uzi")).toEqual({ kind: "consult_uzi", planned: 60 });
+    expect(defaultTimingPlan("repeat_with_labs")).toEqual({ kind: "repeat", planned: 30 });
+  });
+  it("УЗИ, добавленное к консультации, делает общий приём «Консультация + УЗИ» на 60 минут; план не уменьшается", () => {
+    expect(mergedPlan({ started_at: "x", visit_kind: "repeat", planned_minutes: 30 }, "uzi_reproductive")).toEqual({ kind: "consult_uzi", planned: 60 });
+    expect(mergedPlan({ started_at: "x", visit_kind: "uzi", planned_minutes: 30 }, "primary_short")).toEqual({ kind: "consult_uzi", planned: 60 });
+    expect(mergedPlan({ started_at: "x", visit_kind: "repeat", planned_minutes: 60 }, "physio_session")).toEqual({ kind: "repeat", planned: 60 });
+    expect(mergedPlan({ started_at: "x", visit_kind: "varicocele_complex", planned_minutes: 60 }, "uzi_urinary")).toEqual({ kind: "varicocele_complex", planned: 60 });
   });
 });
 
@@ -80,7 +97,7 @@ describe("вызовы функций базы", () => {
     expect(rpc).toHaveBeenLastCalledWith("visit_timing_correct", {
       _visit_id: "v1", _started_at: "a", _ended_at: "b", _visit_kind: "repeat", _planned_minutes: 60, _reason: "забыл" });
     await timingApi.end("v1");
-    expect(rpc).toHaveBeenLastCalledWith("visit_timing_end", { _visit_id: "v1", _source: "manual" });
+    expect(rpc).toHaveBeenLastCalledWith("visit_timing_end", { _visit_id: "v1", _source: "manual", _delay_seconds: 0 });
   });
   it("отказ в доступе и сбой сети различаются", async () => {
     rpc.mockResolvedValueOnce({ data: null, error: { code: "42501", message: "forbidden" } });
@@ -98,7 +115,7 @@ describe("автостарт при создании протокола", () => 
     requestAutoStart("v1", "primary_short");
     expect(readPending("v1")?.action).toBe("auto_start");
     expect(rpc).toHaveBeenCalledWith("visit_timing_start", {
-      _visit_id: "v1", _source: "auto_create", _visit_kind: "primary", _planned_minutes: 30 });
+      _visit_id: "v1", _source: "auto_create", _visit_kind: "primary", _planned_minutes: 60, _delay_seconds: 0 });
     await vi.waitFor(() => expect(readPending("v1")).toBeNull());
   });
   it("при сбое сети не бросает исключение и оставляет отметку для повтора", async () => {
@@ -110,6 +127,18 @@ describe("автостарт при создании протокола", () => 
   it("не бросает исключение, даже если клиент базы падает синхронно", () => {
     rpc.mockImplementation(() => { throw new Error("boom"); });
     expect(() => requestAutoStart("v3", "primary_short")).not.toThrow();
+  });
+  it("отметка, отправленная при повторе, сообщает серверу своё опоздание", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-13T09:00:00Z"));
+    rpc.mockResolvedValue({ data: { timing: row(), server_now: new Date().toISOString() }, error: null });
+    const mark = { action: "end" as const, at: Date.now(), kind: "primary" as const, planned: 60 as const };
+    vi.setSystemTime(new Date("2026-12-13T09:03:00Z"));
+    await runPending("v1", mark);
+    expect(rpc).toHaveBeenLastCalledWith("visit_timing_end", { _visit_id: "v1", _source: "manual", _delay_seconds: 180 });
+    await runPending("v1", { ...mark, action: "manual_start" });
+    expect(rpc.mock.calls.at(-1)?.[1]).toMatchObject({ _restart: false, _delay_seconds: 180 });
+    vi.useRealTimers();
   });
   it("более новая отметка не снимается ответом на старую", () => {
     markPending("v1", { action: "auto_start", at: 1, kind: "other", planned: 30 });

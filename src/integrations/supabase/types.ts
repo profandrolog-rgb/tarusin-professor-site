@@ -6886,6 +6886,42 @@ export type Database = {
           },
         ]
       }
+      visit_timing_protocols: {
+        Row: {
+          added_by: string
+          created_at: string
+          timing_id: string
+          visit_id: string
+        }
+        Insert: {
+          added_by: string
+          created_at?: string
+          timing_id: string
+          visit_id: string
+        }
+        Update: {
+          added_by?: string
+          created_at?: string
+          timing_id?: string
+          visit_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "visit_timing_protocols_timing_id_fkey"
+            columns: ["timing_id"]
+            isOneToOne: false
+            referencedRelation: "visit_timings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "visit_timing_protocols_visit_id_fkey"
+            columns: ["visit_id"]
+            isOneToOne: true
+            referencedRelation: "patient_visits"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       visit_timings: {
         Row: {
           created_at: string
@@ -7149,6 +7185,10 @@ export type Database = {
           total_cost_estimate: number
         }[]
       }
+      _visit_timing_active_id: {
+        Args: { _uid: string; _visit_id: string }
+        Returns: string
+      }
       _visit_timing_actor: { Args: never; Returns: string }
       _visit_timing_close_others: {
         Args: { _except_visit: string; _uid: string }
@@ -7158,6 +7198,11 @@ export type Database = {
         Args: { _ended: string; _started: string }
         Returns: string
       }
+      _visit_timing_late_reason: {
+        Args: { _delay_seconds: number; _what: string }
+        Returns: string
+      }
+      _visit_timing_resolve: { Args: { _visit_id: string }; Returns: string }
       _visit_timing_result: {
         Args: { _uid: string; _visit_id: string }
         Returns: Json
@@ -7529,6 +7574,14 @@ export type Database = {
         }
         Returns: unknown
       }
+      visit_timing_attach: {
+        Args: {
+          _planned_minutes?: number
+          _visit_id: string
+          _visit_kind?: string
+        }
+        Returns: Json
+      }
       visit_timing_config: { Args: never; Returns: Json }
       visit_timing_correct: {
         Args: {
@@ -7542,12 +7595,13 @@ export type Database = {
         Returns: Json
       }
       visit_timing_end: {
-        Args: { _source?: string; _visit_id: string }
+        Args: { _delay_seconds?: number; _source?: string; _visit_id: string }
         Returns: Json
       }
       visit_timing_get: { Args: { _visit_id: string }; Returns: Json }
       visit_timing_manual_start: {
         Args: {
+          _delay_seconds?: number
           _planned_minutes?: number
           _restart?: boolean
           _visit_id: string
@@ -7565,6 +7619,7 @@ export type Database = {
       }
       visit_timing_start: {
         Args: {
+          _delay_seconds?: number
           _planned_minutes?: number
           _source?: string
           _visit_id: string
