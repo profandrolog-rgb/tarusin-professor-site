@@ -10,6 +10,7 @@ import { PatientSelect } from "@/components/prescriptions/PatientSelect";
 import { PROTOCOL_TYPES, ProtocolType } from "@/lib/visits/protocolTypes";
 import { DEFAULT_PROTOCOL_DATA } from "@/lib/visits/protocolSchemas";
 import { reportLoadError } from "@/lib/reportLoadError";
+import { requestAutoStart } from "@/lib/visits/visitTiming";
 
 interface Patient {
   id: string;
@@ -64,6 +65,7 @@ export default function AdminPatientVisitNew() {
       return;
     }
     toast({ title: "Протокол создан" });
+    requestAutoStart(data.id, type);
     navigate(`/admin/visits/${data.id}`);
   };
 

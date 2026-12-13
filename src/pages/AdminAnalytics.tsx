@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { Helmet } from "react-helmet-async";
 import { Loader2, ArrowLeft } from "lucide-react";
@@ -13,6 +13,8 @@ import PlansPerMonthChart from "@/components/analytics/PlansPerMonthChart";
 import DurationHistogram from "@/components/analytics/DurationHistogram";
 import SectionUsagePie from "@/components/analytics/SectionUsagePie";
 import IrtAnalyticsSection from "@/components/analytics/IrtAnalyticsSection";
+import VisitTimingSection from "@/components/analytics/VisitTimingSection";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { downloadAnalyticsCsv } from "@/lib/analytics/csvExport";
 import type { AnalyticsFilters } from "@/lib/analytics/useAnalyticsSection";
 import { toast } from "sonner";
@@ -21,6 +23,10 @@ export default function AdminAnalytics() {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = searchParams.get("tab") === "timing" ? "timing" : "plans";
+  const setTab = (value: string) =>
+    setSearchParams((prev) => { const next = new URLSearchParams(prev); next.set("tab", value); return next; }, { replace: true });
 
   const [period, setPeriod] = useState<PeriodPreset>("90");
   const initial = applyPeriod("90");
@@ -97,29 +103,40 @@ export default function AdminAnalytics() {
           <Button variant="ghost" size="sm" onClick={() => navigate("/admin")}>
             <ArrowLeft className="h-4 w-4 mr-2" />Назад в админку
           </Button>
-          <h1 className="text-2xl font-bold">📊 Аналитика лечебных листов</h1>
+          <h1 className="text-2xl font-bold">📊 Аналитика</h1>
           <div className="w-32" />
         </div>
 
-        <FiltersBar
-          filters={filters}
-          setFilters={setFilters}
-          period={period}
-          setPeriod={setPeriod}
-          onExport={handleExport}
-        />
+        <Tabs value={tab} onValueChange={setTab}>
+          <TabsList>
+            <TabsTrigger value="plans">Лечебные листы</TabsTrigger>
+            <TabsTrigger value="timing">Длительность приёмов</TabsTrigger>
+          </TabsList>
+          <TabsContent value="plans" className="space-y-6">
+            <FiltersBar
+              filters={filters}
+              setFilters={setFilters}
+              period={period}
+              setPeriod={setPeriod}
+              onExport={handleExport}
+            />
 
-        <TopCatalogTable filters={filters} />
-        <TopTemplatesTable filters={filters} />
+            <TopCatalogTable filters={filters} />
+            <TopTemplatesTable filters={filters} />
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <CostByTagChart filters={filters} />
-          <SectionUsagePie filters={filters} />
-          <PlansPerMonthChart filters={filters} />
-          <DurationHistogram filters={filters} />
-        </div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <CostByTagChart filters={filters} />
+              <SectionUsagePie filters={filters} />
+              <PlansPerMonthChart filters={filters} />
+              <DurationHistogram filters={filters} />
+            </div>
 
-        <IrtAnalyticsSection filters={filters} />
+            <IrtAnalyticsSection filters={filters} />
+          </TabsContent>
+          <TabsContent value="timing">
+            <VisitTimingSection />
+          </TabsContent>
+        </Tabs>
       </div>
     </div>
   );

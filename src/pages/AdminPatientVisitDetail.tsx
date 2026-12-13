@@ -53,6 +53,8 @@ import { handleFormatHotkey, isTemplateStub } from "@/lib/visits/richText";
 import VisitRecognizedLabs from "@/components/medical/VisitRecognizedLabs";
 import { fetchVisitLabs } from "@/lib/visits/visitLabsFetcher";
 import { reportLoadError } from "@/lib/reportLoadError";
+import { VisitTimerBar } from "@/components/visits/VisitTimerBar";
+import { requestAutoStart } from "@/lib/visits/visitTiming";
 
 interface Visit {
   id: string;
@@ -473,6 +475,7 @@ export default function AdminPatientVisitDetail() {
         diagnosis: visit.diagnosis,
         icd_code: visit.icd_code,
         next_visit_date: null,
+        created_by: user?.id,
       })
       .select("id")
       .single();
@@ -480,6 +483,8 @@ export default function AdminPatientVisitDetail() {
       toast({ title: "Не удалось дублировать", description: error?.message, variant: "destructive" });
       return;
     }
+    // Копия на сегодня — новый приём; лист физиолечения и копии на другую дату таймер не запускают.
+    if (!isPhysio) requestAutoStart(data.id, visit.protocol_type);
     toast({ title: "Протокол продублирован", description: isPhysio ? `Дата копии: ${format(new Date(copyDate + "T00:00:00"), "dd.MM.yyyy")}` : "Измените динамические поля." });
     navigate(`/admin/visits/${data.id}`);
     void proceed;
@@ -509,6 +514,7 @@ export default function AdminPatientVisitDetail() {
         protocol_data: (DEFAULT_PROTOCOL_DATA["uzi_reproductive"] as any) || {},
         diagnosis: visit.diagnosis,
         icd_code: visit.icd_code,
+        created_by: user?.id,
       })
       .select("id")
       .single();
@@ -518,6 +524,7 @@ export default function AdminPatientVisitDetail() {
       return;
     }
     toast({ title: "УЗДГ органов МПС создан", description: "Заполните параметры исследования." });
+    requestAutoStart(data.id, "uzi_reproductive");
     navigate(`/admin/visits/${data.id}`);
   };
 
@@ -785,6 +792,9 @@ export default function AdminPatientVisitDetail() {
               ⚠ Есть несохранённые изменения — не забудьте сохранить (Ctrl+S)
             </div>
           )}
+
+          {/* Длительность приёма: в закреплённой панели, всегда на виду; запросы не связаны с сохранением протокола */}
+          <VisitTimerBar visitId={visit.id} protocolType={visit.protocol_type} visitDate={visit.visit_date} />
         </div>
 
         {/* Плавающая кнопка сохранения — всегда доступна в любом протоколе */}

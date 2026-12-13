@@ -141,6 +141,13 @@
       "when": 1796938454920,
       "tag": "0019_record_approved_security_access_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797158328197,
+      "tag": "0020_visit_timings",
+      "breakpoints": true
     }
   ]
 }
