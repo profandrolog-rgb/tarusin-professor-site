@@ -108,6 +108,34 @@ export async function uploadArticleVideo(params: {
   throw new Error(`${option.label}: ${option.hint}`);
 }
 
+/** Срок жизни прямой ссылки на файл в хранилище Яндекса (сервер подписывает на 3600 с). */
+export const DIRECT_VIDEO_TTL_MS = 3600_000;
+
+/** Адрес — прямая подписанная ссылка на хранилище Яндекса. */
+export function isYandexDirectUrl(url: string): boolean {
+  try {
+    return new URL(url).hostname === "storage.yandexcloud.net";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Прямая временная ссылка на видео в хранилище Яндекса (storage.yandexcloud.net).
+ * Ролик идёт в браузер напрямую, без api3 и функции Supabase: так быстрее и
+ * устойчивее (замер 13.12: 40 МБ за 1,1 с против тайм-аутов на api3).
+ * Ссылка живёт час; при её истечении плеер берёт новую.
+ */
+export async function signDirectVideo(ref: VideoRef): Promise<string> {
+  if (ref.cloud !== "yandex") throw new Error("Прямая ссылка есть только у видео в Яндекс Облаке");
+  const { data, error } = await supabase.functions.invoke("article-video-signurl", {
+    body: { operation: "get", objectKey: ref.key },
+  });
+  if (error) throw new Error(error.message || "Не удалось получить ссылку на видео");
+  if (!data?.url || !isYandexDirectUrl(String(data.url))) throw new Error(data?.error || "Сервер не вернул ссылку на видео");
+  return String(data.url);
+}
+
 /** Постоянный URL плеера; подпись Яндекса остаётся на сервере. */
 export async function resolveVideoSrc(ref: VideoRef): Promise<string> {
   if (ref.cloud === "yandex") {

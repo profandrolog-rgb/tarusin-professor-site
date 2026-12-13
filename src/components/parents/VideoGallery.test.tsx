@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import VideoGallery from "./VideoGallery";
 import { runtimeBackendBase } from "@/lib/backendEndpoints";
+import { supabase } from "@/integrations/supabase/client";
 import type { VideoGalleryEntry, VideoGalleryOptions } from "@/lib/markdown/videoGalleryMarkers";
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -119,9 +120,35 @@ describe("VideoGallery — предварительная загрузка", () 
     );
     await vi.waitFor(() => expect(container.querySelector("video")?.getAttribute("src")).toContain("operation=stream"));
     const prepared = container.querySelector("video");
-    expect(prepared?.preload).toBe("auto");
+    // До открытия — только сведения о ролике, целиком качается лишь открытый.
+    expect(prepared?.preload).toBe("metadata");
     fireEvent.click(screen.getByRole("button", { name: /Открыть видео 1/i }));
     expect(container.querySelector("video")).toBe(prepared);
+    expect(prepared?.preload).toBe("auto");
+  });
+
+  it("видео Яндекса идёт прямо из хранилища, без api3", async () => {
+    const direct = "https://storage.yandexcloud.net/bucket/article-videos/direct.mp4?X-Amz-Signature=abc";
+    vi.mocked(supabase.functions.invoke).mockResolvedValueOnce({ data: { url: direct, expiresIn: 3600 }, error: null } as never);
+    const { container } = render(
+      <VideoGallery caption="Прямо" entries={[entry("article-videos/direct.mp4")]} options={options()} />,
+    );
+    await vi.waitFor(() => expect(container.querySelector("video")?.getAttribute("src")).toBe(direct));
+  });
+
+  it("прямая ссылка не ответила — переход на путь через сайт с той же позиции", async () => {
+    const direct = "https://storage.yandexcloud.net/bucket/article-videos/fallback.mp4?X-Amz-Signature=abc";
+    vi.mocked(supabase.functions.invoke).mockResolvedValueOnce({ data: { url: direct, expiresIn: 3600 }, error: null } as never);
+    const { container } = render(
+      <VideoGallery caption="Запас" entries={[entry("article-videos/fallback.mp4")]} options={options()} />,
+    );
+    await vi.waitFor(() => expect(container.querySelector("video")?.getAttribute("src")).toBe(direct));
+    const video = container.querySelector("video") as HTMLVideoElement;
+    Object.defineProperty(video, "currentTime", { value: 42, writable: true, configurable: true });
+    fireEvent.error(video);
+    await vi.waitFor(() => expect(video.getAttribute("src")).toContain("operation=stream"));
+    fireEvent.loadedMetadata(video);
+    expect(video.currentTime).toBe(42);
   });
 
   it("не подгружает закрытое медицинское видео до согласия", () => {
