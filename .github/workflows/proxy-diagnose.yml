@@ -82,6 +82,7 @@ jobs:
             echo "== клиент из GitHub (США) =="
             $S 'bash -s' < /tmp/cred.sh > /tmp/v.json 2>/dev/null
             [ -s /tmp/v.json ] && echo "параметры подключения получены (не выводятся)" || echo "НЕ удалось получить параметры"
+            echo "длины параметров клиента: $(jq -c 'with_entries(.value=(.value|tostring|length))' /tmp/v.json)"
             curl -sL -o /tmp/x.zip https://github.com/XTLS/Xray-core/releases/download/v26.3.27/Xray-linux-64.zip && unzip -qo /tmp/x.zip -d /tmp/xr
             jq --arg h "$HOST" '{log:{loglevel:"debug"},inbounds:[{port:10808,listen:"127.0.0.1",protocol:"socks",settings:{udp:false}}],outbounds:[{protocol:"vless",settings:{vnext:[{address:$h,port:.port,users:[{id:.id,encryption:"none",flow:.flow}]}]},streamSettings:{network:"tcp",security:"reality",realitySettings:{serverName:.sni,fingerprint:"chrome",publicKey:.pub,shortId:.sid}}}]}' /tmp/v.json > /tmp/client.json
             rm -f /tmp/v.json
@@ -97,7 +98,7 @@ jobs:
             kill $XP 2>/dev/null; rm -f /tmp/client.json
             echo "сервер о наших попытках:"; $S "journalctl -u xray --since '-3 min' --no-pager -o cat | grep -v 'failed to read client hello' | sed -E 's/[0-9a-f]{8}-[0-9a-f-]{27}/[uuid]/g' | cut -c1-200 | tail -6"
             echo "структура конфигурации (значения скрыты):"; $S "systemctl cat xray | grep -E 'ExecStart'; jq -c '.inbounds[0].streamSettings.realitySettings | with_entries(if (.key|test(\"Key|Seed|password\";\"i\")) then .value=(\"<\"+(.value|tostring|length|tostring)+\" симв>\") elif .key==\"shortIds\" then .value=[.value[]|length] else . end)' /usr/local/etc/xray/config.json; jq -c '.inbounds[0].settings.clients[0]|with_entries(if .key==\"id\" then .value=(.value|length) else . end)' /usr/local/etc/xray/config.json"
-            echo "проверка ключа (public из private):"; $S 'xray x25519 -i "$(jq -r "[.inbounds[]|select(.streamSettings.security==\"reality\")][0].streamSettings.realitySettings.privateKey" /usr/local/etc/xray/config.json)" | sed -E "s/: .*/: <есть>/"'
+            echo "вывод x25519 (только подписи):"; $S 'xray x25519 -i "$(jq -r "[.inbounds[]|select(.streamSettings.security==\"reality\")][0].streamSettings.realitySettings.privateKey" /usr/local/etc/xray/config.json)" | sed -E "s/:.*/: <скрыто>/"'
           fi
           } > /tmp/action.txt 2>&1
           echo "action finished; output is in the encrypted report"
