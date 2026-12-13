@@ -1,11 +1,17 @@
 name: Proxy VPS diagnose
 
-# Только чтение: диагностика минского реверс-прокси (189.74.124.139).
+# По умолчанию только чтение: диагностика минского реверс-прокси (189.74.124.139).
 # Ключ тот же, что у сайтового сервера (MINSK_SSH_KEY_B64). Открытая часть ключа
 # печатается в журнал шага "Public key" (она не секретна) — её добавляют на прокси
 # в ~/.ssh/authorized_keys. Отчёт шифруется и кладётся в ветку proxy-report.
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "diagnose | upgrade-reboot | restart-xray"
+        type: choice
+        options: [diagnose, upgrade-reboot, restart-xray]
+        default: diagnose
 
 permissions:
   contents: write
@@ -28,6 +34,29 @@ jobs:
           chmod 600 /tmp/k
       - name: Public key
         run: ssh-keygen -y -f /tmp/k
+      - name: Action
+        if: inputs.action != 'diagnose'
+        env:
+          HOST: 189.74.124.139
+          ACTION: ${{ inputs.action }}
+        run: |
+          S="ssh -i /tmp/k -o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 root@$HOST"
+          {
+          if [ "$ACTION" = restart-xray ]; then
+            $S 'systemctl restart xray; sleep 3; systemctl is-active xray; ss -ltn "( sport = :443 )"'
+          fi
+          if [ "$ACTION" = upgrade-reboot ]; then
+            echo "== upgrade =="
+            $S 'export DEBIAN_FRONTEND=noninteractive; apt-get update -q >/dev/null; apt-get -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold --with-new-pkgs upgrade 2>&1 | tail -25; dpkg --audit; echo "upgradable left: $(apt list --upgradable 2>/dev/null | tail -n +2 | wc -l)"'
+            echo "== reboot =="
+            $S 'systemd-run --on-active=3 /bin/systemctl reboot' || true
+            sleep 45
+            for i in $(seq 1 30); do $S true 2>/dev/null && break; sleep 10; done
+            echo "== after reboot =="
+            $S 'uptime; uname -r; systemctl is-active xray ssh; systemctl --failed --no-legend; ss -ltn "( sport = :443 )"; ls /var/run/reboot-required 2>/dev/null || echo "reboot not required"'
+          fi
+          } > /tmp/action.txt 2>&1
+          cat /tmp/action.txt | grep -vE '[0-9a-f]{8}-[0-9a-f]{4}-' | tail -60
       - name: Diagnose
         env:
           HOST: 189.74.124.139
@@ -46,7 +75,7 @@ jobs:
           sec "nginx"; systemctl is-active nginx; nginx -T 2>/dev/null | grep -vE '^\s*#' | grep -E 'server_name|listen|proxy_pass|upstream|server [0-9a-z]|ssl_certificate |stream|location|return|root ' | head -80
           sec "nginx error log"; tail -n 30 /var/log/nginx/error.log 2>/dev/null
           sec "nginx access codes last hour"; awk -v d="$(date -u -d '-1 hour' '+%d/%b/%Y:%H')" '$4 ~ d {print $9}' /var/log/nginx/access.log 2>/dev/null | sort | uniq -c | sort -rn | head
-          sec "other proxies present"; for b in caddy haproxy xray sing-box v2ray 3x-ui x-ui marzban hysteria trojan wg; do command -v $b >/dev/null 2>&1 && echo "bin: $b"; systemctl is-active $b 2>/dev/null | grep -q active && echo "service active: $b"; done; ls /etc/caddy /etc/haproxy /usr/local/etc/xray /etc/sing-box /usr/local/x-ui /etc/x-ui 2>/dev/null
+          sec "other proxies present"; for b in caddy haproxy xray sing-box v2ray 3x-ui x-ui marzban hysteria trojan wg; do command -v $b >/dev/null 2>&1 && echo "bin: $b"; [ "$(systemctl is-active $b 2>/dev/null)" = active ] && echo "service active: $b"; done; ls /etc/caddy /etc/haproxy /usr/local/etc/xray /etc/sing-box /usr/local/x-ui /etc/x-ui 2>/dev/null
           sec "caddy/haproxy upstreams"; grep -hE 'reverse_proxy|server |backend|frontend|bind' /etc/caddy/Caddyfile /etc/haproxy/haproxy.cfg 2>/dev/null | head -40
           sec "certificates"; ls /etc/letsencrypt/live 2>/dev/null; for d in /etc/letsencrypt/live/*/; do [ -f "$d/cert.pem" ] && echo "$d $(openssl x509 -in $d/cert.pem -noout -enddate)"; done
           sec "reach site server"; ping -c 10 -i 0.3 -W 2 109.196.110.120 | tail -2; for i in 1 2 3; do curl -s -o /dev/null -w "%{http_code} total=%{time_total}\n" --max-time 10 --resolve api3.tarusin.pro:443:109.196.110.120 https://api3.tarusin.pro/ ; done
@@ -54,7 +83,7 @@ jobs:
           sec "auth log (failed ssh, count)"; grep -c "Failed password" /var/log/auth.log 2>/dev/null
           sec "pending updates / reboot"; ls /var/run/reboot-required 2>/dev/null; apt list --upgradable 2>/dev/null | wc -l
           REMOTE
-          ssh -i /tmp/k -o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=20 "root@$HOST" "bash -s" < /tmp/remote.sh > /tmp/report.txt 2>&1 || echo "ssh exit $?" >> /tmp/report.txt
+          ssh -i /tmp/k -o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=20 "root@$HOST" "bash -s" < /tmp/remote.sh > /tmp/report.txt 2>&1; [ -f /tmp/action.txt ] && { echo; echo "===== ACTION ${{ inputs.action }} ====="; cat /tmp/action.txt; } >> /tmp/report.txt || echo "ssh exit $?" >> /tmp/report.txt
           sed -i -E 's/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[uuid]/Ig; s/eyJ[A-Za-z0-9._-]{20,}/[скрыто]/g; s/((private|secret|password|passwd|token)[A-Za-z_]*["'"'"' :=]+)[^ ,"'"'"']+/\1***/Ig' /tmp/report.txt
       - name: Encrypt report
         if: always()
