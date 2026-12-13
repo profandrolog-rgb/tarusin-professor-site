@@ -53,6 +53,10 @@ jobs:
           sec "nginx error log (last 40)"; tail -n 40 /var/log/nginx/error.log 2>/dev/null | sed -E 's/(apikey|authorization|token|key)=[^ &"]+/\1=***/Ig'
           sec "nginx 5xx/499 last hour"; awk -v d="$(date -u -d '-1 hour' '+%d/%b/%Y:%H')" '$4 ~ d {print $9}' /var/log/nginx/access.log 2>/dev/null | sort | uniq -c | sort -rn | head
           sec "recent deploys (dist age)"; ls -ld --time-style=+%FT%T /opt/tarusin/dist /opt/tarusin/dist.prev 2>/dev/null; ls -d /opt/tarusin/.build-* 2>/dev/null
+          sec "tcp totals"; awk '/^Tcp:/ {if (h) {print "OutSegs=" $12, "RetransSegs=" $13, "InErrs=" $14; } h=1}' /proc/net/snmp
+          sec "tcp 30s delta"; nstat -n >/dev/null 2>&1; sleep 30; nstat -z TcpOutSegs TcpRetransSegs TcpExtTCPSynRetrans TcpExtTCPTimeouts TcpExtTCPLostRetransmit TcpExtListenDrops TcpActiveOpens TcpPassiveOpens 2>/dev/null
+          sec "ping RU targets (20 pkts)"; for h in ya.ru storage.yandexcloud.net 51.250.66.26 77.88.8.8; do echo "-- $h"; ping -c 20 -i 0.3 -W 2 $h 2>&1 | tail -2; done
+          sec "ping CF/Supabase (20 pkts)"; for h in 172.64.149.246 1.1.1.1; do echo "-- $h"; ping -c 20 -i 0.3 -W 2 $h 2>&1 | tail -2; done
           sec "local TLS timing x5"; for i in 1 2 3 4 5; do curl -s -o /dev/null -w "%{http_code} connect=%{time_connect} tls=%{time_appconnect} total=%{time_total}\n" --max-time 10 --resolve api3.tarusin.pro:443:127.0.0.1 https://api3.tarusin.pro/functions/v1/article-video-signurl -X OPTIONS; done
           sec "other listeners"; ss -ltnp 2>/dev/null | awk '{print $4, $6}' | sed -E 's/pid=[0-9]+,fd=[0-9]+//g' | sort -u | head -30
           if [ "$ACTION" = "restart-nginx" ]; then sec "ACTION restart nginx"; nginx -t && systemctl reload nginx && sleep 2 && systemctl restart nginx; systemctl is-active nginx; fi
