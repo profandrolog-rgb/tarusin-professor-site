@@ -40,7 +40,29 @@ jobs:
     needs: tests
     if: ${{ !cancelled() && (needs.tests.result == 'success' || needs.tests.result == 'skipped') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Сайт собирается здесь, в GitHub, а на минский сервер уходит готовый архив.
+    # Раньше сборка (npm ci + vite-react-ssg, ~5 мин, все 4 процессора) шла на
+    # том же сервере, что обслуживает api3.tarusin.pro, и api3 в эти минуты не
+    # отвечал (13.12: сбои api3 точно совпали с окнами сборок).
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Build site (including postbuild)
+        env:
+          NODE_OPTIONS: --max-old-space-size=3072
+        run: npm run build
+      - name: Pack
+        run: |
+          test -f dist/index.html
+          tar -czf /tmp/dist.tgz -C dist .
+          ls -lh /tmp/dist.tgz
+
       - name: Prepare SSH key
         env:
           SSH_KEY_B64: ${{ secrets.MINSK_SSH_KEY_B64 }}
@@ -48,39 +70,41 @@ jobs:
           echo "$SSH_KEY_B64" | base64 -d > /tmp/minsk_key
           chmod 600 /tmp/minsk_key
 
-      - name: Deploy over SSH
-        uses: appleboy/ssh-action@v1.2.0
-        with:
-          host: ${{ secrets.MINSK_HOST }}
-          username: ${{ secrets.MINSK_USER }}
-          key_path: /tmp/minsk_key
-          script_stop: true
-          command_timeout: 30m
-          script: |
-            set -e
-            cd /opt/tarusin
-            git fetch origin main
-            git reset --hard origin/main
-            npm ci
-            # Атомарная выкладка: сборка идёт в отдельном каталоге, рабочий
-            # dist/ (старые index.html и assets) продолжает обслуживаться до
-            # мгновенной замены. Ранее vite очищал dist/ на всё время сборки,
-            # и открытые вкладки получали 404 на lazy-чанки.
-            build_dir=$(mktemp -d /opt/tarusin/.build-XXXXXX)
-            trap 'rm -rf "$build_dir" /opt/tarusin/dist.prev' EXIT
-            tar --exclude=./dist --exclude=./dist.prev --exclude=./.git --exclude=./node_modules --exclude='./.build-*' -cf - . | tar -xf - -C "$build_dir"
-            ln -s /opt/tarusin/node_modules "$build_dir/node_modules"
-            (cd "$build_dir" && NODE_OPTIONS=--max-old-space-size=3072 npm run build)
-            test -f "$build_dir/dist/index.html"
-            # Keep hashed chunks from recent releases so tabs that were open
-            # during deployment do not start receiving 404 responses. Files
-            # older than three days are pruned to keep storage bounded.
-            if [ -d dist/assets ]; then
-              mkdir -p "$build_dir/dist/assets"
-              cp -an dist/assets/. "$build_dir/dist/assets/"
-            fi
-            find "$build_dir/dist/assets" -type f -mtime +3 -delete
-            rm -rf dist.prev
-            if [ -d dist ]; then mv dist dist.prev; fi
-            mv "$build_dir/dist" dist
-            systemctl restart tarusin
+      - name: Upload and switch (no build on the server)
+        env:
+          HOST: ${{ secrets.MINSK_HOST }}
+          USER_: ${{ secrets.MINSK_USER }}
+          SHA: ${{ github.sha }}
+        run: |
+          SSH="ssh -i /tmp/minsk_key -o StrictHostKeyChecking=no -o ConnectTimeout=30 -o ServerAliveInterval=15"
+          scp -i /tmp/minsk_key -o StrictHostKeyChecking=no -o ConnectTimeout=30 /tmp/dist.tgz "$USER_@$HOST:/opt/tarusin/.incoming-$SHA.tgz"
+          $SSH "$USER_@$HOST" "SHA=$SHA bash -s" <<'REMOTE'
+          set -e
+          cd /opt/tarusin
+          old_lock=$(sha256sum package-lock.json 2>/dev/null | cut -c1-64 || true)
+          git fetch origin main
+          git reset --hard "$SHA"
+          new_lock=$(sha256sum package-lock.json | cut -c1-64)
+          # Зависимости нужны только службе tarusin (просмотр сайта на :4173);
+          # ставим их лишь при смене package-lock и с низким приоритетом.
+          if [ "$old_lock" != "$new_lock" ] || [ ! -d node_modules ]; then
+            nice -n 19 ionice -c3 npm ci --no-audit --no-fund
+          fi
+          new_dir=$(mktemp -d /opt/tarusin/.dist-XXXXXX)
+          trap 'rm -rf "$new_dir" /opt/tarusin/dist.prev /opt/tarusin/.incoming-$SHA.tgz' EXIT
+          chmod 755 "$new_dir"
+          tar --no-same-owner -xzf ".incoming-$SHA.tgz" -C "$new_dir"
+          test -f "$new_dir/index.html"
+          # Старые файлы сборки остаются 3 дня: открытые вкладки догружают свои куски.
+          if [ -d dist/assets ]; then
+            mkdir -p "$new_dir/assets"
+            cp -an dist/assets/. "$new_dir/assets/"
+          fi
+          find "$new_dir/assets" -type f -mtime +3 -delete
+          rm -rf dist.prev
+          if [ -d dist ]; then mv dist dist.prev; fi
+          mv "$new_dir" dist
+          systemctl restart tarusin
+          systemctl is-active tarusin
+          echo "deployed $SHA"
+          REMOTE
