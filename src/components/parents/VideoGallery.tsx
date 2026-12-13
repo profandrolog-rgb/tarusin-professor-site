@@ -8,6 +8,7 @@ import {
   type VideoGalleryOptions,
 } from "@/lib/markdown/videoGalleryMarkers";
 import { isDirectVideoUrl, resolveVideoSrc, type VideoRef } from "@/lib/video/videoStorage";
+import { stalledVideoFallback, VIDEO_STALL_MS } from "@/lib/video/stallFallback";
 
 interface Props {
   caption: string;
@@ -84,6 +85,26 @@ const VideoGallery = ({ caption, entries, options }: Props) => {
     }
     return () => { alive = false; };
   }, [entries, locked]);
+
+  // Зависшая загрузка: за 12 с нет даже сведений о видео — тот же путь через следующий адрес (строго вперёд).
+  const stallDeadlines = useRef(new Map<string, number>());
+  useEffect(() => {
+    if (locked) return;
+    const timers: number[] = [];
+    entries.forEach((entry, index) => {
+      const key = mediaKey(entry);
+      const url = preloaded[key];
+      if (!url) return;
+      const mark = `${index}:${url}`;
+      if (!stallDeadlines.current.has(mark)) stallDeadlines.current.set(mark, Date.now() + VIDEO_STALL_MS);
+      const wait = Math.max(0, (stallDeadlines.current.get(mark) as number) - Date.now());
+      timers.push(window.setTimeout(() => {
+        const next = stalledVideoFallback(videoElements.current.get(index), url);
+        if (next) setPreloaded((previous) => (previous[key] === url ? { ...previous, [key]: next } : previous));
+      }, wait));
+    });
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [entries, preloaded, locked]);
 
   // Используем тот же плеер и уже загруженный буфер, а не создаём новый при клике.
   useEffect(() => {
