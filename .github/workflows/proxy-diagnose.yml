@@ -40,6 +40,7 @@ jobs:
           HOST: 189.74.124.139
           ACTION: ${{ inputs.action }}
         run: |
+          set +e
           S="ssh -i /tmp/k -o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 root@$HOST"
           {
           if [ "$ACTION" = restart-xray ]; then
@@ -94,6 +95,7 @@ jobs:
           } > /tmp/action.txt 2>&1
           echo "action finished; output is in the encrypted report"
       - name: Diagnose
+        if: always()
         env:
           HOST: 189.74.124.139
         run: |
