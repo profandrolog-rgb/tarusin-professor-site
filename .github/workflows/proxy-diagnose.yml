@@ -64,6 +64,9 @@ jobs:
           jq -r '.inbounds[] | "inbound port=\(.port) proto=\(.protocol) net=\(.streamSettings.network) security=\(.streamSettings.security) dest=\(.streamSettings.realitySettings.dest // .streamSettings.realitySettings.target) clients=\(.settings.clients|length) flow=\(.settings.clients[0].flow)"' $C
           L=$(jq -r '.log.access // empty' $C); echo "access log: ${L:-не настроен}"
           if [ -n "$L" ] && [ -f "$L" ]; then echo "подключения по дням:"; grep -oE '^[0-9]{4}/[0-9]{2}/[0-9]{2}' "$L" | sort | uniq -c | tail -10; echo "уникальных адресов: $(grep -oE 'from (tcp:)?[0-9.]+' "$L" | sort -u | wc -l)"; fi
+          echo "последние сообщения xray:"; journalctl -u xray -n 12 --no-pager -o cat 2>/dev/null | sed -E 's/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[uuid]/g' | cut -c1-220
+          echo "типы ошибок за 30 дней:"; journalctl -u xray --since '-30 days' --no-pager -o cat 2>/dev/null | grep -iE 'rejected|failed' | sed -E 's/[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:[0-9]+/IP/g; s/^[0-9\/ :.]+//' | cut -c1-120 | sort | uniq -c | sort -rn | head -8
+          echo "время сервера: $(date -u +%T) синхронизация: $(timedatectl show -p NTPSynchronized --value 2>/dev/null)"
           echo "ошибок xray за 30 дней: $(journalctl -u xray --since '-30 days' --no-pager 2>/dev/null | grep -ciE 'rejected|failed')"
           SRV
             cat > /tmp/cred.sh <<'CRED'
@@ -79,7 +82,7 @@ jobs:
             $S 'bash -s' < /tmp/cred.sh > /tmp/v.json 2>/dev/null
             [ -s /tmp/v.json ] && echo "параметры подключения получены (не выводятся)" || echo "НЕ удалось получить параметры"
             curl -sL -o /tmp/x.zip https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip && unzip -qo /tmp/x.zip -d /tmp/xr
-            jq --arg h "$HOST" '{log:{loglevel:"warning"},inbounds:[{port:10808,listen:"127.0.0.1",protocol:"socks",settings:{udp:false}}],outbounds:[{protocol:"vless",settings:{vnext:[{address:$h,port:.port,users:[{id:.id,encryption:"none",flow:.flow}]}]},streamSettings:{network:"tcp",security:"reality",realitySettings:{serverName:.sni,fingerprint:"chrome",publicKey:.pub,shortId:.sid}}}]}' /tmp/v.json > /tmp/client.json
+            jq --arg h "$HOST" '{log:{loglevel:"debug"},inbounds:[{port:10808,listen:"127.0.0.1",protocol:"socks",settings:{udp:false}}],outbounds:[{protocol:"vless",settings:{vnext:[{address:$h,port:.port,users:[{id:.id,encryption:"none",flow:.flow}]}]},streamSettings:{network:"tcp",security:"reality",realitySettings:{serverName:.sni,fingerprint:"chrome",publicKey:.pub,shortId:.sid}}}]}' /tmp/v.json > /tmp/client.json
             rm -f /tmp/v.json
             /tmp/xr/xray run -c /tmp/client.json > /tmp/xr.log 2>&1 &
             XP=$!; sleep 3
@@ -89,7 +92,7 @@ jobs:
             echo "внешний IP через VPN: $(curl -s --max-time 15 $P https://ifconfig.me)"
             echo -n "5 запросов google, сек: "; for i in 1 2 3 4 5; do curl -s -o /dev/null -w "%{time_total} " --max-time 20 $P https://www.google.com; done; echo
             curl -s -o /dev/null -w "скорость (10 МБ): %{speed_download} байт/с\n" --max-time 60 $P "https://speed.cloudflare.com/__down?bytes=10000000"
-            echo "журнал клиента:"; grep -vE '[0-9a-f]{8}-[0-9a-f]{4}' /tmp/xr.log | tail -5
+            echo "журнал клиента:"; grep -vE '[0-9a-f]{8}-[0-9a-f]{4}' /tmp/xr.log | grep -viE 'accepted' | cut -c1-200 | tail -15
             kill $XP 2>/dev/null; rm -f /tmp/client.json
           fi
           } > /tmp/action.txt 2>&1
