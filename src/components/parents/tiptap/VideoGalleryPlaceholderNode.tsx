@@ -31,6 +31,8 @@ export interface VideoGalleryPlaceholderOptions {
    * false — метка отображается «read-only», заполнение делается на публичной странице.
    */
   allowUpload: boolean;
+  /** Статья, открытая в редакторе: нужна, чтобы не стирать видео, оставшиеся на других страницах. */
+  articleId?: string;
 }
 
 const VideoGalleryView = ({ node, updateAttributes, editor, extension, getPos, deleteNode }: NodeViewProps) => {
@@ -208,6 +210,7 @@ const VideoGalleryView = ({ node, updateAttributes, editor, extension, getPos, d
             open
             onOpenChange={setOpen}
             ownerSlug={ownerSlug}
+            articleId={opts.articleId}
             initialCaption={node.attrs.caption || ""}
             initialEntries={initialEntries}
             initialOptions={options}

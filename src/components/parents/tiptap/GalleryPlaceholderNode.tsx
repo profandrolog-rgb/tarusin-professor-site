@@ -33,6 +33,8 @@ export interface GalleryPlaceholderOptions {
    * false — метка отображается «read-only», заполнение делается на публичной странице.
    */
   allowUpload: boolean;
+  /** Статья, открытая в редакторе: нужна, чтобы не стирать файлы, оставшиеся на других страницах. */
+  articleId?: string;
 }
 
 const detectKindFromFilename = (filename: string): GalleryKind => {
@@ -216,6 +218,7 @@ const GalleryView = ({ node, updateAttributes, editor, extension, getPos, delete
             bucket={bucket}
             folder={folder}
             ownerSlug={ownerSlug}
+            articleId={opts.articleId}
             initialCaption={node.attrs.caption || ""}
             initialImages={initialImages}
             initialCols={cols}

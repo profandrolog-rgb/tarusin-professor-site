@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef, useState, useEffect, useCallback } from "react";
+import { forwardRef, lazy, Suspense, useImperativeHandle, useRef, useState, useEffect, useCallback } from "react";
 import mammoth from "mammoth";
 import TurndownService from "turndown";
 // @ts-ignore - turndown-plugin-gfm has no types but exports `tables`/`gfm`
@@ -42,6 +42,7 @@ import {
   Plug,
   Save,
   NotebookPen,
+  Copy,
 } from "lucide-react";
 
 import MarkdownArticle from "./MarkdownArticle";
@@ -51,7 +52,10 @@ import { GalleryPlaceholder } from "./tiptap/GalleryPlaceholderNode";
 import { VideoGalleryPlaceholder } from "./tiptap/VideoGalleryPlaceholderNode";
 import ProfessorNote from "./tiptap/ProfessorNoteNode";
 import { videoMarkdownToHtml, videoHtmlToMarkdown } from "@/lib/markdown/videoGalleryMarkers";
+import { galleryCaptions, uniqueGalleryCaption, type CopyableGallery } from "@/lib/gallery/sharedGalleries";
 import { reportLoadError } from "@/lib/reportLoadError";
+
+const GalleryCopyDialog = lazy(() => import("@/components/gallery/GalleryCopyDialog"));
 
 interface Props {
   value: string;
@@ -115,6 +119,7 @@ const ArticleMarkdownEditor = forwardRef<ArticleMarkdownEditorHandle, Props>(({ 
   const [galleryCaption, setGalleryCaption] = useState("");
   const [videoOpen, setVideoOpen] = useState(false);
   const [videoCaption, setVideoCaption] = useState("");
+  const [copyOpen, setCopyOpen] = useState(false);
   const [mode, setMode] = useState<"edit" | "preview">("edit");
   const [previewCtx, setPreviewCtx] = useState<"parents" | "doctors">("parents");
   const [testingConn, setTestingConn] = useState(false);
@@ -173,8 +178,8 @@ const ArticleMarkdownEditor = forwardRef<ArticleMarkdownEditorHandle, Props>(({ 
       TableRow,
       TableHeader,
       TableCell,
-      GalleryPlaceholder,
-      VideoGalleryPlaceholder.configure({ ownerSlug: draftKey || "article" }),
+      GalleryPlaceholder.configure({ articleId: galleryArticleId }),
+      VideoGalleryPlaceholder.configure({ ownerSlug: draftKey || "article", articleId: galleryArticleId }),
       ProfessorNote.configure({ onSave: onSaveAsIs }),
     ],
     content: videoMarkdownToHtml(value),
@@ -525,6 +530,26 @@ const ArticleMarkdownEditor = forwardRef<ArticleMarkdownEditorHandle, Props>(({ 
     toast.success("Блок видеогалереи вставлен");
   };
 
+  // «Взять галерею — вставить галерею»: плашки с теми же файлами, что на странице-источнике.
+  const insertCopiedGalleries = (galleries: CopyableGallery[]) => {
+    if (!editor || !galleries.length) return;
+    const taken = galleryCaptions(videoHtmlToMarkdown(editor.getHTML()));
+    const nodes = galleries.map((g) => {
+      const caption = uniqueGalleryCaption(g.caption, taken[g.kind]).replace(/"/g, "'");
+      taken[g.kind].push(caption);
+      return {
+        type: g.kind === "photo" ? "galleryPlaceholder" : "videoGalleryPlaceholder",
+        attrs: { caption, files: g.files },
+      };
+    });
+    editor.chain().focus().insertContent(nodes).run();
+    toast.success(
+      galleries.length === 1
+        ? "Галерея вставлена. Сохраните страницу."
+        : `Вставлено галерей: ${galleries.length}. Сохраните страницу.`,
+    );
+  };
+
   const promptLink = useCallback(() => {
     if (!editor) return;
     const prev = editor.getAttributes("link").href as string | undefined;
@@ -669,6 +694,18 @@ const ArticleMarkdownEditor = forwardRef<ArticleMarkdownEditorHandle, Props>(({ 
           >
             <Film className="w-3.5 h-3.5" />
             Видео
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => { setConnStatus(null); setCopyOpen(true); }}
+            className="gap-1.5"
+            title="Вставить готовые фото- и видеогалереи с другой страницы"
+          >
+            <Copy className="w-3.5 h-3.5" />
+            Из другой страницы
           </Button>
 
           <Button
@@ -867,6 +904,17 @@ const ArticleMarkdownEditor = forwardRef<ArticleMarkdownEditorHandle, Props>(({ 
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {copyOpen && (
+        <Suspense fallback={null}>
+          <GalleryCopyDialog
+            open
+            onOpenChange={setCopyOpen}
+            currentArticleId={galleryArticleId}
+            onInsert={insertCopiedGalleries}
+          />
+        </Suspense>
+      )}
     </div>
   );
 });

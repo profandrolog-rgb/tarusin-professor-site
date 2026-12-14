@@ -29,6 +29,7 @@ import {
   galleryUploadFormat, isSupportedGalleryImage, processImageByKind,
 } from "./galleryKinds";
 import { reportLoadError } from "@/lib/reportLoadError";
+import { filterUnusedImages } from "@/lib/gallery/sharedGalleries";
 
 const ImageAnnotator = lazy(() => import("@/components/annotations/ImageAnnotator"));
 
@@ -56,6 +57,8 @@ export interface GalleryEditorDialogProps {
   folder: string;
   /** Slug статьи/обзора — используется в имени файла. */
   ownerSlug: string;
+  /** Статья, открытая в редакторе: её сохранённый текст не мешает стереть убранный файл. */
+  articleId?: string;
   /** Начальная подпись галереи. */
   initialCaption: string;
   /** Начальный список изображений. */
@@ -194,7 +197,7 @@ function SortableRow({
 }
 
 export default function GalleryEditorDialog({
-  open, onOpenChange, bucket, folder, ownerSlug,
+  open, onOpenChange, bucket, folder, ownerSlug, articleId,
   initialCaption, initialImages, onSave,
   initialCols = null,
   initialRestricted = false,
@@ -366,7 +369,14 @@ export default function GalleryEditorDialog({
     const drop = pendingRemovals.filter((f) => !keep.has(f));
     setPendingRemovals([]);
     if (drop.length) {
-      void supabase.storage.from(bucket).remove(drop.map((f) => `${folder}/${f}`)).catch(() => {});
+      // Галерею могли вставить на другую страницу: стираем только файлы, которых там нет.
+      void filterUnusedImages(drop, { excludeArticleId: articleId })
+        .then((unused) =>
+          unused.length
+            ? supabase.storage.from(bucket).remove(unused.map((f) => `${folder}/${f}`))
+            : undefined,
+        )
+        .catch(() => {});
     }
     pendingMoves.current.clear();
     onOpenChange(false);

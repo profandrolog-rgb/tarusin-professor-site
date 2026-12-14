@@ -22,6 +22,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { toast } from "sonner";
+import { filterUnusedVideoKeys } from "@/lib/gallery/sharedGalleries";
 import { captureVideoFrame } from "@/lib/video/posters";
 import { POSTER_STALL_MS, posterSourceCandidates } from "@/lib/video/posterSource";
 import {
@@ -50,6 +51,8 @@ interface Props {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   ownerSlug: string;
+  /** Статья, открытая в редакторе: её сохранённый текст не мешает стереть убранное видео. */
+  articleId?: string;
   initialCaption: string;
   initialEntries: VideoGalleryItem[];
   initialOptions?: VideoGalleryOptions;
@@ -280,7 +283,7 @@ function SortableVideo({
 }
 
 export default function VideoGalleryEditorDialog({
-  open, onOpenChange, ownerSlug, initialCaption, initialEntries,
+  open, onOpenChange, ownerSlug, articleId, initialCaption, initialEntries,
   initialOptions = DEFAULT_VIDEO_OPTIONS, onSave,
 }: Props) {
   const [caption, setCaption] = useState(initialCaption);
@@ -403,9 +406,15 @@ export default function VideoGalleryEditorDialog({
     // Удаляем файлы из облака только после сохранённого списка.
     const drop = pendingRemovals.filter((r) => !items.some((i) => i.key === r.key));
     setPendingRemovals([]);
-    for (const r of drop) {
-      void deleteArticleVideo({ cloud: r.cloud, key: r.key }).catch((e: unknown) => {
-        console.warn("не удалось удалить видео:", messageOf(e));
+    if (drop.length) {
+      // Галерею могли вставить на другую страницу: стираем только видео, которых там нет.
+      void filterUnusedVideoKeys(drop.map((r) => r.key), { excludeArticleId: articleId }).then((unused) => {
+        for (const r of drop) {
+          if (!unused.includes(r.key)) continue;
+          void deleteArticleVideo({ cloud: r.cloud, key: r.key }).catch((e: unknown) => {
+            console.warn("не удалось удалить видео:", messageOf(e));
+          });
+        }
       });
     }
     onOpenChange(false);

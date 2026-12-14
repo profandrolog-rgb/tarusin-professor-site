@@ -45,6 +45,7 @@ import {
 
 import { isStorageCollisionError, nextGalleryImageIndex } from "@/lib/markdown/galleryImageFilenames";
 import { reportLoadError } from "@/lib/reportLoadError";
+import { filterUnusedImages } from "@/lib/gallery/sharedGalleries";
 
 interface Props {
   articleId: string;
@@ -624,10 +625,12 @@ const PlaceholderGallery = ({
       if (ok) {
         // Файлы в хранилище убираем best-effort, чтобы не оставлять мусор.
         try {
-          if (existing.length) {
+          // Галерею могли вставить на другую страницу: стираем только файлы, которых там нет.
+          const unused = await filterUnusedImages(existing.map((e) => e.filename));
+          if (unused.length) {
             const { error: loadErr1 } = await supabase.storage
               .from(ARTICLE_IMAGES_BUCKET)
-              .remove(existing.map((e) => `${ARTICLE_IMAGES_FOLDER}/${e.filename}`));
+              .remove(unused.map((name) => `${ARTICLE_IMAGES_FOLDER}/${name}`));
             if (loadErr1) reportLoadError("данные", loadErr1, { write: true });
           }
         } catch { /* noop */ }
@@ -691,10 +694,14 @@ const PlaceholderGallery = ({
       );
       if (!ok) return;
       try {
-        const { error: loadErr2 } = await supabase.storage
-          .from("disease-media")
-          .remove([`${ARTICLE_IMAGES_FOLDER}/${filename}`]);
-        if (loadErr2) reportLoadError("disease-media", loadErr2, { write: true });
+        // Фото могло остаться на другой странице (вставленная галерея) — тогда файл не трогаем.
+        const unused = await filterUnusedImages([filename]);
+        if (unused.length) {
+          const { error: loadErr2 } = await supabase.storage
+            .from("disease-media")
+            .remove([`${ARTICLE_IMAGES_FOLDER}/${filename}`]);
+          if (loadErr2) reportLoadError("disease-media", loadErr2, { write: true });
+        }
       } catch { /* файл-сирота безопаснее, чем битая ссылка */ }
       toast.success("Фото удалено");
     } finally {
