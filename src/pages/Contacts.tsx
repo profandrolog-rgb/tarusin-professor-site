@@ -1,4 +1,5 @@
 import { useState } from "react";
+import AppointmentCaptcha from "@/components/AppointmentCaptcha";
 import { ArrowLeft, MapPin, Send, Instagram, Youtube, Phone, Clock, Train, Bus, Navigation, MessageCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,8 @@ const Contacts = () => {
   const isEn = i18n.language === "en";
   const [formData, setFormData] = useState({ name: "", email: "", phone: "", age: "", message: "" });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaReset, setCaptchaReset] = useState(0);
 
   const socialLinks = [
     { name: "Telegram", Icon: TelegramIcon, url: "https://t.me/Professor_DI", handle: "@Professor_DI" },
@@ -44,18 +47,26 @@ const Contacts = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!captchaToken) return;
     const parsed = contactSchema.safeParse(formData);
     if (!parsed.success) {
       toast({ title: isEn ? "Invalid input" : "Проверьте данные", description: parsed.error.errors.map(e => e.message).join(", "), variant: "destructive" });
       return;
     }
     setIsSubmitting(true);
-    const { error } = await supabase.from("appointment_requests").insert({ parent_name: parsed.data.name, contact_email: parsed.data.email, contact_phone: parsed.data.phone || null, child_age: parsed.data.age || (isEn ? "Not specified" : "Не указан"), problem_description: parsed.data.message });
-    if (error) { toast({ title: isEn ? "Error" : "Ошибка", description: isEn ? "Could not send request. Please try later." : "Не удалось отправить заявку. Попробуйте позже.", variant: "destructive" }); setIsSubmitting(false); return; }
-    trackGoal("consultation_submit", { form: "contacts_page" });
-    toast({ title: isEn ? "Request Sent" : "Заявка отправлена", description: isEn ? "We will contact you shortly" : "Мы свяжемся с вами в ближайшее время" });
-    setFormData({ name: "", email: "", phone: "", age: "", message: "" });
-    setIsSubmitting(false);
+    try {
+      const { error } = await supabase.functions.invoke("submit-appointment", { body: { captchaToken, form: "contacts_page", parent_name: parsed.data.name, contact_email: parsed.data.email, contact_phone: parsed.data.phone || null, child_age: parsed.data.age || (isEn ? "Not specified" : "Не указан"), problem_description: parsed.data.message } });
+      if (error) throw error;
+      trackGoal("consultation_submit", { form: "contacts_page" });
+      toast({ title: isEn ? "Request Sent" : "Заявка отправлена", description: isEn ? "We will contact you shortly" : "Мы свяжемся с вами в ближайшее время" });
+      setFormData({ name: "", email: "", phone: "", age: "", message: "" });
+    } catch {
+      toast({ title: isEn ? "Error" : "Ошибка", description: isEn ? "Could not send request. Please complete verification again or book by phone." : "Не удалось отправить заявку. Пройдите проверку ещё раз или запишитесь по телефону.", variant: "destructive" });
+    } finally {
+      setIsSubmitting(false);
+      setCaptchaToken("");
+      setCaptchaReset(value => value + 1);
+    }
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
@@ -153,7 +164,8 @@ const Contacts = () => {
                 <div className="space-y-2"><Label htmlFor="phone">{isEn ? "Phone" : "Телефон"}</Label><Input id="phone" name="phone" type="tel" value={formData.phone} onChange={handleChange} placeholder="+7 (___) ___-__-__" /></div>
               </div>
               <div className="space-y-2"><Label htmlFor="message">{isEn ? "Brief Problem Description *" : "Краткое описание проблемы *"}</Label><Textarea id="message" name="message" value={formData.message} onChange={handleChange} placeholder={isEn ? "Describe your situation or question..." : "Опишите вашу ситуацию или вопрос..."} rows={5} required /></div>
-              <Button type="submit" size="lg" className="w-full bg-accent hover:bg-accent/90 text-accent-foreground" disabled={isSubmitting}>
+              <AppointmentCaptcha onToken={setCaptchaToken} resetKey={captchaReset} />
+              <Button type="submit" size="lg" className="w-full bg-accent hover:bg-accent/90 text-accent-foreground" disabled={isSubmitting || !captchaToken}>
                 {isSubmitting ? (isEn ? "Sending..." : "Отправка...") : <><Send className="w-4 h-4 mr-2" />{isEn ? "Submit Request" : "Отправить заявку"}</>}
               </Button>
               <p className="text-xs text-muted-foreground text-center">{isEn ? "By submitting, you agree to the processing of personal data" : "Нажимая кнопку, вы соглашаетесь с обработкой персональных данных"}</p>

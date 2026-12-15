@@ -1,4 +1,5 @@
 import { useState } from "react";
+import AppointmentCaptcha from "@/components/AppointmentCaptcha";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -77,6 +78,8 @@ const ContactSection = () => {
   const { toast } = useToast();
   const { t } = useTranslation();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaReset, setCaptchaReset] = useState(0);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [formData, setFormData] = useState({ name: "", email: "", phone: "", message: "" });
@@ -116,19 +119,22 @@ const ContactSection = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!captchaToken) return;
     if (!agreed) { toast({ title: t("contact.consentRequired"), variant: "destructive" }); return; }
     try {
       contactSchema.parse(formData);
       setErrors({});
       setIsSubmitting(true);
 
-      const { error } = await supabase.from("appointment_requests").insert({
+      const { error } = await supabase.functions.invoke("submit-appointment", { body: {
+        captchaToken,
+        form: "contact_section",
         parent_name: formData.name.trim(),
         contact_email: formData.email.trim(),
         contact_phone: formData.phone.trim(),
         problem_description: formData.message.trim(),
         child_age: "—",
-      });
+      } });
 
       if (error) throw error;
 
@@ -144,7 +150,7 @@ const ContactSection = () => {
       } else {
         toast({ title: t("contact.sendError"), description: t("contact.sendErrorDescription"), variant: "destructive" });
       }
-    } finally { setIsSubmitting(false); }
+    } finally { setIsSubmitting(false); setCaptchaToken(""); setCaptchaReset(value => value + 1); }
   };
 
   return (
@@ -208,7 +214,8 @@ const ContactSection = () => {
                     <Checkbox id="agree" checked={agreed} onCheckedChange={(checked) => setAgreed(checked === true)} />
                     <Label htmlFor="agree" className="text-sm text-muted-foreground leading-tight">{t("contact.consent")}</Label>
                   </div>
-                  <Button type="submit" className="w-full bg-accent hover:bg-accent/90 text-accent-foreground" disabled={isSubmitting}>
+                  <AppointmentCaptcha onToken={setCaptchaToken} resetKey={captchaReset} />
+                  <Button type="submit" className="w-full bg-accent hover:bg-accent/90 text-accent-foreground" disabled={isSubmitting || !captchaToken}>
                     {isSubmitting ? t("contact.sending") : <><Send className="w-4 h-4 mr-2" />{t("contact.send")}</>}
                   </Button>
                 </form>
