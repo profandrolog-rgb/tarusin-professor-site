@@ -169,6 +169,13 @@
       "when": 1797168734736,
       "tag": "0023_visit_timing_owner_thresholds",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797321336395,
+      "tag": "0024_close_direct_appointment_insert",
+      "breakpoints": true
     }
   ]
 }
