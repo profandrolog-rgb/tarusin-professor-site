@@ -26,11 +26,7 @@ export const CURATED_MODELS: CuratedModel[] = [
     key: "gemini-flash",
     label: "Gemini 3.8 Flash",
     tier: "fast",
-    candidates: [
-      "google/gemini-3.8-flash", "google/gemini-3.7-flash",
-      "google/gemini-3.6-flash",
-      "google/gemini-3-flash-preview",
-    ],
+    candidates: ["google/gemini-3.8-flash", "google/gemini-3-flash-preview"],
     familyRegex: /^google\/gemini-3(?:\.\d)?-flash(?!-image|-lite)/i,
   },
   {
@@ -365,13 +361,13 @@ export const CURATED_MODELS: CuratedModel[] = [
   },
   {
     key: "img-gemini-nano",
-    label: "Nano Banana (Gemini 2.5 Flash Image)",
+    label: "Nano Banana 2 Lite (Gemini 3.1 Flash Lite Image)",
     tier: "image",
     kind: "image",
     source: "lovable-gateway",
     emoji: "🍌",
     hint: "Быстрая, экономичная",
-    candidates: ["google/gemini-2.5-flash-image"],
+    candidates: ["google/gemini-3.1-flash-lite-image"], // @gateway-lovable
   },
   {
     key: "img-gemini-3-pro",

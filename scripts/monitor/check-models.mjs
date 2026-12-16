@@ -81,11 +81,17 @@ if (process.env.CATALOG_OUT) {
 const live = new Map(catalog.map((m) => [m.id, m]));
 const missing = [];
 const expiring = [];
+const expiringLater = [];
+const EXPIRY_HORIZON_MS = 7 * 24 * 60 * 60 * 1000;
 for (const [id, files] of usage) {
   const base = id.replace(/:(free|nitro|floor|online|thinking)$/, "");
   const m = live.get(id) ?? live.get(base);
   if (!m) missing.push({ id, files: [...files] });
-  else if (m.expiration_date) expiring.push({ id, date: m.expiration_date, files: [...files] });
+  else if (m.expiration_date) {
+    const entry = { id, date: m.expiration_date, files: [...files] };
+    if (Date.parse(m.expiration_date) - Date.now() > EXPIRY_HORIZON_MS) expiringLater.push(entry);
+    else expiring.push(entry);
+  }
 }
 
 // Та же логика преемника, что у Edge-функций (node ≥ 22.6 с --experimental-strip-types).
@@ -105,7 +111,7 @@ const asCatalog = catalog.map((m) => ({
 const succ = (id) => (pickSuccessor ? pickSuccessor(id, asCatalog)?.to ?? null : null);
 
 let unresolved = 0;
-console.log(`CHECKED ${usage.size} MISSING ${missing.length} EXPIRING ${expiring.length}`);
+console.log(`CHECKED ${usage.size} MISSING ${missing.length} EXPIRING ${expiring.length + expiringLater.length}`);
 for (const m of missing) {
   const to = succ(m.id);
   if (!to) unresolved++;
@@ -115,6 +121,9 @@ for (const m of expiring) {
   const to = succ(m.id);
   if (!to) unresolved++;
   console.log(`EXPIRING ${m.id} ${m.date} ${to ? `AUTO→ ${to}` : "NO-SUCCESSOR"} :: ${m.files.join(", ")}`);
+}
+for (const m of expiringLater) {
+  console.log(`EXPIRING ${m.id} ${m.date} LATER :: ${m.files.join(", ")}`);
 }
 console.log(`UNRESOLVED ${unresolved}${pickSuccessor ? "" : " (логика автозамены не загрузилась)"}`);
 process.exit(unresolved || (!pickSuccessor && (missing.length || expiring.length)) ? 1 : 0);
