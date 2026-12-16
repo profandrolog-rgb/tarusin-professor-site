@@ -1094,7 +1094,10 @@ export default function AdminPatientVisitDetail() {
                       const src = document.getElementById("protocol-print-content");
                       if (!src) return;
                       const w = window.open("", "_blank");
-                      if (!w) return;
+                      if (!w) {
+                        toast({ title: "Окно печати заблокировано", description: "Разрешите всплывающие окна для tarusin.pro или используйте «PDF».", variant: "destructive" });
+                        return;
+                      }
                       const headCss = `
                         html,body{margin:0!important;padding:0!important;background:#fff}
                         @page { size: A4; margin: 15mm 15mm 18mm 15mm; }
@@ -1119,10 +1122,14 @@ export default function AdminPatientVisitDetail() {
                           if ((w.document as any).fonts?.ready) {
                             try { await (w.document as any).fonts.ready; } catch {}
                           }
+                          // Окно закрываем только после печати: в Chromium/Яндекс.Браузере print() не блокирует,
+                          // и закрытие по таймеру давало пустой лист в диалоге печати.
+                          w.addEventListener("afterprint", () => { try { w.close(); } catch {} }, { once: true });
+                          await new Promise((r) => setTimeout(r, 150));
                           w.focus();
                           w.print();
-                        } finally {
-                          setTimeout(() => { try { w.close(); } catch {} }, 300);
+                        } catch {
+                          /* окно оставляем открытым: печать можно запустить вручную (Ctrl+P) */
                         }
                       };
                       if (w.document.readyState === "complete") doPrint();
