@@ -1093,9 +1093,19 @@ export default function AdminPatientVisitDetail() {
                     onClick={() => {
                       const src = document.getElementById("protocol-print-content");
                       if (!src) return;
-                      const w = window.open("", "_blank");
-                      if (!w) {
-                        toast({ title: "Окно печати заблокировано", description: "Разрешите всплывающие окна для tarusin.pro или используйте «PDF».", variant: "destructive" });
+                      // Печать через скрытый iframe на этой же странице: без всплывающего окна,
+                      // которое браузеры блокируют (about:blank#blocked) или закрывают раньше печати.
+                      document.getElementById("protocol-print-frame")?.remove();
+                      const frame = document.createElement("iframe");
+                      frame.id = "protocol-print-frame";
+                      frame.setAttribute("aria-hidden", "true");
+                      frame.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none";
+                      document.body.appendChild(frame);
+                      const w = frame.contentWindow;
+                      const d = frame.contentDocument;
+                      if (!w || !d) {
+                        frame.remove();
+                        toast({ title: "Не удалось открыть печать", description: "Используйте «PDF».", variant: "destructive" });
                         return;
                       }
                       const headCss = `
@@ -1106,34 +1116,33 @@ export default function AdminPatientVisitDetail() {
                           .print-page{padding:0!important;margin:0!important;width:100%!important;max-width:100%!important;min-height:0!important;box-shadow:none!important;box-sizing:border-box!important}
                         }
                       `;
-                      w.document.write(`<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8"><title>Протокол — Тарусин Д.И.</title><base href="${window.location.origin}/"><style>${headCss}</style></head><body>${src.innerHTML}</body></html>`);
-                      w.document.close();
-                      w.focus();
-                      const doPrint = async () => {
+                      d.open();
+                      d.write(`<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8"><title>Протокол — Тарусин Д.И.</title><base href="${window.location.origin}/"><style>${headCss}</style></head><body>${src.innerHTML}</body></html>`);
+                      d.close();
+                      (async () => {
                         try {
-                          const imgs = Array.from(w.document.images || []);
+                          const imgs = Array.from(d.images || []);
                           await Promise.all(imgs.map((img) => {
                             if (img.complete && img.naturalWidth > 0) return Promise.resolve();
                             return new Promise<void>((resolve) => {
                               img.addEventListener("load", () => resolve(), { once: true });
                               img.addEventListener("error", () => resolve(), { once: true });
+                              setTimeout(resolve, 5000);
                             });
                           }));
-                          if ((w.document as any).fonts?.ready) {
-                            try { await (w.document as any).fonts.ready; } catch {}
+                          if ((d as any).fonts?.ready) {
+                            try { await (d as any).fonts.ready; } catch {}
                           }
-                          // Окно закрываем только после печати: в Chromium/Яндекс.Браузере print() не блокирует,
-                          // и закрытие по таймеру давало пустой лист в диалоге печати.
-                          w.addEventListener("afterprint", () => { try { w.close(); } catch {} }, { once: true });
-                          await new Promise((r) => setTimeout(r, 150));
+                          await new Promise((r) => setTimeout(r, 100));
                           w.focus();
                           w.print();
-                        } catch {
-                          /* окно оставляем открытым: печать можно запустить вручную (Ctrl+P) */
+                        } catch (e: any) {
+                          toast({ title: "Не удалось открыть печать", description: e?.message || "Используйте «PDF».", variant: "destructive" });
+                        } finally {
+                          // Удаляем iframe позже: диалог печати в Chromium не блокирует выполнение.
+                          setTimeout(() => frame.remove(), 60000);
                         }
-                      };
-                      if (w.document.readyState === "complete") doPrint();
-                      else w.addEventListener("load", () => doPrint(), { once: true });
+                      })();
                     }}
                   >
                     <Printer className="h-4 w-4 mr-1" /> Печать
