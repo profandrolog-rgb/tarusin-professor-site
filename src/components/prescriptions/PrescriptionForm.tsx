@@ -18,6 +18,7 @@ import { PrescriptionPreview } from "./PrescriptionPreview";
 import { RxBlankPager } from "./RxBlankPager";
 import { RxPagerNav } from "./RxPagerNav";
 import { popAllPendingRxItems, popRxBatch, type ParsedRxItem } from "@/lib/protocolBridge";
+import { standardRepeatItems, repeatBannerTitle } from "@/lib/prescriptions/repeat";
 
 interface PrescriptionItem {
   medication_latin_name: string;
@@ -48,10 +49,12 @@ interface Patient {
 interface PrescriptionFormProps {
   repeatPrescriptionId?: string | null;
   repeatWithoutPatient?: boolean;
+  /** Повтор закончен: рецепт сохранён или повтор отменён. */
+  onRepeatEnd?: () => void;
   onSaved: () => void;
 }
 
-export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, onSaved }: PrescriptionFormProps) {
+export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, onRepeatEnd, onSaved }: PrescriptionFormProps) {
   const [patient, setPatient] = useState<Patient | null>(null);
   const [prescriptionDate, setPrescriptionDate] = useState<Date>(new Date());
   // Каждый элемент — отдельный бланк 107-1/у со своими препаратами.
@@ -63,6 +66,8 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
     setBlanks((all) => all.map((b, i) => (i === shown ? next : b)));
   const filled = blanks.filter((b) => b.length > 0);
   const [saving, setSaving] = useState(false);
+  // Исходный рецепт повтора: только для подписи над формой, сам он не меняется.
+  const [repeatSource, setRepeatSource] = useState<{ date: string; withoutPatient: boolean } | null>(null);
   const [savedList, setSavedList] = useState<any[] | null>(null);
   const savedSoFar = useRef<any[]>([]);
   const [savedCurrent, setSavedCurrent] = useState(0);
@@ -148,14 +153,8 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
 
       if (prescItems) {
         setCurrent(0);
-        setBlanks([prescItems.map((item) => ({
-          medication_latin_name: item.medication_latin_name,
-          dosage_form: item.dosage_form || "",
-          dose: item.dose || "",
-          quantity: item.quantity,
-          frequency: item.frequency || "",
-          duration: item.duration || "",
-        }))]);
+        setBlanks([standardRepeatItems(prescItems)]);
+        setRepeatSource({ date: (prescription as any).prescription_date, withoutPatient: !!repeatWithoutPatient });
       }
     }
   };
@@ -179,6 +178,15 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
 
   const removeItem = (index: number) => {
     setItems(items.filter((_, i) => i !== index));
+  };
+
+  const cancelRepeat = () => {
+    setRepeatSource(null);
+    setPatient(null);
+    setPrescriptionDate(new Date());
+    setBlanks([[]]);
+    setCurrent(0);
+    onRepeatEnd?.();
   };
 
   const removeBlank = () => {
@@ -234,6 +242,10 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
       setSavedCurrent(0);
       setSavedChecked([]);
       savedSoFar.current = [];
+      if (repeatSource) {
+        setRepeatSource(null);
+        onRepeatEnd?.();
+      }
       toast.success(filled.length > 1 ? `Сохранено рецептов: ${filled.length}` : "Рецепт сохранён");
     } catch (err: any) {
       setBlanks(filled.slice(done));
@@ -308,19 +320,21 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
         </CardHeader>
         <CardContent className="space-y-6">
           {/* Repeat banner */}
-          {repeatPrescriptionId && (
-            <div className="flex items-start gap-3 p-3 rounded-lg bg-accent/50 border border-accent">
+          {repeatSource && (
+            <div className="flex items-start gap-3 p-3 rounded-lg bg-accent/50 border border-accent" data-testid="rx-repeat-banner">
               <Info className="h-5 w-5 text-primary mt-0.5 shrink-0" />
-              <div className="text-sm">
-                <p className="font-medium">
-                  {repeatWithoutPatient
-                    ? "Копия рецепта — выберите нового пациента"
-                    : "Повтор рецепта — пациент и препараты загружены"}
-                </p>
+              <div className="text-sm flex-1">
+                <p className="font-medium">{repeatBannerTitle(repeatSource.date)}</p>
                 <p className="text-muted-foreground">
-                  Вы можете изменить пациента, добавить/удалить препараты и отредактировать дозировки перед сохранением.
+                  {repeatSource.withoutPatient
+                    ? "Копия для другого пациента — выберите пациента. "
+                    : ""}
+                  Все поля можно исправить. Сохранение создаст новый рецепт, исходный не изменится.
                 </p>
               </div>
+              <Button type="button" variant="outline" size="sm" onClick={cancelRepeat}>
+                Отменить повтор
+              </Button>
             </div>
           )}
 

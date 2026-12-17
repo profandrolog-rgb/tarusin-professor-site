@@ -26,6 +26,7 @@ const AdminPrescriptions = () => {
   const [editingPrescriptionId, setEditingPrescriptionId] = useState<string | null>(null);
   const [repeatPrescriptionId, setRepeatPrescriptionId] = useState<string | null>(null);
   const [repeatWithoutPatient, setRepeatWithoutPatient] = useState(false);
+  const [repeatExtemporaneous, setRepeatExtemporaneous] = useState(false);
 
   useEffect(() => {
     if (!loading && (!user || !isAdmin)) {
@@ -43,16 +44,25 @@ const AdminPrescriptions = () => {
 
   if (!user || !isAdmin) return null;
 
-  const handleRepeat = (prescriptionId: string) => {
+  // Повтор открывает форму того же вида, что и исходный рецепт.
+  const startRepeat = (prescriptionId: string, prescriptionType: string | undefined, withoutPatient: boolean) => {
+    const extemporaneous = prescriptionType === "extemporaneous";
     setRepeatPrescriptionId(prescriptionId);
-    setRepeatWithoutPatient(false);
-    setActiveTab("new");
+    setRepeatWithoutPatient(withoutPatient);
+    setRepeatExtemporaneous(extemporaneous);
+    setActiveTab(extemporaneous ? "extemporaneous" : "new");
   };
 
-  const handleRepeatForOther = (prescriptionId: string) => {
-    setRepeatPrescriptionId(prescriptionId);
-    setRepeatWithoutPatient(true);
-    setActiveTab("new");
+  const handleRepeat = (prescriptionId: string, prescriptionType?: string) =>
+    startRepeat(prescriptionId, prescriptionType, false);
+
+  const handleRepeatForOther = (prescriptionId: string, prescriptionType?: string) =>
+    startRepeat(prescriptionId, prescriptionType, true);
+
+  const endRepeat = () => {
+    setRepeatPrescriptionId(null);
+    setRepeatWithoutPatient(false);
+    setRepeatExtemporaneous(false);
   };
 
   const handleNewPrescription = () => {
@@ -121,18 +131,26 @@ const AdminPrescriptions = () => {
 
             <TabsContent value="new">
               <PrescriptionForm
-                repeatPrescriptionId={repeatPrescriptionId}
+                repeatPrescriptionId={repeatExtemporaneous ? null : repeatPrescriptionId}
                 repeatWithoutPatient={repeatWithoutPatient}
+                onRepeatEnd={endRepeat}
                 onSaved={() => {
-                  setRepeatPrescriptionId(null);
-                  setRepeatWithoutPatient(false);
+                  endRepeat();
                   setActiveTab("history");
                 }}
               />
             </TabsContent>
 
             <TabsContent value="extemporaneous">
-              <ExtemporaneousForm onSaved={() => setActiveTab("history")} />
+              <ExtemporaneousForm
+                repeatPrescriptionId={repeatExtemporaneous ? repeatPrescriptionId : null}
+                repeatWithoutPatient={repeatWithoutPatient}
+                onRepeatEnd={endRepeat}
+                onSaved={() => {
+                  endRepeat();
+                  setActiveTab("history");
+                }}
+              />
             </TabsContent>
 
             <TabsContent value="dosage">

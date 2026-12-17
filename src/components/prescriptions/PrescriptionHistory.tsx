@@ -21,8 +21,8 @@ import {
 } from "@/components/ui/alert-dialog";
 
 interface PrescriptionHistoryProps {
-  onRepeat: (prescriptionId: string) => void;
-  onRepeatForOther: (prescriptionId: string) => void;
+  onRepeat: (prescriptionId: string, prescriptionType?: string) => void;
+  onRepeatForOther: (prescriptionId: string, prescriptionType?: string) => void;
 }
 
 export function PrescriptionHistory({ onRepeat, onRepeatForOther }: PrescriptionHistoryProps) {
@@ -171,10 +171,10 @@ export function PrescriptionHistory({ onRepeat, onRepeatForOther }: Prescription
                   <PrescriptionPreview prescription={p} trigger={<Button variant="outline" size="sm" title="Печать">
                     <Printer className="h-4 w-4" />
                   </Button>} />
-                  <Button variant="outline" size="sm" onClick={() => onRepeat(p.id)} title="Повторить тому же пациенту">
+                  <Button variant="outline" size="sm" onClick={() => onRepeat(p.id, p.prescription_type)} title="Повторить тому же пациенту">
                     <Copy className="h-4 w-4" />
                   </Button>
-                  <Button variant="outline" size="sm" onClick={() => onRepeatForOther(p.id)} title="Копировать для другого пациента">
+                  <Button variant="outline" size="sm" onClick={() => onRepeatForOther(p.id, p.prescription_type)} title="Копировать для другого пациента">
                     <UserPlus className="h-4 w-4" />
                   </Button>
                   <Button variant="outline" size="sm" onClick={() => setDeleteId(p.id)} title="Удалить рецепт" className="text-destructive hover:text-destructive">

@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { CalendarIcon, Printer, Plus, Trash2, Eye, Search } from "lucide-react";
+import { CalendarIcon, Printer, Plus, Trash2, Eye, Search, Info } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import { toast } from "sonner";
@@ -16,6 +16,7 @@ import { PatientSelect } from "./PatientSelect";
 import { PrescriptionPrint, formatRxDoses, formatRxVolume } from "./PrescriptionPrint";
 import { PrescriptionPreview } from "./PrescriptionPreview";
 import { reportLoadError } from "@/lib/reportLoadError";
+import { extemporaneousRepeatFields, repeatBannerTitle } from "@/lib/prescriptions/repeat";
 
 interface Ingredient {
   ingredient_name: string;
@@ -39,6 +40,10 @@ interface SubstanceSuggestion {
 }
 
 interface ExtemporaneousFormProps {
+  repeatPrescriptionId?: string | null;
+  repeatWithoutPatient?: boolean;
+  /** Повтор закончен: рецепт сохранён или повтор отменён. */
+  onRepeatEnd?: () => void;
   onSaved: () => void;
 }
 
@@ -75,7 +80,7 @@ const SIGNA_TEMPLATES = [
   "Для промывания. Использовать по назначению врача",
 ];
 
-export function ExtemporaneousForm({ onSaved }: ExtemporaneousFormProps) {
+export function ExtemporaneousForm({ repeatPrescriptionId, repeatWithoutPatient, onRepeatEnd, onSaved }: ExtemporaneousFormProps) {
   const [patient, setPatient] = useState<Patient | null>(null);
   const [prescriptionDate, setPrescriptionDate] = useState<Date>(new Date());
   const [formType, setFormType] = useState("unguentum");
@@ -90,6 +95,64 @@ export function ExtemporaneousForm({ onSaved }: ExtemporaneousFormProps) {
   const [saving, setSaving] = useState(false);
   const [savedPrescription, setSavedPrescription] = useState<any>(null);
   const printRef = useRef<HTMLDivElement>(null);
+  // Исходный рецепт повтора: только для подписи над формой, сам он не меняется.
+  const [repeatSource, setRepeatSource] = useState<{ date: string; withoutPatient: boolean } | null>(null);
+
+  const resetForm = () => {
+    setIngredients([{ ingredient_name: "", amount: "", unit: "г" }]);
+    setSigna("");
+    setDoses("");
+    setTotalVolume("");
+  };
+
+  // Повтор из истории: исходный рецепт только читается и заполняет форму.
+  useEffect(() => {
+    if (!repeatPrescriptionId) return;
+    let cancelled = false;
+    (async () => {
+      const { data: source, error } = await supabase
+        .from("prescriptions")
+        .select("*, patients(*)")
+        .eq("id", repeatPrescriptionId)
+        .single();
+      if (cancelled) return;
+      if (error || !source) {
+        toast.error("Рецепт для повтора не загрузился — откройте повтор ещё раз", { description: error?.message });
+        return;
+      }
+      const { data: rows, error: rowsError } = await supabase
+        .from("extemporaneous_ingredients")
+        .select("*")
+        .eq("prescription_id", repeatPrescriptionId)
+        .order("sort_order");
+      if (cancelled) return;
+      if (rowsError) {
+        toast.error("Ингредиенты рецепта не загрузились — откройте повтор ещё раз", { description: rowsError.message });
+        return;
+      }
+      const fields = extemporaneousRepeatFields(source, rows);
+      const p = (source as any).patients;
+      setPatient(repeatWithoutPatient || !p ? null : { id: p.id, full_name: p.full_name, birth_date: p.birth_date });
+      setPrescriptionDate(new Date());
+      setFormType(fields.formType);
+      setIngredients(fields.ingredients);
+      setDoses(fields.doses);
+      setTotalVolume(fields.totalVolume);
+      setSigna(fields.signa);
+      setSavedPrescription(null);
+      setRepeatSource({ date: (source as any).prescription_date, withoutPatient: !!repeatWithoutPatient });
+    })();
+    return () => { cancelled = true; };
+  }, [repeatPrescriptionId, repeatWithoutPatient]);
+
+  const cancelRepeat = () => {
+    setRepeatSource(null);
+    setPatient(null);
+    setPrescriptionDate(new Date());
+    setFormType("unguentum");
+    resetForm();
+    onRepeatEnd?.();
+  };
 
   // Autocomplete state
   const [activeIngIdx, setActiveIngIdx] = useState<number | null>(null);
@@ -199,6 +262,10 @@ export function ExtemporaneousForm({ onSaved }: ExtemporaneousFormProps) {
         extemporaneous_total_volume: volumeValue,
       });
 
+      if (repeatSource) {
+        setRepeatSource(null);
+        onRepeatEnd?.();
+      }
       toast.success("Экстемпоральный рецепт сохранён");
     } catch (err: any) {
       toast.error("Ошибка: " + err.message);
@@ -264,6 +331,23 @@ export function ExtemporaneousForm({ onSaved }: ExtemporaneousFormProps) {
           <CardTitle>Экстемпоральная пропись</CardTitle>
         </CardHeader>
         <CardContent className="space-y-6">
+          {repeatSource && (
+            <div className="flex items-start gap-3 p-3 rounded-lg bg-accent/50 border border-accent" data-testid="rx-repeat-banner">
+              <Info className="h-5 w-5 text-primary mt-0.5 shrink-0" />
+              <div className="text-sm flex-1">
+                <p className="font-medium">{repeatBannerTitle(repeatSource.date)}</p>
+                <p className="text-muted-foreground">
+                  {repeatSource.withoutPatient
+                    ? "Копия для другого пациента — выберите пациента. "
+                    : ""}
+                  Все поля можно исправить. Сохранение создаст новый рецепт, исходный не изменится.
+                </p>
+              </div>
+              <Button type="button" variant="outline" size="sm" onClick={cancelRepeat}>
+                Отменить повтор
+              </Button>
+            </div>
+          )}
           {/* Date */}
           <div className="space-y-2">
             <Label>Дата рецепта</Label>
