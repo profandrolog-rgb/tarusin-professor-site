@@ -2626,7 +2626,7 @@ export default function Cabinet() {
               <DropdownMenuItem onClick={async () => { await downloadDocx(messages as ExportMessage[]); toast.success("DOCX сохранён"); }}>
                 <FileType2 className="w-3.5 h-3.5 mr-2" /> Скачать .docx
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => { const ok = downloadPdf(messages as ExportMessage[]); if (!ok) toast.error("Браузер заблокировал окно печати"); }}>
+              <DropdownMenuItem onClick={() => { void downloadPdf(messages as ExportMessage[]).catch((e) => toast.error("Печать не открылась: " + (e?.message || String(e)))); }}>
                 <FileDown className="w-3.5 h-3.5 mr-2" /> Скачать .pdf (через печать)
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -3138,7 +3138,7 @@ export default function Cabinet() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => { const ok = downloadPdf([{ role: "assistant", content: m.content, model: m.model }], "Ответ"); if (!ok) toast.error("Браузер заблокировал окно печати"); }}
+                      onClick={() => { void downloadPdf([{ role: "assistant", content: m.content, model: m.model }], "Ответ").catch((e) => toast.error("Печать не открылась: " + (e?.message || String(e)))); }}
                       className="p-1 rounded hover:bg-background/60"
                       title="Скачать .pdf"
                     >

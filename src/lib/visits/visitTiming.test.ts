@@ -7,7 +7,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: (...a: unkno
 import {
   PROTOCOL_TO_VISIT_KIND, VISIT_KINDS, defaultTimingPlan, elapsedMs, formatDuration, formatMoscowTime,
   fromMoscowInput, toMoscowInput, moscowDate, timingStatus, timingApi, requestAutoStart, runPending, mergedPlan, defaultPlannedFor,
-  readPending, markPending, clearPending, TimingError, pausedMs, currentPauseMs, withPendingPause,
+  readPending, markPending, clearPending, TimingError, pausedMs, currentPauseMs, withPendingPause, readPendingAll,
 } from "./visitTiming";
 import { PROTOCOL_TYPES } from "./protocolTypes";
 
@@ -229,6 +229,35 @@ describe("пауза приёма", () => {
     const old = await timingApi.get("v1");
     expect(old.timing?.paused_seconds).toBe(0);
     expect(old.timing?.paused_at).toBeNull();
+  });
+  it("без связи пауза и её снятие не теряются: обе отметки ждут в очереди и уходят по порядку со своим временем", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(T("09:20:00")));
+    markPending("v1", { action: "pause", at: Date.now(), kind: "primary", planned: 60 });
+    vi.setSystemTime(new Date(T("09:30:00")));
+    markPending("v1", { action: "resume", at: Date.now(), kind: "primary", planned: 60 });
+    expect(readPendingAll("v1").map((m) => m.action)).toEqual(["pause", "resume"]);
+    // на экране: пауза 09:20–09:30 уже вычтена, хотя сервер о ней ещё не знает
+    const shown = withPendingPause(row({ paused_seconds: 0, paused_at: null }) as any, readPendingAll("v1"), 0);
+    expect(shown.paused_at).toBeNull();
+    expect(elapsedMs(shown, at("09:40:00"), 0)).toBe(30 * 60_000);
+    // связь вернулась в 09:40: сначала пауза (20 минут назад), затем снятие (10 минут назад)
+    vi.setSystemTime(new Date(T("09:40:00")));
+    rpc.mockResolvedValue({ data: { timing: row(), server_now: new Date().toISOString() }, error: null });
+    for (let m = readPending("v1"); m; m = readPending("v1")) { await runPending("v1", m); clearPending("v1", m.at); }
+    expect(rpc.mock.calls.map((c) => c[1])).toEqual([
+      { _visit_id: "v1", _paused: true, _delay_seconds: 1200 },
+      { _visit_id: "v1", _paused: false, _delay_seconds: 600 },
+    ]);
+    expect(readPending("v1")).toBeNull();
+    vi.useRealTimers();
+  });
+  it("пауза не заменяет неотправленное окончание приёма", () => {
+    markPending("v1", { action: "end", at: 1, kind: "other", planned: 30 });
+    markPending("v1", { action: "pause", at: 2, kind: "other", planned: 30 });
+    expect(readPending("v1")?.action).toBe("end");
+    sessionStorage.setItem("visitTiming:pending:v9", JSON.stringify({ action: "end", at: 5, kind: "other", planned: 30 }));
+    expect(readPending("v9")?.action).toBe("end"); // отметка старого формата
   });
   it("пауза не связана с сохранением протокола", () => {
     const bar = readFileSync("src/components/visits/VisitTimerBar.tsx", "utf8");

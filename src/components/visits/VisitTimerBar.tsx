@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import {
   VISIT_KINDS, STATUS_LABEL, SOURCE_LABEL, TimingError,
   clearPending, currentPauseMs, defaultPlannedFor, defaultTimingPlan, mergedPlan, elapsedMs, formatDuration, formatMoscowDateTime, formatMoscowTime,
-  fromMoscowInput, markPending, moscowDate, readPending, runPending, timingApi, timingStatus, toMoscowInput, withPendingPause,
+  fromMoscowInput, markPending, moscowDate, readPending, readPendingAll, runPending, timingApi, timingStatus, toMoscowInput, withPendingPause,
   type PendingAction, type PlannedMinutes, type TimingState, type VisitKind,
 } from "@/lib/visits/visitTiming";
 
@@ -76,6 +76,8 @@ function TimerBarInner({ visitId, protocolType, visitDate }: Props) {
         setNote("Время окончания не подставлено: приём слишком длинный или начат в другой день.");
       }
       if (mounted.current) setUnsaved(false);
+      // В очереди остались отметки (например, снятие паузы после паузы) — отправляем следующую.
+      if (readPending(visitId)) again.current = true;
     } catch (e) {
       const err = e as TimingError;
       if (err?.kind === "network") {
@@ -108,9 +110,10 @@ function TimerBarInner({ visitId, protocolType, visitDate }: Props) {
 
   const offset = state?.serverOffsetMs ?? 0;
   // Нажатая, но ещё не сохранённая пауза (или её снятие) действует сразу — и после перезагрузки вкладки.
-  const pendingMark = readPending(visitId);
-  const pausePending = pendingMark?.action === "pause" || pendingMark?.action === "resume";
-  const timing = state?.timing ? withPendingPause(state.timing, pendingMark, offset) : null;
+  const pendingMarks = readPendingAll(visitId);
+  // Неотправленное начало или окончание: паузу в это время не ставим, чтобы порядок отметок был однозначным.
+  const boundaryPending = pendingMarks.some((m) => m.action !== "pause" && m.action !== "resume");
+  const timing = state?.timing ? withPendingPause(state.timing, pendingMarks, offset) : null;
   const status = timingStatus(state ? { timing, otherDoctor: state.otherDoctor } : null);
 
   const running = !!timing && !timing.ended_at;
@@ -130,9 +133,8 @@ function TimerBarInner({ visitId, protocolType, visitDate }: Props) {
 
   const canStart = !busy && ((status === "none" && visitIsToday && !!state && !choice) || (running && own && !paused));
   // Завершённый приём (в том числе закрытый автоматически) кнопкой не меняется — только «Исправить время».
-  // Пока отметка паузы не сохранена, окончание не отправляется: иначе оно заменило бы её и пауза потерялась бы.
-  const canEnd = !busy && own && running && !pausePending;
-  const canPause = !busy && own && running && !paused;
+  const canEnd = !busy && own && running;
+  const canPause = !busy && own && running && !paused && !boundaryPending;
   // Исправляет время только врач, который вёл приём; администратор чужие замеры не меняет.
   const canCorrect = !!timing && own;
   const canPlan = !busy && (!timing || own);

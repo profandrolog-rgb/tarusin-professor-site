@@ -292,22 +292,37 @@ export interface PendingMark { action: PendingAction; at: number; kind: VisitKin
 
 const key = (visitId: string) => `visitTiming:pending:${visitId}`;
 
-export function markPending(visitId: string, mark: PendingMark): void {
-  try { sessionStorage.setItem(key(visitId), JSON.stringify(mark)); } catch { /* хранилище недоступно — не мешаем работе */ }
-}
-export function readPending(visitId: string): PendingMark | null {
+/** Очередь несохранённых отметок по порядку нажатий (старый формат — одна отметка — тоже читается). */
+export function readPendingAll(visitId: string): PendingMark[] {
   try {
     const raw = sessionStorage.getItem(key(visitId));
-    if (!raw) return null;
-    const m = JSON.parse(raw) as PendingMark;
-    return m && typeof m.action === "string" ? m : null;
-  } catch { return null; }
+    if (!raw) return [];
+    const v = JSON.parse(raw);
+    const list = Array.isArray(v) ? v : [v];
+    return list.filter((m) => m && typeof m.action === "string") as PendingMark[];
+  } catch { return []; }
 }
-/** Снимает отметку; с `at` — только если это та же отметка (более новую не трогает). */
+function writePending(visitId: string, list: PendingMark[]): void {
+  if (list.length) sessionStorage.setItem(key(visitId), JSON.stringify(list));
+  else sessionStorage.removeItem(key(visitId));
+}
+/** Добавляет отметку в конец очереди: более ранние неотправленные отметки (например, пауза) не теряются. */
+export function markPending(visitId: string, mark: PendingMark): void {
+  try { writePending(visitId, [...readPendingAll(visitId), mark]); } catch { /* хранилище недоступно — не мешаем работе */ }
+}
+/** Самая ранняя несохранённая отметка — она отправляется первой. */
+export function readPending(visitId: string): PendingMark | null {
+  return readPendingAll(visitId)[0] ?? null;
+}
+/** Снимает отметки; с `at` — только эту отметку (остальные в очереди не трогает). */
 export function clearPending(visitId: string, at?: number): void {
   try {
-    if (at !== undefined && readPending(visitId)?.at !== at) return;
-    sessionStorage.removeItem(key(visitId));
+    if (at === undefined) { sessionStorage.removeItem(key(visitId)); return; }
+    const list = readPendingAll(visitId);
+    const i = list.findIndex((m) => m.at === at);
+    if (i < 0) return;
+    list.splice(i, 1);
+    writePending(visitId, list);
   } catch { /* noop */ }
 }
 
@@ -326,7 +341,8 @@ export function runPending(visitId: string, mark: PendingMark): Promise<TimingSt
  * Замер с учётом ещё не сохранённой отметки паузы: нажатие «Пауза»/«Продолжить» видно сразу,
  * даже пока ответ сервера не пришёл (или нет связи); после ответа действует серверное значение.
  */
-export function withPendingPause<T extends VisitTiming>(t: T, mark: PendingMark | null, serverOffsetMs: number): T {
+export function withPendingPause<T extends VisitTiming>(t: T, mark: PendingMark | PendingMark[] | null, serverOffsetMs: number): T {
+  if (Array.isArray(mark)) return mark.reduce((acc, m) => withPendingPause(acc, m, serverOffsetMs), t);
   if (!mark || t.ended_at) return t;
   const at = mark.at + serverOffsetMs;
   if (mark.action === "pause" && !t.paused_at) {

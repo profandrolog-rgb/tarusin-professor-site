@@ -132,7 +132,7 @@ export async function downloadDocx(messages: ExportMessage[], filename?: string,
 
 // ---------- PDF ----------
 // Печать через скрытый iframe (printHtmlDocument): системные шрифты, пользователь выбирает «Сохранить как PDF».
-export function downloadPdf(messages: ExportMessage[], title = "Кабинет — диалог") {
+export function downloadPdf(messages: ExportMessage[], title = "Кабинет — диалог"): Promise<void> {
   const body = messages
     .filter((m) => m.content)
     .map((m) => {
@@ -163,8 +163,7 @@ export function downloadPdf(messages: ExportMessage[], title = "Кабинет �
 <div class="meta">${escapeHtml(new Date().toLocaleString("ru-RU"))}</div>
 ${body}
 </body></html>`;
-  void printHtmlDocument(html).catch((e) => console.warn("[cabinet] печать не открылась:", e));
-  return true;
+  return printHtmlDocument(html);
 }
 
 function escapeHtml(s: string) {
