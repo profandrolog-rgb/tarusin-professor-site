@@ -5,6 +5,11 @@ import { RxItemsPreviewDialog, type EditableRxItem } from "@/components/cabinet/
 import { useState } from "react";
 
 vi.mock("@/lib/exportPdf", () => ({ exportNodeToPdf: vi.fn() }));
+// Печать идёт через скрытый iframe (printHtmlDocument): перехватываем готовый HTML.
+const printed = vi.hoisted(() => ({ html: "" }));
+vi.mock("@/lib/printHtml", () => ({
+  printHtmlDocument: vi.fn(async (h: string) => { printed.html = h; }),
+}));
 vi.mock("@/lib/prescriptions/normalizeRx", async (orig) => ({
   ...(await orig<typeof import("@/lib/prescriptions/normalizeRx")>()),
   normalizeRxItems: vi.fn(async () => null),
@@ -19,14 +24,7 @@ const blank = (name: string) => ({
 });
 
 describe("предпросмотр нескольких рецептов", () => {
-  let written = "";
-  beforeEach(() => {
-    written = "";
-    vi.spyOn(window, "open").mockReturnValue({
-      document: { open: vi.fn(), write: (h: string) => { written = h; }, close: vi.fn() },
-      focus: vi.fn(), print: vi.fn(), close: vi.fn(),
-    } as any);
-  });
+  beforeEach(() => { printed.html = ""; });
   afterEach(() => vi.restoreAllMocks());
 
   it("показывает все 10 бланков, листает вперёд-назад и печатает только отмеченные", () => {
@@ -53,10 +51,10 @@ describe("предпросмотр нескольких рецептов", () =>
     expect(screen.getByText("К печати: 9 из 10")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Печать выбранных (9)" }));
 
-    expect(written.match(/class="rx-sheet"/g)).toHaveLength(9);
-    expect(written).not.toContain("Drug1<");
-    expect(written).toContain("Исправлено");
-    expect(written).toContain("Drug10");
+    expect(printed.html.match(/class="rx-sheet"/g)).toHaveLength(9);
+    expect(printed.html).not.toContain("Drug1<");
+    expect(printed.html).toContain("Исправлено");
+    expect(printed.html).toContain("Drug10");
   });
 
   it("один рецепт — предпросмотр без листания, как раньше", () => {
@@ -64,8 +62,8 @@ describe("предпросмотр нескольких рецептов", () =>
     fireEvent.click(screen.getByRole("button", { name: "Предпросмотр" }));
     expect(screen.queryByRole("button", { name: /Вперёд/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Печать" }));
-    expect(written).toContain("Solo");
-    expect(written).not.toContain("rx-sheet");
+    expect(printed.html).toContain("Solo");
+    expect(printed.html).not.toContain("rx-sheet");
   });
 });
 
