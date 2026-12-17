@@ -12,7 +12,10 @@ export interface TimingRow {
   planned_minutes: number;
   started_at: string;
   ended_at: string | null;
+  /** длительность приёма: от начала приёма до конца минус паузы */
   duration_minutes: number | null;
+  /** подготовка до начала приёма (протокол открыт, пациент ещё не вошёл); в длительность не входит */
+  prep_minutes?: number | null;
   start_source: string;
   end_source: string | null;
   needs_review: boolean;
@@ -154,6 +157,17 @@ export function gapStats(rows: TimingRow[], breakThresholdMinutes: number): GapS
   };
 }
 
+export interface PrepStats { withPrep: number; totalMinutes: number; avgMinutes: number | null; medianMinutes: number | null }
+
+/** Подготовка считается отдельно от приёма: только по замерам, где она была. */
+export function prepStats(rows: TimingRow[]): PrepStats {
+  const p = rows.map((r) => r.prep_minutes).filter((m): m is number => typeof m === "number" && m > 0);
+  return {
+    withPrep: p.length, totalMinutes: round1(p.reduce((a, b) => a + b, 0)) as number,
+    avgMinutes: round1(mean(p)), medianMinutes: round1(median(p)),
+  };
+}
+
 export interface SourceShares { total: number; manual: number; auto: number; corrected: number; incomplete: number }
 
 /** Каждый замер попадает ровно в одну группу: неполный → исправленный → автоматический → ручной. */
@@ -182,7 +196,7 @@ export function revenuePerHour(rows: TimingRow[]): number | null {
 
 export const CSV_HEADERS = [
   "№", "Дата", "Тип визита", "План, мин", "Начало (МСК)", "Конец (МСК)",
-  "Длительность, мин", "Начало отмечено", "Окончание отмечено", "Требует проверки",
+  "Длительность, мин", "Подготовка, мин", "Начало отмечено", "Окончание отмечено", "Требует проверки",
 ] as const;
 
 const csvCell = (v: unknown): string => {
@@ -199,6 +213,7 @@ export function timingCsv(rows: TimingRow[]): string {
       i + 1, r.day, visitKindLabel(r.visit_kind), r.planned_minutes,
       formatMoscowTime(r.started_at), r.ended_at ? formatMoscowTime(r.ended_at) : "",
       typeof r.duration_minutes === "number" ? String(r.duration_minutes).replace(".", ",") : "",
+      typeof r.prep_minutes === "number" && r.prep_minutes > 0 ? String(r.prep_minutes).replace(".", ",") : "0",
       SOURCE_LABEL[r.start_source] ?? r.start_source,
       r.end_source ? (SOURCE_LABEL[r.end_source] ?? r.end_source) : "",
       r.needs_review ? "да" : "нет",

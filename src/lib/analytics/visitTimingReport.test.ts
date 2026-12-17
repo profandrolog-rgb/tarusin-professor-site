@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   median, durationStats, statsByPeriod, statsByKind, durationHistogram, gapStats, sourceShares,
-  revenuePerHour, timingCsv, periodKey, isComplete, CSV_HEADERS, type TimingRow,
+  revenuePerHour, timingCsv, periodKey, isComplete, CSV_HEADERS, prepStats, type TimingRow,
 } from "./visitTimingReport";
 
 let seq = 0;
@@ -101,10 +101,34 @@ describe("обезличенный CSV", () => {
     const lines = csv.split("\n");
     expect(lines[0]).toBe(CSV_HEADERS.join(";"));
     expect(lines).toHaveLength(7);
-    expect(lines[1]).toBe("1;2026-12-07;Первичный;30;10:00;10:20;20;вручную;вручную;нет");
-    expect(lines[4]).toBe("4;2026-12-07;Первичный;30;12:30;;;вручную;;нет");
+    expect(lines[1]).toBe("1;2026-12-07;Первичный;30;10:00;10:20;20;0;вручную;вручную;нет");
+    expect(lines[4]).toBe("4;2026-12-07;Первичный;30;12:30;;;0;вручную;;нет");
     expect(lines[6].endsWith(";да")).toBe(true);
     expect(csv).not.toMatch(/SECRET|Тестов|Диагноз|doctor/);
     expect(lines.every((l) => l.split(";").length === CSV_HEADERS.length)).toBe(true);
+  });
+});
+
+describe("подготовка до прихода пациента", () => {
+  // протокол открыт 09:40, пациент вошёл 10:00, конец 10:30: приём 30 минут, подготовка 20 — отдельно
+  const withPrep = [
+    r("2026-12-16", "10:00", "10:30", { prep_minutes: 20 }),
+    r("2026-12-16", "11:00", "11:20", { prep_minutes: 5.5 }),
+    r("2026-12-16", "12:00", "12:40"),
+  ];
+  it("время подготовки не входит в длительность приёма и считается отдельно", () => {
+    const d = durationStats(withPrep);
+    expect(d.totalMinutes).toBe(90);
+    expect(d.avgMinutes).toBe(30);
+    expect(prepStats(withPrep)).toEqual({ withPrep: 2, totalMinutes: 25.5, avgMinutes: 12.8, medianMinutes: 12.8 });
+    expect(prepStats(rows)).toEqual({ withPrep: 0, totalMinutes: 0, avgMinutes: null, medianMinutes: null });
+  });
+  it("в CSV подготовка — отдельная колонка рядом с длительностью", () => {
+    expect(CSV_HEADERS).toContain("Подготовка, мин");
+    expect(CSV_HEADERS.indexOf("Подготовка, мин")).toBe(CSV_HEADERS.indexOf("Длительность, мин") + 1);
+    const lines = timingCsv(withPrep).split("\n");
+    expect(lines[1]).toBe("1;2026-12-16;Первичный;30;10:00;10:30;30;20;вручную;вручную;нет");
+    expect(lines[2]).toBe("2;2026-12-16;Первичный;30;11:00;11:20;20;5,5;вручную;вручную;нет");
+    expect(lines[3]).toBe("3;2026-12-16;Первичный;30;12:00;12:40;40;0;вручную;вручную;нет");
   });
 });

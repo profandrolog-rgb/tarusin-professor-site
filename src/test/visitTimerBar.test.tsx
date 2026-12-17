@@ -5,6 +5,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 const server = {
   rows: new Map<string, any>(),
   links: new Map<string, string>(),
+  /** сведения о подготовке по ведущему протоколу (как блок prep в ответе базы) */
+  prep: new Map<string, { in_prep: boolean; prep_started_at: string; prep_seconds: number }>(),
   calls: [] as Array<[string, any]>,
   offline: false,
   otherDoctor: false,
@@ -24,6 +26,7 @@ const answer = (visitId: string, extra: Record<string, unknown> = {}) => {
     data: {
       timing: t ?? null, server_now: server.now(), own: !!t && !server.foreignAdmin, is_admin: !!server.foreignAdmin,
       linked: !!t && pid !== visitId,
+      ...(t && pid && server.prep.has(pid) ? { prep: server.prep.get(pid) } : {}),
       protocols: t ? 1 + [...server.links.values()].filter((v) => v === pid).length : 0,
       active: act && !act.ended_at ? { started_at: act.started_at, visit_kind: act.visit_kind, planned_minutes: act.planned_minutes } : null,
       ...extra,
@@ -40,7 +43,25 @@ const rpc = vi.fn(async (name: string, args: any) => {
   const id = args._visit_id;
   const pid = primary(id);
   const cur = pid ? server.rows.get(pid) : undefined;
-  if ((name === "visit_timing_start" || name === "visit_timing_manual_start") && !cur) {
+  if (name === "visit_timing_prep_start" && !cur) {
+    const at = server.now();
+    server.rows.set(id, {
+      id: "t-" + id, visit_id: id, doctor_id: "me", visit_kind: args._visit_kind, planned_minutes: args._planned_minutes,
+      started_at: at, start_source: "auto_create", ended_at: null, end_source: null, needs_review: false, review_reason: null, paid_amount: null,
+    });
+    server.prep.set(id, { in_prep: true, prep_started_at: at, prep_seconds: 0 });
+  } else if (name === "visit_timing_start_visit" && cur && server.prep.get(pid!)?.in_prep) {
+    const p = server.prep.get(pid!)!;
+    const at = server.now();
+    server.rows.set(pid!, { ...cur, started_at: at, start_source: args._source === "manual" ? "manual" : "auto_create", ...late(args, "начала") });
+    server.prep.set(pid!, { ...p, in_prep: false, prep_seconds: (Date.parse(at) - Date.parse(p.prep_started_at)) / 1000 });
+  } else if (name === "visit_timing_undo_start_visit" && cur && server.prep.has(pid!) && !server.prep.get(pid!)!.in_prep) {
+    const p = server.prep.get(pid!)!;
+    server.rows.set(pid!, { ...cur, started_at: p.prep_started_at, start_source: "auto_create" });
+    server.prep.set(pid!, { ...p, in_prep: true, prep_seconds: 0 });
+  } else if ((name === "visit_timing_end" || name === "visit_timing_pause") && cur && server.prep.get(pid!)?.in_prep) {
+    return answer(id, { skipped: "in_prep" });
+  } else if ((name === "visit_timing_start" || name === "visit_timing_manual_start") && !cur) {
     const act = server.activeVisit ? server.rows.get(server.activeVisit) : null;
     if (name === "visit_timing_start" && act && !act.ended_at) return answer(id, { skipped: "choice_required" });
     if (act && !act.ended_at) server.rows.set(server.activeVisit!, { ...act, ended_at: server.now(), end_source: "auto_next_visit" });
@@ -70,9 +91,13 @@ const rpc = vi.fn(async (name: string, args: any) => {
   return answer(id);
 });
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: (name: string, args: any) => rpc(name, args) } }));
+/** уведомления: запоминаем текст и кнопку действия */
+const toasts: Array<{ text: string; options: any }> = [];
+vi.mock("sonner", () => ({ toast: (text: string, options: any) => { toasts.push({ text, options }); } }));
 
 import { VisitTimerBar } from "@/components/visits/VisitTimerBar";
 import { markPending, moscowDate, readPending } from "@/lib/visits/visitTiming";
+import { notifyClinicalInput } from "@/lib/visits/visitAutoStart";
 
 const today = () => moscowDate(new Date().toISOString());
 const bar = (visitId = "v1", visitDate = today(), protocolType = "primary_short") =>
@@ -88,7 +113,7 @@ const startBtn = () => screen.getByRole("button", { name: "Приём начат
 const endBtn = () => screen.getByRole("button", { name: "Приём закончен" });
 
 beforeEach(() => {
-  server.rows.clear(); server.links.clear(); server.calls = []; server.offline = false; server.otherDoctor = false;
+  server.rows.clear(); server.links.clear(); server.prep.clear(); toasts.length = 0; server.calls = []; server.offline = false; server.otherDoctor = false;
   server.activeVisit = null; server.implausible = false; server.foreignAdmin = false;
   rpc.mockClear(); sessionStorage.clear();
 });
@@ -329,5 +354,135 @@ describe("блок «Длительность приёма»", () => {
     expect(server.rows.get("v1")).toMatchObject({ visit_kind: "varicocele_complex", planned_minutes: 60 });
     fireEvent.change(screen.getByLabelText("Тип визита"), { target: { value: "repeat" } });
     await waitFor(() => expect(server.rows.get("v1").visit_kind).toBe("repeat"));
+  });
+});
+
+describe("режим «Подготовка»", () => {
+  /** протокол открыт (подготовка идёт) minutesAgo минут назад */
+  const inPrep = (visitId: string, minutesAgo = 5) => {
+    const at = new Date(Date.now() - minutesAgo * 60_000).toISOString();
+    server.rows.set(visitId, running(visitId, { started_at: at }));
+    server.prep.set(visitId, { in_prep: true, prep_started_at: at, prep_seconds: 0 });
+  };
+  const visitBtn = () => screen.getByRole("button", { name: "Пациент вошёл — начать приём" });
+  const pauseBtn = () => screen.getByRole("button", { name: "Пауза" });
+
+  it("новый протокол стартует в подготовке: спокойная плашка, без оверлея, приём не считается", async () => {
+    markPending("v1", { action: "prep_start", at: Date.now(), kind: "primary", planned: 60 });
+    bar();
+    await waitFor(() => expect(status()).toHaveTextContent("Подготовка"));
+    expect(server.calls[0][0]).toBe("visit_timing_prep_start");
+    expect(screen.getByTestId("visit-prep-banner")).toHaveTextContent("Подготовка — пациент ещё не вошёл");
+    expect(screen.getByTestId("visit-timer-elapsed")).toHaveTextContent("--:--");
+    expect(screen.queryByTestId("visit-pause-overlay")).toBeNull();
+    expect(visitBtn()).toBeEnabled();
+    // пока пациент не вошёл, приём нельзя закончить, поставить на паузу или исправить
+    expect(endBtn()).toBeDisabled();
+    expect(pauseBtn()).toBeDisabled();
+    expect(startBtn()).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Исправить время" })).toBeDisabled();
+  });
+
+  it("время подготовки идёт отдельно; «Пациент вошёл» запускает отсчёт приёма с нуля", async () => {
+    inPrep("v1", 5);
+    bar();
+    await waitFor(() => expect(status()).toHaveTextContent("Подготовка"));
+    expect(screen.getByTestId("visit-prep-elapsed").textContent).toMatch(/^05:0\d$/);
+    fireEvent.click(visitBtn());
+    await waitFor(() => expect(status()).toHaveTextContent("Идёт"));
+    expect(names()).toEqual(["visit_timing_get", "visit_timing_start_visit"]);
+    expect(server.calls[1][1]).toMatchObject({ _visit_id: "v1", _source: "manual" });
+    expect(screen.queryByTestId("visit-prep-banner")).toBeNull();
+    expect(screen.getByTestId("visit-timer-elapsed").textContent).toMatch(/^00:0\d$/); // подготовка в приём не вошла
+    expect(screen.getByTestId("visit-prep-total").textContent).toMatch(/Подготовка: 05:0\d/);
+    expect(screen.getByText("(вручную)")).toBeInTheDocument();
+    // дальше всё как раньше: пауза и окончание
+    expect(pauseBtn()).toBeEnabled();
+    fireEvent.click(endBtn());
+    await waitFor(() => expect(status()).toHaveTextContent("Завершён"));
+    expect(screen.getByTestId("visit-prep-total")).toBeInTheDocument(); // подготовка видна в закрытом замере
+  });
+
+  it("автостарт: ввод в жалобы начинает приём и показывает уведомление с «Отменить» на 10 секунд", async () => {
+    inPrep("v1", 3);
+    bar();
+    await waitFor(() => expect(status()).toHaveTextContent("Подготовка"));
+    act(() => notifyClinicalInput("v1", "жалобы"));
+    await waitFor(() => expect(status()).toHaveTextContent("Идёт"));
+    expect(server.calls.at(-1)).toEqual(["visit_timing_start_visit", expect.objectContaining({ _source: "auto_input" })]);
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0].text).toBe("Приём начат автоматически (начали заполнять жалобы)");
+    expect(toasts[0].options).toMatchObject({ duration: 10_000, action: { label: "Отменить" } });
+    expect(screen.getByText("(автоматически)")).toBeInTheDocument();
+    // повторный ввод ничего не меняет
+    act(() => notifyClinicalInput("v1", "локальный статус"));
+    expect(toasts).toHaveLength(1);
+    expect(names().filter((n) => n === "visit_timing_start_visit")).toHaveLength(1);
+  });
+
+  it("«Отменить» возвращает в подготовку; после отмены приём начинает только кнопка", async () => {
+    inPrep("v1", 3);
+    bar();
+    await waitFor(() => expect(status()).toHaveTextContent("Подготовка"));
+    act(() => notifyClinicalInput("v1", "жалобы"));
+    await waitFor(() => expect(status()).toHaveTextContent("Идёт"));
+    await act(async () => { toasts[0].options.action.onClick(); });
+    await waitFor(() => expect(status()).toHaveTextContent("Подготовка"));
+    expect(names()).toContain("visit_timing_undo_start_visit");
+    expect(screen.getByTestId("visit-prep-elapsed").textContent).toMatch(/^03:0\d$/); // подготовка считается с открытия протокола
+    expect(screen.getByText("Автоматическое начало отменено: идёт подготовка.")).toBeInTheDocument();
+    act(() => notifyClinicalInput("v1", "жалобы"));
+    expect(status()).toHaveTextContent("Подготовка");
+    expect(toasts).toHaveLength(1);
+    fireEvent.click(visitBtn());
+    await waitFor(() => expect(status()).toHaveTextContent("Идёт"));
+  });
+
+  it("ввод в чужом протоколе, в идущем приёме и в протоколе прошлой даты приём не начинает", async () => {
+    inPrep("v1", 3);
+    bar();
+    await waitFor(() => expect(status()).toHaveTextContent("Подготовка"));
+    act(() => notifyClinicalInput("другой-протокол", "жалобы"));
+    expect(toasts).toHaveLength(0);
+    cleanup();
+    server.rows.set("v2", running("v2")); // обычный идущий приём без подготовки
+    bar("v2");
+    await waitFor(() => expect(status()).toHaveTextContent("Идёт"));
+    act(() => notifyClinicalInput("v2", "жалобы"));
+    cleanup();
+    inPrep("v3", 3);
+    bar("v3", "2025-01-10");
+    await waitFor(() => expect(status()).toHaveTextContent("Подготовка"));
+    expect(visitBtn()).toBeDisabled();
+    act(() => notifyClinicalInput("v3", "жалобы"));
+    expect(toasts).toHaveLength(0);
+    expect(names()).not.toContain("visit_timing_start_visit");
+  });
+
+  it("старый идущий приём (без подготовки) работает как раньше", async () => {
+    server.rows.set("v1", running("v1"));
+    bar();
+    await waitFor(() => expect(status()).toHaveTextContent("Идёт"));
+    expect(screen.queryByTestId("visit-prep-banner")).toBeNull();
+    expect(screen.queryByTestId("visit-prep-total")).toBeNull();
+    expect(screen.getByTestId("visit-timer-elapsed").textContent).toMatch(/^05:0\d$/);
+    expect(endBtn()).toBeEnabled();
+  });
+
+  it("без связи «Пациент вошёл» действует сразу и сохраняется при повторе", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    inPrep("v1", 2);
+    bar();
+    await waitFor(() => expect(status()).toHaveTextContent("Подготовка"));
+    server.offline = true;
+    fireEvent.click(visitBtn());
+    await waitFor(() => expect(screen.getByText("Таймер не сохранён, повторяю в фоне.")).toBeInTheDocument());
+    expect(status()).toHaveTextContent("Идёт"); // отсчёт уже идёт
+    expect(endBtn()).toBeDisabled(); // окончание ждёт сохранения начала
+    server.offline = false;
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_500); });
+    await waitFor(() => expect(endBtn()).toBeEnabled());
+    expect(server.prep.get("v1")!.in_prep).toBe(false);
+    expect(readPending("v1")).toBeNull();
   });
 });

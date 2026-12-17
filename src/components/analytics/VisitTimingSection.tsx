@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
-  durationHistogram, durationStats, formatMinutes, gapStats, revenuePerHour, sourceShares,
+  durationHistogram, durationStats, formatMinutes, gapStats, prepStats, revenuePerHour, sourceShares,
   statsByKind, statsByPeriod, timingCsv, type Grouping, type TimingRow,
 } from "@/lib/analytics/visitTimingReport";
 import { moscowDate } from "@/lib/visits/visitTiming";
@@ -62,6 +62,7 @@ export default function VisitTimingSection() {
   const histogram = useMemo(() => durationHistogram(rows), [rows]);
   const gaps = useMemo(() => gapStats(rows, breakMinutes), [rows, breakMinutes]);
   const shares = useMemo(() => sourceShares(rows), [rows]);
+  const prep = useMemo(() => prepStats(rows), [rows]);
   const revenue = useMemo(() => revenuePerHour(rows), [rows]);
 
   const exportCsv = () => {
@@ -96,7 +97,8 @@ export default function VisitTimingSection() {
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">
-        Сутки считаются по московскому времени. В средние и медианы входят только полные замеры
+        Сутки считаются по московскому времени. Длительность приёма — от отметки «Пациент вошёл» до окончания минус паузы;
+        подготовка до прихода пациента считается отдельно. В средние и медианы входят только полные замеры
         (есть окончание и нет пометки «требует проверки»). Визиты, созданные до включения учёта, не учитываются.
       </p>
 
@@ -110,11 +112,13 @@ export default function VisitTimingSection() {
         <Card><CardContent className="py-6 text-sm text-muted-foreground">За выбранный период замеров нет.</CardContent></Card>
       ) : (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
             <Tile label="Визитов с замером" value={String(total.visits)} hint={`полных: ${total.complete}`} />
             <Tile label="Суммарное время" value={formatMinutes(total.totalMinutes)} />
             <Tile label="Средняя длительность" value={formatMinutes(total.avgMinutes)} />
             <Tile label="Медиана" value={formatMinutes(total.medianMinutes)} />
+            <Tile label="Подготовка (отдельно)" value={prep.withPrep ? formatMinutes(prep.avgMinutes) : "—"}
+              hint={prep.withPrep ? `в среднем; всего ${formatMinutes(prep.totalMinutes)}, приёмов: ${prep.withPrep}` : "в длительность приёма не входит"} />
             <Tile label="Доход за час" value={revenue === null ? "нет данных об оплате" : `${revenue.toLocaleString("ru-RU")} ₽`}
               hint={revenue === null ? "учёт оплат не подключён" : undefined} />
           </div>

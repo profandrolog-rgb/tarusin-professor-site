@@ -8,6 +8,7 @@ import {
   PROTOCOL_TO_VISIT_KIND, VISIT_KINDS, defaultTimingPlan, elapsedMs, formatDuration, formatMoscowTime,
   fromMoscowInput, toMoscowInput, moscowDate, timingStatus, timingApi, requestAutoStart, runPending, mergedPlan, defaultPlannedFor,
   readPending, markPending, clearPending, TimingError, pausedMs, currentPauseMs, withPendingPause, readPendingAll,
+  prepMs, isPrep, STATUS_LABEL,
 } from "./visitTiming";
 import { PROTOCOL_TYPES } from "./protocolTypes";
 
@@ -110,19 +111,19 @@ describe("вызовы функций базы", () => {
 });
 
 describe("автостарт при создании протокола", () => {
-  it("отправляет автоматический старт с типом визита и снимает отметку после ответа", async () => {
+  it("новый протокол начинает подготовку (не приём) с типом визита и снимает отметку после ответа", async () => {
     rpc.mockResolvedValue({ data: { timing: row(), server_now: new Date().toISOString() }, error: null });
     requestAutoStart("v1", "primary_short");
-    expect(readPending("v1")?.action).toBe("auto_start");
-    expect(rpc).toHaveBeenCalledWith("visit_timing_start", {
-      _visit_id: "v1", _source: "auto_create", _visit_kind: "primary", _planned_minutes: 60, _delay_seconds: 0 });
+    expect(readPending("v1")?.action).toBe("prep_start");
+    expect(rpc).toHaveBeenCalledWith("visit_timing_prep_start", { _visit_id: "v1", _visit_kind: "primary", _planned_minutes: 60 });
+    expect(rpc.mock.calls.map((c) => c[0])).not.toContain("visit_timing_start");
     await vi.waitFor(() => expect(readPending("v1")).toBeNull());
   });
   it("при сбое сети не бросает исключение и оставляет отметку для повтора", async () => {
     rpc.mockRejectedValue(new TypeError("Failed to fetch"));
     expect(() => requestAutoStart("v2", "uzi_urinary")).not.toThrow();
     await Promise.resolve(); await Promise.resolve();
-    expect(readPending("v2")?.action).toBe("auto_start");
+    expect(readPending("v2")?.action).toBe("prep_start");
   });
   it("не бросает исключение, даже если клиент базы падает синхронно", () => {
     rpc.mockImplementation(() => { throw new Error("boom"); });
@@ -262,5 +263,90 @@ describe("пауза приёма", () => {
   it("пауза не связана с сохранением протокола", () => {
     const bar = readFileSync("src/components/visits/VisitTimerBar.tsx", "utf8");
     expect(bar).not.toMatch(/handleSave|autosave|patient_visits/i);
+  });
+});
+
+describe("подготовка до прихода пациента", () => {
+  const T = (hhmmss: string) => `2026-12-13T${hhmmss}.000Z`;
+  const at = (hhmmss: string) => Date.parse(T(hhmmss));
+  const mark = (action: "start_visit" | "auto_start_visit" | "pause", hhmmss: string) =>
+    ({ action, at: at(hhmmss), kind: "primary" as const, planned: 60 as const });
+  /** протокол открыт в 09:00, пациент ещё не вошёл */
+  const prep = () => row({ in_prep: true, prep_started_at: T("09:00:00"), prep_seconds: 0, paused_seconds: 0, paused_at: null }) as any;
+
+  it("пока идёт подготовка, приём не считается, а подготовка считается отдельно", () => {
+    const t = prep();
+    expect(isPrep(t)).toBe(true);
+    expect(timingStatus({ timing: t, otherDoctor: false })).toBe("prep");
+    expect(STATUS_LABEL.prep).toBe("Подготовка");
+    expect(elapsedMs(t, at("09:25:00"), 0)).toBe(0);
+    expect(prepMs(t, at("09:25:00"), 0)).toBe(25 * 60_000);
+    expect(currentPauseMs(t, at("09:25:00"), 0)).toBe(0);
+    // поправка часов устройства: на устройстве 09:20, на сервере 09:25
+    expect(prepMs(t, at("09:20:00"), 5 * 60_000)).toBe(25 * 60_000);
+  });
+  it("после «Пациент вошёл» длительность считается от начала приёма; подготовка в неё не входит", () => {
+    // подготовка 09:00–09:25, приём с 09:25, сейчас 09:55
+    const t = row({ started_at: T("09:25:00"), in_prep: false, prep_started_at: T("09:00:00"), prep_seconds: 1500 }) as any;
+    expect(isPrep(t)).toBe(false);
+    expect(timingStatus({ timing: t, otherDoctor: false })).toBe("running");
+    expect(elapsedMs(t, at("09:55:00"), 0)).toBe(30 * 60_000);
+    expect(prepMs(t, at("09:55:00"), 0)).toBe(25 * 60_000);
+  });
+  it("подготовка + паузы: приём = от входа пациента до конца минус паузы; подготовка отдельно", () => {
+    // протокол открыт 09:00, пациент вошёл 09:20, конец 10:10, паузы 5 + 10 минут → приём 35 минут, подготовка 20
+    const t = row({
+      started_at: T("09:20:00"), ended_at: T("10:10:00"), end_source: "manual",
+      in_prep: false, prep_started_at: T("09:00:00"), prep_seconds: 1200, paused_seconds: 15 * 60, paused_at: null,
+    }) as any;
+    expect(elapsedMs(t, 0, 0)).toBe(35 * 60_000);
+    expect(prepMs(t, 0, 0)).toBe(20 * 60_000);
+    expect(pausedMs(t, 0, 0)).toBe(15 * 60_000);
+    expect(timingStatus({ timing: t, otherDoctor: false })).toBe("ended");
+    // идущий приём на паузе после подготовки: отсчёт стоит на 15 минутах (09:20–09:35)
+    const p = row({ started_at: T("09:20:00"), in_prep: false, prep_started_at: T("09:00:00"), prep_seconds: 1200, paused_seconds: 0, paused_at: T("09:35:00") }) as any;
+    expect(elapsedMs(p, at("09:50:00"), 0)).toBe(15 * 60_000);
+    expect(timingStatus({ timing: p, otherDoctor: false })).toBe("paused");
+  });
+  it("старые и уже идущие замеры без подготовки считаются как раньше: подготовка = 0", () => {
+    const old = row() as any; // ответ без сведений о подготовке
+    expect(isPrep(old)).toBe(false);
+    expect(prepMs(old, at("09:30:00"), 0)).toBe(0);
+    expect(elapsedMs(old, at("09:30:00"), 0)).toBe(30 * 60_000);
+    expect(timingStatus({ timing: old, otherDoctor: false })).toBe("running");
+  });
+  it("нажатое, но не сохранённое «Пациент вошёл» действует сразу; пауза во время подготовки не ставится", () => {
+    const started = withPendingPause(prep(), mark("start_visit", "09:12:00"), 0);
+    expect(started.in_prep).toBe(false);
+    expect(started.started_at).toBe(T("09:12:00"));
+    expect(started.prep_seconds).toBe(12 * 60);
+    expect(elapsedMs(started, at("09:42:00"), 0)).toBe(30 * 60_000);
+    // автоматическое начало действует так же
+    expect(withPendingPause(prep(), mark("auto_start_visit", "09:12:00"), 0).in_prep).toBe(false);
+    // начало, затем пауза — по порядку
+    const both = withPendingPause(prep(), [mark("start_visit", "09:12:00"), mark("pause", "09:30:00")], 0);
+    expect(elapsedMs(both, at("09:50:00"), 0)).toBe(18 * 60_000);
+    // пауза в подготовке и повторное начало уже идущего приёма ничего не меняют
+    const t = prep();
+    expect(withPendingPause(t, mark("pause", "09:10:00"), 0)).toBe(t);
+    const running = row({ in_prep: false }) as any;
+    expect(withPendingPause(running, mark("start_visit", "09:30:00"), 0)).toBe(running);
+  });
+  it("отметки начала приёма и отмены уходят в свои функции базы; сведения о подготовке читаются из ответа", async () => {
+    rpc.mockResolvedValue({
+      data: { timing: row(), prep: { in_prep: true, prep_started_at: T("09:00:00"), prep_seconds: 61.5 }, server_now: new Date().toISOString(), own: true },
+      error: null,
+    });
+    const s = await timingApi.get("v1");
+    expect(s.timing).toMatchObject({ in_prep: true, prep_started_at: T("09:00:00"), prep_seconds: 61.5 });
+    await runPending("v1", { action: "start_visit", at: Date.now(), kind: "primary", planned: 60 });
+    expect(rpc).toHaveBeenLastCalledWith("visit_timing_start_visit", { _visit_id: "v1", _source: "manual", _delay_seconds: 0 });
+    await runPending("v1", { action: "auto_start_visit", at: Date.now() - 20_000, kind: "primary", planned: 60 });
+    expect(rpc).toHaveBeenLastCalledWith("visit_timing_start_visit", { _visit_id: "v1", _source: "auto_input", _delay_seconds: 20 });
+    await timingApi.undoStartVisit("v1");
+    expect(rpc).toHaveBeenLastCalledWith("visit_timing_undo_start_visit", { _visit_id: "v1" });
+    // ответ старой версии базы без блока prep
+    rpc.mockResolvedValue({ data: { timing: row(), server_now: new Date().toISOString() }, error: null });
+    expect((await timingApi.get("v1")).timing).toMatchObject({ in_prep: false, prep_started_at: null, prep_seconds: 0 });
   });
 });

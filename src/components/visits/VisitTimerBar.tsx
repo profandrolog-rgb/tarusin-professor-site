@@ -1,6 +1,7 @@
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Play, Pause, Square, Clock, Pencil, RefreshCw } from "lucide-react";
+import { Play, Pause, Square, Clock, Pencil, RefreshCw, DoorOpen, Hourglass } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
@@ -10,9 +11,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import {
   VISIT_KINDS, STATUS_LABEL, SOURCE_LABEL, TimingError,
   clearPending, currentPauseMs, defaultPlannedFor, defaultTimingPlan, mergedPlan, elapsedMs, formatDuration, formatMoscowDateTime, formatMoscowTime,
-  fromMoscowInput, markPending, moscowDate, readPending, readPendingAll, runPending, timingApi, timingStatus, toMoscowInput, withPendingPause,
+  fromMoscowInput, isPrep, markPending, moscowDate, prepMs, readPending, readPendingAll, runPending, timingApi, timingStatus, toMoscowInput, withPendingPause,
   type PendingAction, type PlannedMinutes, type TimingState, type VisitKind,
 } from "@/lib/visits/visitTiming";
+import { AUTO_START_EVENT, autoStartDisabled, disableAutoStart, type AutoStartDetail } from "@/lib/visits/visitAutoStart";
 
 interface Props {
   visitId: string;
@@ -22,6 +24,8 @@ interface Props {
 }
 
 const RETRY_MS = 10_000;
+/** сколько секунд после автоматического начала приёма доступна кнопка «Отменить» */
+const UNDO_MS = 10_000;
 const selectCls = "h-9 rounded-md border border-input bg-background px-2 text-sm disabled:opacity-60";
 
 /** Сбой в блоке таймера не должен ронять страницу протокола. */
@@ -45,7 +49,7 @@ function TimerBarInner({ visitId, protocolType, visitDate }: Props) {
   const [state, setState] = useState<TimingState | null>(null);
   const [kind, setKind] = useState<VisitKind>(initialPlan.kind);
   const [planned, setPlanned] = useState<PlannedMinutes>(initialPlan.planned);
-  const [busy, setBusy] = useState<PendingAction | "load" | "restart" | "attach" | null>("load");
+  const [busy, setBusy] = useState<PendingAction | "load" | "restart" | "attach" | "undo" | null>("load");
   const [unsaved, setUnsaved] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [, setTick] = useState(0);
@@ -113,17 +117,21 @@ function TimerBarInner({ visitId, protocolType, visitDate }: Props) {
   const pendingMarks = readPendingAll(visitId);
   // Неотправленное начало или окончание: паузу в это время не ставим, чтобы порядок отметок был однозначным.
   const boundaryPending = pendingMarks.some((m) => m.action !== "pause" && m.action !== "resume");
+  // «Пациент вошёл» нажато, но ещё не сохранено: отсчёт уже идёт, окончание ждёт сохранения начала.
+  const startPending = pendingMarks.some((m) => m.action === "start_visit" || m.action === "auto_start_visit");
   const timing = state?.timing ? withPendingPause(state.timing, pendingMarks, offset) : null;
   const status = timingStatus(state ? { timing, otherDoctor: state.otherDoctor } : null);
 
-  const running = !!timing && !timing.ended_at;
+  /** Подготовка: протокол открыт, пациент ещё не вошёл — приём не считается, экран свободен. */
+  const prep = isPrep(timing);
+  const running = !!timing && !timing.ended_at && !prep;
   const paused = running && !!timing.paused_at;
 
   useEffect(() => {
-    if (!running) return;
+    if (!running && !prep) return;
     const t = setInterval(() => setTick((n) => n + 1), 1000);
     return () => clearInterval(t);
-  }, [running]);
+  }, [running, prep]);
 
   const today = moscowDate(new Date(Date.now() + offset).toISOString());
   const visitIsToday = visitDate === today;
@@ -132,11 +140,14 @@ function TimerBarInner({ visitId, protocolType, visitDate }: Props) {
   const choice = !timing && !state?.otherDoctor && visitIsToday ? state?.active ?? null : null;
 
   const canStart = !busy && ((status === "none" && visitIsToday && !!state && !choice) || (running && own && !paused));
+  // «Пациент вошёл»: начать приём после подготовки может только врач этого приёма и только в день визита.
+  const canStartVisit = !busy && prep && own && visitIsToday;
   // Завершённый приём (в том числе закрытый автоматически) кнопкой не меняется — только «Исправить время».
-  const canEnd = !busy && own && running;
+  const canEnd = !busy && own && running && !startPending;
   const canPause = !busy && own && running && !paused && !boundaryPending;
   // Исправляет время только врач, который вёл приём; администратор чужие замеры не меняет.
-  const canCorrect = !!timing && own;
+  // Во время подготовки исправлять нечего: приём ещё не начат.
+  const canCorrect = !!timing && own && !prep && !startPending;
   const canPlan = !busy && (!timing || own);
 
   const send = (action: PendingAction) => {
@@ -162,6 +173,64 @@ function TimerBarInner({ visitId, protocolType, visitDate }: Props) {
       if (mounted.current) setBusy(null);
     }
   };
+
+  /** «Отменить» после автоматического начала: приём возвращается в подготовку; дальше его начинает только кнопка. */
+  const undoAutoStart = useCallback(async (markAt: number) => {
+    disableAutoStart(visitId);
+    // Отметка начала ещё отправляется — ждём ответ, чтобы отмена не пришла на сервер раньше начала.
+    for (let i = 0; i < 50 && inFlight.current; i++) await new Promise((r) => setTimeout(r, 100));
+    // Отметка так и не ушла на сервер (нет связи) — просто снимаем её.
+    if (readPendingAll(visitId).some((m) => m.at === markAt)) {
+      clearPending(visitId, markAt);
+      if (mounted.current) { setUnsaved(false); setNote("Автоматическое начало отменено: идёт подготовка."); setTick((n) => n + 1); }
+      return;
+    }
+    if (mounted.current) setBusy("undo");
+    try {
+      const s = await timingApi.undoStartVisit(visitId);
+      apply(s);
+      if (mounted.current) {
+        setNote(s.timing && isPrep(s.timing)
+          ? "Автоматическое начало отменено: идёт подготовка."
+          : "Отменить начало приёма уже нельзя. Используйте «Исправить время».");
+      }
+    } catch (e) {
+      const err = e as TimingError;
+      if (mounted.current) setNote(err?.kind === "network" ? "Нет связи: начало приёма не отменено." : err?.message || "Отметка отклонена");
+    } finally {
+      if (mounted.current) setBusy(null);
+    }
+  }, [visitId, apply]);
+
+  /** «Пациент вошёл — начать приём». */
+  const handleStartVisit = () => {
+    if (!canStartVisit) return;
+    send("start_visit");
+  };
+
+  // Автостарт: врач начал печатать в клиническом поле (жалобы, статус) — приём начинается сам.
+  const autoStartRef = useRef<(field: string) => void>(() => {});
+  autoStartRef.current = (field: string) => {
+    if (!canStartVisit || autoStartDisabled(visitId)) return;
+    const at = Date.now();
+    setNote(null);
+    setBusy("auto_start_visit");
+    markPending(visitId, { action: "auto_start_visit", at, kind, planned });
+    void flush();
+    toast(`Приём начат автоматически (начали заполнять ${field})`, {
+      id: `visit-auto-start-${visitId}`,
+      duration: UNDO_MS,
+      action: { label: "Отменить", onClick: () => { void undoAutoStart(at); } },
+    });
+  };
+  useEffect(() => {
+    const onInput = (e: Event) => {
+      const d = (e as CustomEvent<AutoStartDetail>).detail;
+      if (d?.visitId === visitId && d.field) autoStartRef.current(d.field);
+    };
+    window.addEventListener(AUTO_START_EVENT, onInput);
+    return () => window.removeEventListener(AUTO_START_EVENT, onInput);
+  }, [visitId]);
 
   const handleEnd = () => {
     if (!canEnd) return;
@@ -219,7 +288,8 @@ function TimerBarInner({ visitId, protocolType, visitDate }: Props) {
 
   const pending = unsaved ? readPending(visitId) : null;
   const statusText = status === "none" && state && !visitIsToday ? "Замер не вёлся" : STATUS_LABEL[status];
-  const badgeVariant = status === "running" || status === "paused" ? "default" : status === "review" ? "destructive" : status === "ended" ? "secondary" : "outline";
+  const badgeVariant = status === "running" || status === "paused" ? "default" : status === "review" ? "destructive" : status === "ended" || status === "prep" ? "secondary" : "outline";
+  const prepShownMs = timing ? prepMs(timing, Date.now(), offset) : 0;
 
   return (
     <div className="border-t bg-muted/40 print:hidden" data-testid="visit-timer-bar" aria-label="Длительность приёма">
@@ -234,18 +304,43 @@ function TimerBarInner({ visitId, protocolType, visitDate }: Props) {
                 : <Clock className="h-4 w-4" aria-hidden />}
             <span className="text-3xl font-bold leading-none tabular-nums" data-testid="visit-timer-elapsed"
               aria-label={running ? "Прошло с начала приёма" : "Длительность приёма"}>
-              {timing ? formatDuration(elapsedMs(timing, Date.now(), offset)) : "--:--"}
+              {timing && !prep ? formatDuration(elapsedMs(timing, Date.now(), offset)) : "--:--"}
             </span>
           </div>
           <Badge variant={badgeVariant} data-testid="visit-timer-status">{busy === "load" && !state ? "Загрузка…" : statusText}</Badge>
         </div>
 
-        {timing && (
+        {timing && prep && (
+          <div className="basis-full flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-slate-300 bg-slate-100 px-4 py-3 text-slate-700 dark:border-slate-600 dark:bg-slate-800/70 dark:text-slate-200"
+            role="group" aria-label="Подготовка к приёму" data-testid="visit-prep-banner">
+            <div className="flex items-center gap-3">
+              <Hourglass className="h-5 w-5 shrink-0" aria-hidden />
+              <div>
+                <div className="text-base font-semibold leading-tight">Подготовка — пациент ещё не вошёл</div>
+                <div className="text-xs opacity-80">
+                  Приём не считается. Подготовка с {formatMoscowTime(timing.prep_started_at || timing.started_at)}:{" "}
+                  <span className="tabular-nums font-medium" data-testid="visit-prep-elapsed" aria-label="Длительность подготовки">{formatDuration(prepShownMs)}</span>
+                  {visitIsToday && own && !autoStartDisabled(visitId) && " · начнётся сам, когда начнёте заполнять жалобы или статус"}
+                </div>
+              </div>
+            </div>
+            <Button type="button" size="lg" className="ml-auto h-12 px-6 text-base font-semibold" disabled={!canStartVisit}
+              onClick={handleStartVisit} data-testid="visit-start-visit">
+              <DoorOpen className="h-5 w-5 mr-2" />Пациент вошёл — начать приём
+            </Button>
+          </div>
+        )}
+
+        {timing && !prep && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <span>Начало: <strong>{formatMoscowTime(timing.started_at)}</strong>{" "}
               <span className="text-muted-foreground">({SOURCE_LABEL[timing.start_source]})</span></span>
             <span>Окончание: <strong>{formatMoscowTime(timing.ended_at)}</strong>
               {timing.end_source && <span className="text-muted-foreground"> ({SOURCE_LABEL[timing.end_source]})</span>}</span>
+            {prepShownMs >= 1000 && (
+              <span data-testid="visit-prep-total">Подготовка: <strong className="tabular-nums">{formatDuration(prepShownMs)}</strong>{" "}
+                <span className="text-muted-foreground">(в приём не входит)</span></span>
+            )}
             <span className="text-xs text-muted-foreground">время московское</span>
             {(state?.protocols ?? 1) > 1 && (
               <span className="text-xs text-muted-foreground" data-testid="visit-timer-shared">
@@ -258,9 +353,9 @@ function TimerBarInner({ visitId, protocolType, visitDate }: Props) {
         {choice && (
           <div className="basis-full flex flex-wrap items-center gap-2 rounded-md border border-primary/40 bg-primary/5 px-3 py-2"
             role="group" aria-label="Выбор приёма для этого протокола">
-            <span>У этого пациента идёт приём с <strong>{formatMoscowTime(choice.started_at)}</strong>. Этот протокол:</span>
+            <span>У этого пациента {choice.prep ? "идёт подготовка к приёму" : "идёт приём"} с <strong>{formatMoscowTime(choice.started_at)}</strong>. Этот протокол:</span>
             <Button type="button" size="sm" disabled={!!busy} onClick={() => void handleContinue()}>
-              Продолжить текущий приём
+              {choice.prep ? "Присоединить к этому приёму" : "Продолжить текущий приём"}
             </Button>
             <Button type="button" size="sm" variant="outline" disabled={!!busy} onClick={handleStartNew}>
               Начать новый приём

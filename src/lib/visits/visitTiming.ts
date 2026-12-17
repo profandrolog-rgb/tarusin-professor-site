@@ -66,7 +66,11 @@ export function defaultTimingPlan(protocolType: string | null | undefined): { ki
   return { kind, planned: defaultPlannedFor(kind) };
 }
 
-export interface ActiveAppointment { started_at: string; visit_kind: VisitKind; planned_minutes: PlannedMinutes }
+export interface ActiveAppointment {
+  started_at: string; visit_kind: VisitKind; planned_minutes: PlannedMinutes;
+  /** идёт подготовка: пациент ещё не вошёл */
+  prep?: boolean;
+}
 
 /**
  * Тип и план общего приёма, когда к идущему приёму добавляется ещё один протокол:
@@ -99,6 +103,12 @@ export interface VisitTiming {
   paused_seconds: number;
   /** начало идущей паузы; null — приём не на паузе */
   paused_at: string | null;
+  /** идёт подготовка: протокол открыт, пациент ещё не вошёл, отсчёт приёма не начат */
+  in_prep: boolean;
+  /** когда началась подготовка; null — замер без подготовки (старые и начатые вручную приёмы) */
+  prep_started_at: string | null;
+  /** длительность подготовки до начала приёма, секунды (в длительность приёма не входит) */
+  prep_seconds: number;
 }
 
 export interface TimingState {
@@ -117,13 +127,14 @@ export interface TimingState {
   skipped?: string;
 }
 
-export type TimingStatus = "none" | "running" | "paused" | "ended" | "review" | "other_doctor";
+export type TimingStatus = "none" | "prep" | "running" | "paused" | "ended" | "review" | "other_doctor";
 
 export function timingStatus(s: Pick<TimingState, "timing" | "otherDoctor"> | null): TimingStatus {
   if (!s) return "none";
   if (s.otherDoctor) return "other_doctor";
   const t = s.timing;
   if (!t) return "none";
+  if (isPrep(t)) return "prep";
   if (t.needs_review) return "review";
   if (t.ended_at) return "ended";
   return t.paused_at ? "paused" : "running";
@@ -131,6 +142,7 @@ export function timingStatus(s: Pick<TimingState, "timing" | "otherDoctor"> | nu
 
 export const STATUS_LABEL: Record<TimingStatus, string> = {
   none: "Не начат",
+  prep: "Подготовка",
   running: "Идёт",
   paused: "На паузе",
   ended: "Завершён",
@@ -146,14 +158,30 @@ export const SOURCE_LABEL: Record<string, string> = {
   correction: "исправлено",
 };
 
-type TimingSpan = Pick<VisitTiming, "started_at" | "ended_at"> & Partial<Pick<VisitTiming, "paused_seconds" | "paused_at">>;
+type TimingSpan = Pick<VisitTiming, "started_at" | "ended_at">
+  & Partial<Pick<VisitTiming, "paused_seconds" | "paused_at" | "in_prep" | "prep_started_at" | "prep_seconds">>;
+
+/** Идёт подготовка: пациент ещё не вошёл, приём не считается. */
+export const isPrep = (t: TimingSpan | null | undefined): boolean => !!t && !t.ended_at && !!t.in_prep;
+
+/**
+ * Время подготовки: пока она идёт — от её начала до текущего момента; после начала приёма —
+ * от начала подготовки до начала приёма. У замеров без подготовки — 0.
+ */
+export function prepMs(t: TimingSpan, clientNowMs: number, serverOffsetMs: number): number {
+  if (isPrep(t)) {
+    const from = Date.parse(t.prep_started_at || t.started_at);
+    return Math.max(0, clientNowMs + serverOffsetMs - from);
+  }
+  return Math.max(0, Number(t.prep_seconds) || 0) * 1000;
+}
 
 const spanEnd = (t: TimingSpan, clientNowMs: number, serverOffsetMs: number): number =>
   t.ended_at ? Date.parse(t.ended_at) : clientNowMs + serverOffsetMs;
 
 /** Длительность идущей паузы (0, если приём не на паузе). */
 export function currentPauseMs(t: TimingSpan, clientNowMs: number, serverOffsetMs: number): number {
-  if (!t.paused_at) return 0;
+  if (!t.paused_at || isPrep(t)) return 0;
   const from = Math.max(Date.parse(t.paused_at), Date.parse(t.started_at));
   return Math.max(0, spanEnd(t, clientNowMs, serverOffsetMs) - from);
 }
@@ -165,10 +193,12 @@ export function pausedMs(t: TimingSpan, clientNowMs: number, serverOffsetMs: num
 }
 
 /**
- * Длительность приёма: от серверного started_at до окончания (или до текущего момента) минус паузы.
+ * Длительность приёма: от начала приёма (started_at) до окончания (или до текущего момента) минус паузы.
+ * Подготовка в неё не входит: пока пациент не вошёл, длительность равна нулю.
  * Часы устройства поправлены на разницу с сервером.
  */
 export function elapsedMs(t: TimingSpan, clientNowMs: number, serverOffsetMs: number): number {
+  if (isPrep(t)) return 0;
   const total = spanEnd(t, clientNowMs, serverOffsetMs) - Date.parse(t.started_at);
   return Math.max(0, total - pausedMs(t, clientNowMs, serverOffsetMs));
 }
@@ -246,7 +276,10 @@ async function call(name: string, args: Record<string, unknown>): Promise<Timing
   const d = (res.data ?? {}) as any;
   const serverNow = Date.parse(d.server_now);
   const timing: VisitTiming | null = d.timing
-    ? { ...d.timing, paused_seconds: Number(d.pause?.paused_seconds) || 0, paused_at: d.pause?.paused_at ?? null }
+    ? {
+      ...d.timing, paused_seconds: Number(d.pause?.paused_seconds) || 0, paused_at: d.pause?.paused_at ?? null,
+      in_prep: !!d.prep?.in_prep, prep_started_at: d.prep?.prep_started_at ?? null, prep_seconds: Number(d.prep?.prep_seconds) || 0,
+    }
     : null;
   return {
     timing,
@@ -266,6 +299,14 @@ export const timingApi = {
   get: (visitId: string) => call("visit_timing_get", { _visit_id: visitId }),
   autoStart: (visitId: string, kind: VisitKind, planned: PlannedMinutes, delaySeconds = 0) =>
     call("visit_timing_start", { _visit_id: visitId, _source: "auto_create", _visit_kind: kind, _planned_minutes: planned, _delay_seconds: delaySeconds }),
+  /** Новый протокол: замер начинается в состоянии «Подготовка», отсчёт приёма ещё не идёт. */
+  prepStart: (visitId: string, kind: VisitKind, planned: PlannedMinutes) =>
+    call("visit_timing_prep_start", { _visit_id: visitId, _visit_kind: kind, _planned_minutes: planned }),
+  /** «Пациент вошёл»: начало приёма после подготовки (manual — кнопкой, auto_input — вводом в клинические поля). */
+  startVisit: (visitId: string, source: "manual" | "auto_input", delaySeconds = 0) =>
+    call("visit_timing_start_visit", { _visit_id: visitId, _source: source, _delay_seconds: delaySeconds }),
+  /** «Отменить» сразу после автоматического начала: возврат в подготовку. */
+  undoStartVisit: (visitId: string) => call("visit_timing_undo_start_visit", { _visit_id: visitId }),
   manualStart: (visitId: string, kind: VisitKind, planned: PlannedMinutes, restart = false, delaySeconds = 0) =>
     call("visit_timing_manual_start", { _visit_id: visitId, _restart: restart, _visit_kind: kind, _planned_minutes: planned, _delay_seconds: delaySeconds }),
   /** «Продолжить текущий приём»: протокол присоединяется к идущему приёму этого пациента. */
@@ -287,7 +328,8 @@ export const timingApi = {
 
 /* ---------- Несохранённые отметки: переживают перезагрузку вкладки ---------- */
 
-export type PendingAction = "auto_start" | "manual_start" | "end" | "pause" | "resume";
+export type PendingAction =
+  | "auto_start" | "prep_start" | "manual_start" | "start_visit" | "auto_start_visit" | "end" | "pause" | "resume";
 export interface PendingMark { action: PendingAction; at: number; kind: VisitKind; planned: PlannedMinutes }
 
 const key = (visitId: string) => `visitTiming:pending:${visitId}`;
@@ -330,6 +372,9 @@ export function runPending(visitId: string, mark: PendingMark): Promise<TimingSt
   const delay = Math.max(0, Math.round((Date.now() - mark.at) / 1000));
   switch (mark.action) {
     case "auto_start": return timingApi.autoStart(visitId, mark.kind, mark.planned, delay);
+    case "prep_start": return timingApi.prepStart(visitId, mark.kind, mark.planned);
+    case "start_visit": return timingApi.startVisit(visitId, "manual", delay);
+    case "auto_start_visit": return timingApi.startVisit(visitId, "auto_input", delay);
     case "manual_start": return timingApi.manualStart(visitId, mark.kind, mark.planned, false, delay);
     case "end": return timingApi.end(visitId, delay);
     case "pause": return timingApi.pause(visitId, true, delay);
@@ -338,13 +383,20 @@ export function runPending(visitId: string, mark: PendingMark): Promise<TimingSt
 }
 
 /**
- * Замер с учётом ещё не сохранённой отметки паузы: нажатие «Пауза»/«Продолжить» видно сразу,
+ * Замер с учётом ещё не сохранённых отметок: «Пациент вошёл», «Пауза» и «Продолжить» видны сразу,
  * даже пока ответ сервера не пришёл (или нет связи); после ответа действует серверное значение.
  */
 export function withPendingPause<T extends VisitTiming>(t: T, mark: PendingMark | PendingMark[] | null, serverOffsetMs: number): T {
   if (Array.isArray(mark)) return mark.reduce((acc, m) => withPendingPause(acc, m, serverOffsetMs), t);
   if (!mark || t.ended_at) return t;
   const at = mark.at + serverOffsetMs;
+  if (mark.action === "start_visit" || mark.action === "auto_start_visit") {
+    if (!isPrep(t)) return t;
+    const from = Date.parse(t.prep_started_at || t.started_at);
+    const start = Math.max(at, from);
+    return { ...t, in_prep: false, started_at: new Date(start).toISOString(), prep_seconds: (start - from) / 1000 };
+  }
+  if (isPrep(t)) return t;
   if (mark.action === "pause" && !t.paused_at) {
     return { ...t, paused_at: new Date(Math.max(at, Date.parse(t.started_at))).toISOString() };
   }
@@ -356,17 +408,19 @@ export function withPendingPause<T extends VisitTiming>(t: T, mark: PendingMark 
 }
 
 /**
- * Автостарт при создании нового протокола. Никогда не бросает исключений и не ждёт ответа:
- * отметка остаётся в sessionStorage, блок таймера на странице протокола повторит её при сбое сети.
- * Если у этого пациента уже идёт приём, сервер его не закрывает: блок таймера спросит врача,
- * продолжить текущий приём или начать новый. Не вызывать при импорте и при открытии истории.
+ * Новый протокол: замер начинается в состоянии «Подготовка» (пациент ещё не вошёл), отсчёт приёма не идёт.
+ * Приём начинает кнопка «Пациент вошёл» или первый ввод в клинические поля (см. visitAutoStart.ts).
+ * Никогда не бросает исключений и не ждёт ответа: отметка остаётся в sessionStorage, блок таймера
+ * на странице протокола повторит её при сбое сети. Если у этого пациента уже идёт приём, сервер его
+ * не закрывает: блок таймера спросит врача, продолжить текущий приём или начать новый.
+ * Не вызывать при импорте и при открытии истории.
  */
 export function requestAutoStart(visitId: string, protocolType: string): void {
   try {
     const { kind, planned } = defaultTimingPlan(protocolType);
-    const mark: PendingMark = { action: "auto_start", at: Date.now(), kind, planned };
+    const mark: PendingMark = { action: "prep_start", at: Date.now(), kind, planned };
     markPending(visitId, mark);
-    void timingApi.autoStart(visitId, kind, planned)
+    void timingApi.prepStart(visitId, kind, planned)
       .then(() => clearPending(visitId, mark.at))
       .catch((e) => { if ((e as TimingError)?.kind !== "network") clearPending(visitId, mark.at); });
   } catch { /* таймер не должен мешать созданию протокола */ }

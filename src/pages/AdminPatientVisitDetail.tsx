@@ -55,6 +55,7 @@ import { fetchVisitLabs } from "@/lib/visits/visitLabsFetcher";
 import { reportLoadError } from "@/lib/reportLoadError";
 import { VisitTimerBar } from "@/components/visits/VisitTimerBar";
 import { requestAutoStart } from "@/lib/visits/visitTiming";
+import { autoStartField, isManualTextInput, notifyClinicalInput } from "@/lib/visits/visitAutoStart";
 
 interface Visit {
   id: string;
@@ -225,6 +226,8 @@ export default function AdminPatientVisitDetail() {
   useEffect(() => { isDirtyRef.current = isDirty; }, [isDirty]);
 
   const update = (patch: Partial<Visit>) => setVisit((v) => (v ? { ...v, ...patch } : v));
+  /** true только на время обработки настоящего ввода текста врачом в форме протокола */
+  const typedByHand = useRef(false);
 
   /** Заполнение открытой формы данными, распознанными из документа старого формата. */
   // Старый документ — это история наблюдения: поля сегодняшнего визита не трогаем,
@@ -964,11 +967,23 @@ export default function AdminPatientVisitDetail() {
 
           <Card>
             <CardHeader><CardTitle className="text-base">Содержание протокола</CardTitle></CardHeader>
-            <CardContent onKeyDown={handleFormatHotkey}>
+            {/* Ручной ввод текста в жалобы/статус начинает приём после «Подготовки»; ИИ, шаблоны и импорт события ввода не дают */}
+            <CardContent onKeyDown={handleFormatHotkey}
+              onInputCapture={(e) => {
+                typedByHand.current = isManualTextInput(e.nativeEvent);
+                // сброс после всей обработки этого события ввода (микрозадача сработала бы раньше onChange поля)
+                if (typedByHand.current) setTimeout(() => { typedByHand.current = false; }, 0);
+              }}>
               <ProtocolForm
                 type={visit.protocol_type}
                 data={visit.protocol_data}
-                onChange={(d) => update({ protocol_data: d })}
+                onChange={(d) => {
+                  if (typedByHand.current) {
+                    const field = autoStartField(visit.protocol_data, d);
+                    if (field) notifyClinicalInput(visit.id, field);
+                  }
+                  update({ protocol_data: d });
+                }}
                 birthDate={visit.patient?.birth_date}
                 patientSex={visit.patient?.sex ?? null}
                 patientId={visit.patient_id}

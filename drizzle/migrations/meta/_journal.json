@@ -183,6 +183,13 @@
       "when": 1797504972275,
       "tag": "0025_visit_timing_pause",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797515061086,
+      "tag": "0026_visit_timing_prep",
+      "breakpoints": true
     }
   ]
 }

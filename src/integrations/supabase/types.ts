@@ -7352,11 +7352,22 @@ export type Database = {
         Args: { _ended: string; _started: string }
         Returns: string
       }
+      _visit_timing_in_prep: { Args: { _timing_id: string }; Returns: boolean }
       _visit_timing_late_reason: {
         Args: { _delay_seconds: number; _what: string }
         Returns: string
       }
       _visit_timing_pause_state: {
+        Args: {
+          _now: string
+          _t: Omit<
+            Database["public"]["Tables"]["visit_timings"]["Row"],
+            Database["public"]["Tables"]["visit_timings"]["ComputedFields"]
+          >
+        }
+        Returns: Json
+      }
+      _visit_timing_prep_state: {
         Args: {
           _now: string
           _t: Omit<
@@ -7803,6 +7814,14 @@ export type Database = {
         Args: { _delay_seconds?: number; _paused: boolean; _visit_id: string }
         Returns: Json
       }
+      visit_timing_prep_start: {
+        Args: {
+          _planned_minutes?: number
+          _visit_id: string
+          _visit_kind?: string
+        }
+        Returns: Json
+      }
       visit_timing_set_plan: {
         Args: {
           _planned_minutes: number
@@ -7819,6 +7838,14 @@ export type Database = {
           _visit_id: string
           _visit_kind?: string
         }
+        Returns: Json
+      }
+      visit_timing_start_visit: {
+        Args: { _delay_seconds?: number; _source?: string; _visit_id: string }
+        Returns: Json
+      }
+      visit_timing_undo_start_visit: {
+        Args: { _visit_id: string }
         Returns: Json
       }
     }
