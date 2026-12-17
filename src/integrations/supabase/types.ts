@@ -3882,7 +3882,9 @@ export type Database = {
         Row: {
           created_at: string
           doctor_name: string
+          extemporaneous_doses: number | null
           extemporaneous_form_type: string | null
+          extemporaneous_total_volume: number | null
           id: string
           patient_id: string
           prescription_date: string
@@ -3894,7 +3896,9 @@ export type Database = {
         Insert: {
           created_at?: string
           doctor_name?: string
+          extemporaneous_doses?: number | null
           extemporaneous_form_type?: string | null
+          extemporaneous_total_volume?: number | null
           id?: string
           patient_id: string
           prescription_date?: string
@@ -3905,7 +3909,9 @@ export type Database = {
         Update: {
           created_at?: string
           doctor_name?: string
+          extemporaneous_doses?: number | null
           extemporaneous_form_type?: string | null
+          extemporaneous_total_volume?: number | null
           id?: string
           patient_id?: string
           prescription_date?: string

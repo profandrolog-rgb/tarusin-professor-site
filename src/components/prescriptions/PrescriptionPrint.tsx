@@ -12,6 +12,10 @@ interface PrescriptionPrintProps {
     patient: { full_name: string; birth_date: string; full_name_latin?: string | null };
     signa?: string;
     extemporaneous_form_type?: string;
+    /** Da tales doses numero — количество доз; пусто у старых рецептов. */
+    extemporaneous_doses?: number | string | null;
+    /** Общий объём жидкой формы, мл → строка «ad N ml». */
+    extemporaneous_total_volume?: number | string | null;
     items?: Array<{
       medication_latin_name: string;
       medication_ru_name?: string;
@@ -190,6 +194,18 @@ function getMisceFormLabel(formType?: string): string {
   return formType ? (FORM_LABELS_RU[formType] || formType) : "unguentum";
 }
 
+/** Количество доз для строки «D.t.d. N.»: целое больше нуля, иначе строки нет. */
+export function formatRxDoses(value: unknown): string {
+  const n = Number(String(value ?? "").trim());
+  return Number.isInteger(n) && n > 0 ? String(n) : "";
+}
+
+/** Объём для строки «ad N ml»: число больше нуля, дробная часть через запятую. */
+export function formatRxVolume(value: unknown): string {
+  const n = Number(String(value ?? "").trim().replace(",", "."));
+  return Number.isFinite(n) && n > 0 ? String(n).replace(".", ",") : "";
+}
+
 /** Показать название препарата по языку бланка. EN-версия: INN + (Trade). */
 function renderMedName(item: NonNullable<PrescriptionPrintProps["prescription"]["items"]>[number], lang: PrescriptionLang): string {
   if (lang === "en") {
@@ -232,6 +248,9 @@ export function PrescriptionPrint({ prescription, lang = "ru", editable = false 
     : format(date, "dd", { locale });
   const dateMonthPart = format(date, "LLLL", { locale });
   const dateYearPart = format(date, "yyyy", { locale });
+
+  const doses = formatRxDoses(prescription.extemporaneous_doses);
+  const volume = formatRxVolume(prescription.extemporaneous_total_volume);
 
   const patientName = lang === "en"
     ? (prescription.patient.full_name_latin || prescription.patient.full_name)
@@ -336,12 +355,22 @@ export function PrescriptionPrint({ prescription, lang = "ru", editable = false 
               <span {...edit(`Ингредиент ${idx + 1}`)}>{renderIngredientName(ing, lang)} {ing.amount} {ing.unit}</span>
             </div>
           ))}
+          {volume && (
+            <div style={{ paddingLeft: "8mm" }}>
+              ad <span {...edit("Общий объём")}>{volume}</span> ml
+            </div>
+          )}
           <div style={{ paddingLeft: "8mm", marginTop: "1mm", fontStyle: "italic" }}>
             M.f. <span {...edit("Форма смеси")}>{getMisceFormLabel(prescription.extemporaneous_form_type)}</span>
           </div>
           <div style={{ paddingLeft: "8mm", fontSize: "7pt", color: "#555" }}>
             {t.misceHint}
           </div>
+          {doses && (
+            <div style={{ paddingLeft: "8mm", marginTop: "1mm" }}>
+              D.t.d. N. <span {...edit("Количество доз")}>{doses}</span>
+            </div>
+          )}
           <div style={{ paddingLeft: "8mm", marginTop: "1mm" }}>
             D.S. <span {...edit("Способ применения смеси")}>{prescription.signa || t.directionsDefault}</span>
           </div>

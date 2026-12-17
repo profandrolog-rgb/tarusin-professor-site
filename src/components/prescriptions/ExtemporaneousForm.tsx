@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { PatientSelect } from "./PatientSelect";
-import { PrescriptionPrint } from "./PrescriptionPrint";
+import { PrescriptionPrint, formatRxDoses, formatRxVolume } from "./PrescriptionPrint";
 import { PrescriptionPreview } from "./PrescriptionPreview";
 import { reportLoadError } from "@/lib/reportLoadError";
 
@@ -55,6 +55,9 @@ const FORM_TYPES = [
   { value: "solutio", label: "Раствор (Solutio)", misceLabel: "solutionem" },
 ];
 
+/** Жидкие формы: у них можно указать общий объём («ad N ml»). */
+const LIQUID_FORMS = ["suspensio", "mixtura", "solutio", "tinctura"];
+
 const SIGNA_TEMPLATES = [
   "Наружно. Наносить тонким слоем на поражённые участки 2 раза в день",
   "Наружно. Наносить на кожу 1 раз в день на ночь",
@@ -78,6 +81,12 @@ export function ExtemporaneousForm({ onSaved }: ExtemporaneousFormProps) {
   const [formType, setFormType] = useState("unguentum");
   const [ingredients, setIngredients] = useState<Ingredient[]>([{ ingredient_name: "", amount: "", unit: "г" }]);
   const [signa, setSigna] = useState("");
+  const [doses, setDoses] = useState("");
+  const [totalVolume, setTotalVolume] = useState("");
+  const isLiquid = LIQUID_FORMS.includes(formType);
+  // В базу и на бланк уходят только корректные значения; объём — только у жидких форм.
+  const dosesValue = formatRxDoses(doses) ? Number(formatRxDoses(doses)) : null;
+  const volumeValue = isLiquid && formatRxVolume(totalVolume) ? Number(formatRxVolume(totalVolume).replace(",", ".")) : null;
   const [saving, setSaving] = useState(false);
   const [savedPrescription, setSavedPrescription] = useState<any>(null);
   const printRef = useRef<HTMLDivElement>(null);
@@ -160,6 +169,8 @@ export function ExtemporaneousForm({ onSaved }: ExtemporaneousFormProps) {
           prescription_type: "extemporaneous",
           extemporaneous_form_type: formType,
           signa: signa || null,
+          extemporaneous_doses: dosesValue,
+          extemporaneous_total_volume: volumeValue,
         })
         .select()
         .single();
@@ -184,6 +195,8 @@ export function ExtemporaneousForm({ onSaved }: ExtemporaneousFormProps) {
         ingredients: validIngredients,
         signa,
         extemporaneous_form_type: formType,
+        extemporaneous_doses: dosesValue,
+        extemporaneous_total_volume: volumeValue,
       });
 
       toast.success("Экстемпоральный рецепт сохранён");
@@ -209,6 +222,8 @@ export function ExtemporaneousForm({ onSaved }: ExtemporaneousFormProps) {
     ingredients,
     signa,
     extemporaneous_form_type: formType,
+    extemporaneous_doses: dosesValue,
+    extemporaneous_total_volume: volumeValue,
   });
 
   if (savedPrescription) {
@@ -218,7 +233,7 @@ export function ExtemporaneousForm({ onSaved }: ExtemporaneousFormProps) {
           <Button onClick={handlePrint}>
             <Printer className="h-4 w-4 mr-2" /> Печать рецепта
           </Button>
-          <Button variant="outline" onClick={() => { setSavedPrescription(null); setIngredients([{ ingredient_name: "", amount: "", unit: "г" }]); setSigna(""); }}>
+          <Button variant="outline" onClick={() => { setSavedPrescription(null); setIngredients([{ ingredient_name: "", amount: "", unit: "г" }]); setSigna(""); setDoses(""); setTotalVolume(""); }}>
             Новый рецепт
           </Button>
           <Button variant="outline" onClick={onSaved}>К истории</Button>
@@ -358,6 +373,42 @@ export function ExtemporaneousForm({ onSaved }: ExtemporaneousFormProps) {
                 Misce ut fiat — Смешай, чтобы получилось ({FORM_TYPES.find(f => f.value === formType)?.label.split(" (")[0].toLowerCase()})
               </p>
             </div>
+          </div>
+
+          {/* D.t.d. N. и общий объём */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="rx-doses" className="font-semibold">D.t.d. N (количество доз)</Label>
+              <Input
+                id="rx-doses"
+                inputMode="numeric"
+                value={doses}
+                onChange={(e) => setDoses(e.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 4))}
+                placeholder={formType === "suppositoria" ? "10" : "не указано"}
+                className={cn(formType === "suppositoria" && !doses && "border-orange-500 ring-1 ring-orange-500/40")}
+              />
+              <p className="text-xs text-muted-foreground">
+                Количество свечей / порошков / доз; ингредиенты указываются на одну дозу
+              </p>
+              {formType === "suppositoria" && !doses && (
+                <p className="text-xs text-orange-600">Для свечей обычно указывают количество</p>
+              )}
+            </div>
+            {isLiquid && (
+              <div className="space-y-2">
+                <Label htmlFor="rx-volume" className="font-semibold">Общий объём, мл</Label>
+                <Input
+                  id="rx-volume"
+                  inputMode="decimal"
+                  value={totalVolume}
+                  onChange={(e) => setTotalVolume(e.target.value.replace(/[^\d.,]/g, "").replace(".", ",").replace(/(,.*),/g, "$1").slice(0, 7))}
+                  placeholder="200"
+                />
+                <p className="text-xs text-muted-foreground">
+                  На бланке — строка «ad … ml» после последнего ингредиента
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Signa (D.S.) */}
