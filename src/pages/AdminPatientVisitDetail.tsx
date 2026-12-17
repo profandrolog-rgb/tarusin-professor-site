@@ -1090,7 +1090,8 @@ export default function AdminPatientVisitDetail() {
                 <div className="flex items-center gap-2">
                   <Button
                     size="sm"
-                    onClick={() => {
+                    onClick={(ev) => {
+                      const printBtn = ev.currentTarget;
                       const src = document.getElementById("protocol-print-content");
                       if (!src) return;
                       // Печать через скрытый iframe на этой же странице: без всплывающего окна,
@@ -1139,6 +1140,8 @@ export default function AdminPatientVisitDetail() {
                         } catch (e: any) {
                           toast({ title: "Не удалось открыть печать", description: e?.message || "Используйте «PDF».", variant: "destructive" });
                         } finally {
+                          // Возвращаем фокус из iframe на кнопку, иначе Esc не закрывает предпросмотр.
+                          try { window.focus(); if (printBtn.isConnected) printBtn.focus({ preventScroll: true }); } catch { /* noop */ }
                           // Удаляем iframe позже: диалог печати в Chromium не блокирует выполнение.
                           setTimeout(() => frame.remove(), 60000);
                         }

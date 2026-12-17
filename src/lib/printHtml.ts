@@ -6,6 +6,15 @@
  * iframe живёт внутри страницы, поэтому блокировщик всплывающих окон его не трогает.
  */
 export async function printHtmlDocument(html: string, opts: { baseHref?: string } = {}): Promise<void> {
+  // Кнопка, с которой запущена печать: после печати фокус возвращается на неё, иначе он остаётся
+  // в iframe и клавиши (Esc для закрытия диалога) до страницы не доходят.
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const restoreFocus = () => {
+    try {
+      window.focus();
+      if (opener && opener.isConnected) opener.focus({ preventScroll: true });
+    } catch { /* фокус — удобство, печати не мешает */ }
+  };
   document.getElementById("tp-print-frame")?.remove();
   const frame = document.createElement("iframe");
   frame.id = "tp-print-frame";
@@ -43,9 +52,11 @@ export async function printHtmlDocument(html: string, opts: { baseHref?: string 
       try { await fonts.ready; } catch { /* ignore */ }
     }
     await new Promise((r) => setTimeout(r, 100));
+    w.addEventListener("afterprint", restoreFocus, { once: true });
     w.focus();
     w.print();
   } finally {
+    restoreFocus();
     // Диалог печати в Chromium не блокирует выполнение — убираем iframe с запасом.
     setTimeout(() => frame.remove(), 60000);
   }
