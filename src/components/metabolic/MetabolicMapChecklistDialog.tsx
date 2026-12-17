@@ -18,6 +18,7 @@ import {
 } from "./MetabolicMapChecklistPrint";
 import { exportNodeToPdf } from "@/lib/exportPdf";
 import { cn } from "@/lib/utils";
+import { printHtmlDocument } from "@/lib/printHtml";
 
 interface Props {
   patientName?: string;
@@ -90,13 +91,11 @@ export function MetabolicMapChecklistDialog({
   const handlePrint = () => {
     const printContent = printRef.current;
     if (!printContent) return;
-    const w = window.open("", "_blank");
-    if (!w) return;
     const title =
       mode === "patient"
         ? "Бланк метаболической карты"
         : "Справочник параметров метаболической карты";
-    w.document.write(`
+    void printHtmlDocument(`
       <html><head><title>${title}</title>
       <style>
         @page{size:A4 portrait;margin:0}
@@ -104,10 +103,7 @@ export function MetabolicMapChecklistDialog({
         *{box-sizing:border-box}
       </style>
       </head><body>${printContent.innerHTML}</body></html>
-    `);
-    w.document.close();
-    w.focus();
-    w.print();
+    `).catch(() => {});
   };
 
   const handlePdf = async () => {

@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { toast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { certificateDate, certificateValue, initialCertificate, type SchoolCertificate } from "@/lib/visits/schoolCertificate";
+import { printHtmlDocument } from "@/lib/printHtml";
 
 interface Props {
   open: boolean;
@@ -64,16 +65,10 @@ export function SchoolCertificateDialog(props: Props) {
   useEffect(() => { if (open) setDraft(initialCertificate(saved, visitDate, diagnosis)); }, [open, visitId]);
   const set = (key: keyof SchoolCertificate, value: string) => setDraft((current) => ({ ...current, [key]: value }));
   const print = () => {
-    const popup = window.open("", "_blank");
-    if (!popup) { toast({ title: "Разрешите всплывающее окно для печати", variant: "destructive" }); return; }
     const markup = renderToStaticMarkup(<CertificateSheet {...props} data={draft} />);
-    popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Справка о прохождении лечения</title><style>
+    void printHtmlDocument(`<!doctype html><html><head><meta charset="utf-8"><title>Справка о прохождении лечения</title><style>
       @page{size:A4;margin:15mm}body{font:12pt 'Times New Roman',serif;margin:0}article{line-height:1.5}header{display:flex;align-items:center;gap:5mm;border-bottom:1px solid;padding-bottom:4mm}header img{width:22mm;height:22mm;object-fit:contain}header p{margin:0;font-size:10pt}h2{text-align:center;font-size:16pt}p{overflow-wrap:anywhere}footer{margin-top:12mm}article>p:last-of-type{white-space:pre-wrap}
-      </style></head><body>${markup}</body></html>`);
-    popup.document.close();
-    const doPrint = () => { popup.focus(); popup.print(); };
-    const logo = popup.document.querySelector("img");
-    if (logo && !logo.complete) { logo.onload = doPrint; logo.onerror = doPrint; } else doPrint();
+      </style></head><body>${markup}</body></html>`).catch(() => toast({ title: "Не удалось открыть печать", variant: "destructive" }));
   };
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
