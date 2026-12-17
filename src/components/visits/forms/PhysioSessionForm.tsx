@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { calcAgeText } from "@/lib/surgery/referral";
 import { PHYSIO_PROCEDURES, PhysioData, PhysioRow, filledPhysioRows, physioSessionNumbers } from "@/lib/visits/physio";
+import { printHtmlDocument } from "@/lib/printHtml";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 const ruDate = (s?: string | null) => (s ? new Date(s.slice(0, 10) + "T00:00:00").toLocaleDateString("ru-RU") : "");
@@ -35,15 +36,12 @@ export function PhysioSessionForm({ data, onChange, patientName, birthDate, visi
         <tbody>${list.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td>${esc(r.duration)}</td><td>${esc(r.params)}</td><td>${esc(r.notes)}</td></tr>`).join("")}</tbody></table>
         <p class="sign">Процедуру провёл: ______________________ &nbsp;&nbsp; Подпись пациента: ______________________</p>
       </section>`;
-    const w = window.open("", "_blank");
-    if (!w) return;
-    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Физиолечение — ${esc(patientName)}</title><style>
+    void printHtmlDocument(`<!doctype html><html><head><meta charset="utf-8"><title>Физиолечение — ${esc(patientName)}</title><style>
       body{font-family:"Times New Roman",serif;color:#000;margin:0} .sheet{padding:15mm;page-break-after:always;break-after:page}
       .sheet:last-child{page-break-after:auto} h1{text-align:center;font-size:18pt;margin:0} .sub{text-align:center;margin:2mm 0 6mm}
       table{width:100%;border-collapse:collapse;margin-top:4mm;font-size:11pt} th,td{border:1px solid #000;padding:2mm;vertical-align:top;text-align:left}
       th:first-child,td:first-child{width:8mm;text-align:center} .sign{margin-top:12mm} @page{size:A4;margin:0}
-    </style></head><body>${nums.map(sheet).join("")}</body></html>`);
-    w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+    </style></head><body>${nums.map(sheet).join("")}</body></html>`).catch(() => {});
   };
 
   return (
