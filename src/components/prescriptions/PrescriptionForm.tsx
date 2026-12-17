@@ -253,20 +253,17 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
   const handlePrint = () => {
     const printed = collectRxBlanksHtml(printRef.current);
     if (printed.length === 0) { toast.error("Бланк рецепта ещё не готов к печати"); return; }
-    try {
-      if (printed.length === 1) {
-        printHtml(
-          "Рецепт",
-          printed[0],
-          "@page { size: A4 portrait; margin: 0; } body { margin: 0; padding: 0; display: flex; justify-content: flex-end; } * { box-sizing: border-box; }",
-        );
-        return;
-      }
-      if (savedSelected === 0) { toast.error("Отметьте галочкой хотя бы один бланк для печати"); return; }
-      printHtml("Рецепт", buildRxSheetsHtml(printed, savedChecked), RX_SHEETS_CSS);
-    } catch (err: any) {
-      toast.error("Печать не открылась: " + (err?.message || String(err)));
+    const failed = (err: any) => toast.error("Печать не открылась: " + (err?.message || String(err)));
+    if (printed.length === 1) {
+      printHtml(
+        "Рецепт",
+        printed[0],
+        "@page { size: A4 portrait; margin: 0; } body { margin: 0; padding: 0; display: flex; justify-content: flex-end; } * { box-sizing: border-box; }",
+      ).catch(failed);
+      return;
     }
+    if (savedSelected === 0) { toast.error("Отметьте галочкой хотя бы один бланк для печати"); return; }
+    printHtml("Рецепт", buildRxSheetsHtml(printed, savedChecked), RX_SHEETS_CSS).catch(failed);
   };
 
   const handleNewPrescription = () => {

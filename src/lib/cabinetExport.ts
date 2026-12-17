@@ -2,6 +2,7 @@
 import fileSaver from "file-saver";
 const { saveAs } = fileSaver;
 import { marked } from "marked";
+import { printHtmlDocument } from "@/lib/printHtml";
 import {
   Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType,
 } from "docx";
@@ -130,10 +131,8 @@ export async function downloadDocx(messages: ExportMessage[], filename?: string,
 }
 
 // ---------- PDF ----------
-// Use a print window — system fonts handle Cyrillic perfectly, user picks "Save as PDF".
+// Печать через скрытый iframe (printHtmlDocument): системные шрифты, пользователь выбирает «Сохранить как PDF».
 export function downloadPdf(messages: ExportMessage[], title = "Кабинет — диалог") {
-  const w = window.open("", "_blank", "width=900,height=1100");
-  if (!w) { return false; }
   const body = messages
     .filter((m) => m.content)
     .map((m) => {
@@ -144,7 +143,7 @@ export function downloadPdf(messages: ExportMessage[], title = "Кабинет �
       return `<section>${head}${html}</section>`;
     })
     .join("\n");
-  w.document.write(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
+  const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
 <style>
   @page { size: A4; margin: 18mm 16mm; }
   body { font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: #111; line-height: 1.5; font-size: 12pt; }
@@ -163,9 +162,8 @@ export function downloadPdf(messages: ExportMessage[], title = "Кабинет �
 <h1>${escapeHtml(title)}</h1>
 <div class="meta">${escapeHtml(new Date().toLocaleString("ru-RU"))}</div>
 ${body}
-<script>window.addEventListener('load', function(){ setTimeout(function(){ window.print(); }, 250); });<\/script>
-</body></html>`);
-  w.document.close();
+</body></html>`;
+  void printHtmlDocument(html).catch((e) => console.warn("[cabinet] печать не открылась:", e));
   return true;
 }
 

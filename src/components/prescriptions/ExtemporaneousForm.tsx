@@ -197,11 +197,8 @@ export function ExtemporaneousForm({ onSaved }: ExtemporaneousFormProps) {
   const handlePrint = () => {
     const printContent = printRef.current;
     if (!printContent) { toast.error("Бланк рецепта ещё не готов к печати"); return; }
-    try {
-      printHtml("Рецепт", printContent.innerHTML, "@page{size:A4 portrait;margin:0}body{margin:0;padding:0;display:flex;justify-content:flex-end}*{box-sizing:border-box}");
-    } catch (err: any) {
-      toast.error("Печать не открылась: " + (err?.message || String(err)));
-    }
+    printHtml("Рецепт", printContent.innerHTML, "@page{size:A4 portrait;margin:0}body{margin:0;padding:0;display:flex;justify-content:flex-end}*{box-sizing:border-box}")
+      .catch((err: any) => toast.error("Печать не открылась: " + (err?.message || String(err))));
   };
 
   const buildPrescriptionData = () => ({

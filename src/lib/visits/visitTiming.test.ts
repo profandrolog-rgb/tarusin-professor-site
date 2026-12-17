@@ -7,7 +7,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: (...a: unkno
 import {
   PROTOCOL_TO_VISIT_KIND, VISIT_KINDS, defaultTimingPlan, elapsedMs, formatDuration, formatMoscowTime,
   fromMoscowInput, toMoscowInput, moscowDate, timingStatus, timingApi, requestAutoStart, runPending, mergedPlan, defaultPlannedFor,
-  readPending, markPending, clearPending, TimingError,
+  readPending, markPending, clearPending, TimingError, pausedMs, currentPauseMs, withPendingPause,
 } from "./visitTiming";
 import { PROTOCOL_TYPES } from "./protocolTypes";
 
@@ -160,5 +160,78 @@ describe("автостарт при создании протокола", () => 
     for (const f of ["src/lib/visits/visitTiming.ts", "src/components/visits/VisitTimerBar.tsx", "src/lib/analytics/visitTimingReport.ts", "src/components/analytics/VisitTimingSection.tsx"]) {
       expect(readFileSync(f, "utf8")).not.toMatch(/siteMetrics|gtag|ym\(/);
     }
+  });
+});
+
+describe("пауза приёма", () => {
+  const T = (hhmmss: string) => `2026-12-13T${hhmmss}.000Z`;
+  const at = (hhmmss: string) => Date.parse(T(hhmmss));
+
+  it("время паузы не входит в длительность: идущий приём с одной завершённой паузой", () => {
+    // начало 09:00, пауза 10 минут уже снята, сейчас 09:40 → 30 минут приёма
+    const t = row({ paused_seconds: 600, paused_at: null });
+    expect(elapsedMs(t as any, at("09:40:00"), 0)).toBe(30 * 60_000);
+    expect(pausedMs(t as any, at("09:40:00"), 0)).toBe(10 * 60_000);
+  });
+  it("во время паузы отсчёт приёма стоит, а длительность паузы растёт", () => {
+    const t = row({ paused_seconds: 0, paused_at: T("09:20:00") });
+    expect(elapsedMs(t as any, at("09:25:00"), 0)).toBe(20 * 60_000);
+    expect(elapsedMs(t as any, at("09:55:00"), 0)).toBe(20 * 60_000);
+    expect(currentPauseMs(t as any, at("09:25:00"), 0)).toBe(5 * 60_000);
+    expect(currentPauseMs(t as any, at("09:55:00"), 0)).toBe(35 * 60_000);
+    expect(timingStatus({ timing: t as any, otherDoctor: false })).toBe("paused");
+  });
+  it("несколько пауз: итог = общее время минус сумма пауз", () => {
+    // 09:00–10:00, паузы 5 + 7 + 3 минуты → 45 минут
+    const t = row({ ended_at: T("10:00:00"), end_source: "manual", paused_seconds: (5 + 7 + 3) * 60, paused_at: null });
+    expect(elapsedMs(t as any, 0, 0)).toBe(45 * 60_000);
+    expect(timingStatus({ timing: t as any, otherDoctor: false })).toBe("ended");
+  });
+  it("пауза учитывает поправку часов устройства и не даёт отрицательной длительности", () => {
+    const t = row({ paused_seconds: 0, paused_at: T("09:10:00") });
+    // часы устройства отстают на 5 минут: на устройстве 09:10, на сервере 09:15
+    expect(currentPauseMs(t as any, at("09:10:00"), 5 * 60_000)).toBe(5 * 60_000);
+    expect(elapsedMs(row({ paused_seconds: 99_999 }) as any, at("09:10:00"), 0)).toBe(0);
+  });
+  it("замер без сведений о паузах считается как раньше", () => {
+    expect(elapsedMs(row({ ended_at: T("09:25:00") }) as any, 0, 0)).toBe(25 * 60_000);
+    expect(currentPauseMs(row() as any, at("09:30:00"), 0)).toBe(0);
+  });
+  it("нажатая, но не сохранённая пауза действует сразу и после перезагрузки вкладки", () => {
+    const base = row({ paused_seconds: 120, paused_at: null }) as any;
+    const mark = (action: "pause" | "resume", hhmmss: string) => ({ action, at: at(hhmmss), kind: "primary" as const, planned: 60 as const });
+    const p = withPendingPause(base, mark("pause", "09:30:00"), 0);
+    expect(p.paused_at).toBe(T("09:30:00"));
+    expect(elapsedMs(p, at("09:45:00"), 0)).toBe(28 * 60_000);
+    // снятие паузы без ответа сервера: пауза 09:30–09:40 добавляется к сумме
+    const paused = row({ paused_seconds: 120, paused_at: T("09:30:00") }) as any;
+    const r = withPendingPause(paused, mark("resume", "09:40:00"), 0);
+    expect(r.paused_at).toBeNull();
+    expect(r.paused_seconds).toBe(120 + 600);
+    expect(elapsedMs(r, at("09:50:00"), 0)).toBe(38 * 60_000);
+    // лишние отметки и завершённый приём не меняются
+    expect(withPendingPause(paused, mark("pause", "09:41:00"), 0)).toBe(paused);
+    expect(withPendingPause(base, mark("resume", "09:41:00"), 0)).toBe(base);
+    const ended = row({ ended_at: T("09:50:00"), paused_seconds: 0, paused_at: null }) as any;
+    expect(withPendingPause(ended, mark("pause", "09:55:00"), 0)).toBe(ended);
+  });
+  it("пауза и её снятие отправляются в функцию базы; сведения о паузах читаются из ответа", async () => {
+    rpc.mockResolvedValue({ data: { timing: row(), pause: { paused_seconds: 90.5, paused_at: T("09:20:00") }, server_now: new Date().toISOString(), own: true }, error: null });
+    const s = await timingApi.pause("v1", true);
+    expect(rpc).toHaveBeenLastCalledWith("visit_timing_pause", { _visit_id: "v1", _paused: true, _delay_seconds: 0 });
+    expect(s.timing?.paused_seconds).toBe(90.5);
+    expect(s.timing?.paused_at).toBe(T("09:20:00"));
+    await runPending("v1", { action: "resume", at: Date.now() - 30_000, kind: "primary", planned: 60 });
+    expect(rpc.mock.calls.at(-1)?.[0]).toBe("visit_timing_pause");
+    expect(rpc.mock.calls.at(-1)?.[1]).toMatchObject({ _paused: false, _delay_seconds: 30 });
+    // ответ старой версии базы без блока pause
+    rpc.mockResolvedValue({ data: { timing: row(), server_now: new Date().toISOString() }, error: null });
+    const old = await timingApi.get("v1");
+    expect(old.timing?.paused_seconds).toBe(0);
+    expect(old.timing?.paused_at).toBeNull();
+  });
+  it("пауза не связана с сохранением протокола", () => {
+    const bar = readFileSync("src/components/visits/VisitTimerBar.tsx", "utf8");
+    expect(bar).not.toMatch(/handleSave|autosave|patient_visits/i);
   });
 });

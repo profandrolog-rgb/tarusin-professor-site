@@ -57,16 +57,13 @@ export function PrescriptionPreview({ prescription: single, prescriptions, initi
     const blanks = collectRxBlanksHtml(printRef.current);
     if (blanks.length === 0) { toast.error("Бланк рецепта ещё не готов к печати"); return; }
     const title = lang === "en" ? "Prescription" : "Рецепт";
-    try {
-      if (!many) {
-        printHtml(title, blanks[0], "@page{size:A4 portrait;margin:0}body{margin:0;padding:0;display:flex;justify-content:flex-end}*{box-sizing:border-box}");
-        return;
-      }
-      if (selectedCount === 0) { toast.error("Отметьте галочкой хотя бы один бланк для печати"); return; }
-      printHtml(title, buildRxSheetsHtml(blanks, checked), RX_SHEETS_CSS);
-    } catch (err: any) {
-      toast.error("Печать не открылась: " + (err?.message || String(err)));
+    const failed = (err: any) => toast.error("Печать не открылась: " + (err?.message || String(err)));
+    if (!many) {
+      printHtml(title, blanks[0], "@page{size:A4 portrait;margin:0}body{margin:0;padding:0;display:flex;justify-content:flex-end}*{box-sizing:border-box}").catch(failed);
+      return;
     }
+    if (selectedCount === 0) { toast.error("Отметьте галочкой хотя бы один бланк для печати"); return; }
+    printHtml(title, buildRxSheetsHtml(blanks, checked), RX_SHEETS_CSS).catch(failed);
   };
 
   return (

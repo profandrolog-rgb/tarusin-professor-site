@@ -1,5 +1,6 @@
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Play, Square, Clock, Pencil, RefreshCw } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Play, Pause, Square, Clock, Pencil, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
@@ -8,8 +9,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   VISIT_KINDS, STATUS_LABEL, SOURCE_LABEL, TimingError,
-  clearPending, defaultPlannedFor, defaultTimingPlan, mergedPlan, elapsedMs, formatDuration, formatMoscowDateTime, formatMoscowTime,
-  fromMoscowInput, markPending, moscowDate, readPending, runPending, timingApi, timingStatus, toMoscowInput,
+  clearPending, currentPauseMs, defaultPlannedFor, defaultTimingPlan, mergedPlan, elapsedMs, formatDuration, formatMoscowDateTime, formatMoscowTime,
+  fromMoscowInput, markPending, moscowDate, readPending, runPending, timingApi, timingStatus, toMoscowInput, withPendingPause,
   type PendingAction, type PlannedMinutes, type TimingState, type VisitKind,
 } from "@/lib/visits/visitTiming";
 
@@ -105,10 +106,15 @@ function TimerBarInner({ visitId, protocolType, visitDate }: Props) {
     };
   }, [flush]);
 
-  const status = timingStatus(state);
-  const timing = state?.timing ?? null;
+  const offset = state?.serverOffsetMs ?? 0;
+  // Нажатая, но ещё не сохранённая пауза (или её снятие) действует сразу — и после перезагрузки вкладки.
+  const pendingMark = readPending(visitId);
+  const pausePending = pendingMark?.action === "pause" || pendingMark?.action === "resume";
+  const timing = state?.timing ? withPendingPause(state.timing, pendingMark, offset) : null;
+  const status = timingStatus(state ? { timing, otherDoctor: state.otherDoctor } : null);
 
   const running = !!timing && !timing.ended_at;
+  const paused = running && !!timing.paused_at;
 
   useEffect(() => {
     if (!running) return;
@@ -116,16 +122,17 @@ function TimerBarInner({ visitId, protocolType, visitDate }: Props) {
     return () => clearInterval(t);
   }, [running]);
 
-  const offset = state?.serverOffsetMs ?? 0;
   const today = moscowDate(new Date(Date.now() + offset).toISOString());
   const visitIsToday = visitDate === today;
   const own = !!state?.own;
   /** У этого пациента уже идёт приём в другом протоколе: врач явно выбирает, продолжить его или начать новый. */
   const choice = !timing && !state?.otherDoctor && visitIsToday ? state?.active ?? null : null;
 
-  const canStart = !busy && ((status === "none" && visitIsToday && !!state && !choice) || (running && own));
+  const canStart = !busy && ((status === "none" && visitIsToday && !!state && !choice) || (running && own && !paused));
   // Завершённый приём (в том числе закрытый автоматически) кнопкой не меняется — только «Исправить время».
-  const canEnd = !busy && own && running;
+  // Пока отметка паузы не сохранена, окончание не отправляется: иначе оно заменило бы её и пауза потерялась бы.
+  const canEnd = !busy && own && running && !pausePending;
+  const canPause = !busy && own && running && !paused;
   // Исправляет время только врач, который вёл приём; администратор чужие замеры не меняет.
   const canCorrect = !!timing && own;
   const canPlan = !busy && (!timing || own);
@@ -157,6 +164,17 @@ function TimerBarInner({ visitId, protocolType, visitDate }: Props) {
   const handleEnd = () => {
     if (!canEnd) return;
     send("end");
+  };
+
+  const handlePause = () => {
+    if (!canPause) return;
+    send("pause");
+  };
+
+  /** Снятие паузы всегда доступно: оверлей не должен зависеть от связи и других отметок. */
+  const handleResume = () => {
+    if (!paused || !own) return;
+    send("resume");
   };
 
   /** «Продолжить текущий приём»: этот протокол присоединяется к идущему приёму, таймер не прерывается. */
@@ -199,17 +217,19 @@ function TimerBarInner({ visitId, protocolType, visitDate }: Props) {
 
   const pending = unsaved ? readPending(visitId) : null;
   const statusText = status === "none" && state && !visitIsToday ? "Замер не вёлся" : STATUS_LABEL[status];
-  const badgeVariant = status === "running" ? "default" : status === "review" ? "destructive" : status === "ended" ? "secondary" : "outline";
+  const badgeVariant = status === "running" || status === "paused" ? "default" : status === "review" ? "destructive" : status === "ended" ? "secondary" : "outline";
 
   return (
     <div className="border-t bg-muted/40 print:hidden" data-testid="visit-timer-bar" aria-label="Длительность приёма">
       <div className="max-w-5xl mx-auto flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 text-sm">
         {/* Крупный отсчёт: всегда на виду в закреплённой верхней панели протокола */}
         <div className="flex items-center gap-3">
-          <div className={`flex items-center gap-2 rounded-lg border px-3 py-1 ${running ? "border-primary bg-primary/10 text-primary" : "bg-background text-muted-foreground"}`}>
-            {running
-              ? <span className="h-2.5 w-2.5 rounded-full bg-primary animate-pulse" aria-hidden />
-              : <Clock className="h-4 w-4" aria-hidden />}
+          <div className={`flex items-center gap-2 rounded-lg border px-3 py-1 ${paused ? "border-destructive bg-destructive/10 text-destructive" : running ? "border-primary bg-primary/10 text-primary" : "bg-background text-muted-foreground"}`}>
+            {paused
+              ? <Pause className="h-4 w-4" aria-hidden />
+              : running
+                ? <span className="h-2.5 w-2.5 rounded-full bg-primary animate-pulse" aria-hidden />
+                : <Clock className="h-4 w-4" aria-hidden />}
             <span className="text-3xl font-bold leading-none tabular-nums" data-testid="visit-timer-elapsed"
               aria-label={running ? "Прошло с начала приёма" : "Длительность приёма"}>
               {timing ? formatDuration(elapsedMs(timing, Date.now(), offset)) : "--:--"}
@@ -263,6 +283,9 @@ function TimerBarInner({ visitId, protocolType, visitDate }: Props) {
           <Button type="button" size="sm" disabled={!canStart} onClick={() => void handleStart()}>
             <Play className="h-4 w-4 mr-1" />Приём начат
           </Button>
+          <Button type="button" size="sm" variant="outline" disabled={!canPause} onClick={handlePause}>
+            <Pause className="h-4 w-4 mr-1" />Пауза
+          </Button>
           <Button type="button" size="sm" variant="secondary" disabled={!canEnd} onClick={handleEnd}
             className="border border-primary/40">
             <Square className="h-4 w-4 mr-1" />Приём закончен
@@ -292,6 +315,10 @@ function TimerBarInner({ visitId, protocolType, visitDate }: Props) {
         )}
       </div>
 
+      {timing && paused && own && (
+        <PauseOverlay pauseMs={currentPauseMs(timing, Date.now(), offset)} unsaved={unsaved} onResume={handleResume} />
+      )}
+
       {timing && correctOpen && (
         <CorrectDialog
           timing={timing} kind={kind} planned={planned}
@@ -300,6 +327,49 @@ function TimerBarInner({ visitId, protocolType, visitDate }: Props) {
         />
       )}
     </div>
+  );
+}
+
+/**
+ * Крупный сигнал «приём на паузе» поверх всего экрана. Только отображение: протокол под ним
+ * продолжает автосохраняться. Нажатие в любое место, Пробел или Enter снимают паузу.
+ */
+function PauseOverlay({ pauseMs, unsaved, onResume }: { pauseMs: number; unsaved: boolean; onResume: () => void }) {
+  const resume = useRef(onResume);
+  resume.current = onResume;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== " " && e.key !== "Spacebar" && e.key !== "Enter") return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) resume.current();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+
+  return createPortal(
+    <div
+      role="dialog" aria-modal="true" aria-label="Приём на паузе" data-testid="visit-pause-overlay"
+      className="fixed inset-0 z-[2147483000] flex items-center justify-center bg-black/60 print:hidden"
+      style={{ pointerEvents: "auto" }}
+      onClick={() => resume.current()}
+    >
+      <button
+        type="button" autoFocus data-testid="visit-pause-resume"
+        className="flex aspect-square w-[min(80vmin,30rem)] flex-col items-center justify-center gap-3 rounded-full bg-red-600 p-8 text-center text-white shadow-2xl ring-8 ring-white/30 focus:outline-none focus-visible:ring-white"
+      >
+        <Pause className="h-12 w-12" aria-hidden />
+        <span className="text-3xl font-extrabold leading-tight tracking-wide sm:text-4xl">ПРИЁМ НА ПАУЗЕ</span>
+        <span className="text-5xl font-bold tabular-nums sm:text-6xl" data-testid="visit-pause-elapsed" aria-label="Длительность паузы">
+          {formatDuration(pauseMs)}
+        </span>
+        <span className="text-sm font-medium opacity-90">Нажмите, чтобы продолжить приём (Пробел или Enter)</span>
+        {unsaved && <span className="text-xs opacity-90">Нет связи: пауза сохранится автоматически</span>}
+      </button>
+    </div>,
+    document.body,
   );
 }
 

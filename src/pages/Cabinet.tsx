@@ -12,6 +12,7 @@ import { Send, Plus, Trash2, Paperclip, X, Bot, User, Loader2, FileText, Image a
 import { playCompletionChime, isSoundEnabled, setSoundEnabled } from "@/lib/notifySound";
 
 import { toast } from "sonner";
+import { printHtmlDocument } from "@/lib/printHtml";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -1684,12 +1685,7 @@ export default function Cabinet() {
   const confirmPrint = () => {
     const dataUrl = printPreview.dataUrl;
     if (!dataUrl) return;
-    const w = window.open("", "_blank", "width=900,height=1200");
-    if (!w) {
-      toast.error("Браузер заблокировал окно печати. Разрешите всплывающие окна.");
-      return;
-    }
-    w.document.write(`<!DOCTYPE html>
+    const html = `<!DOCTYPE html>
 <html lang="ru">
 <head>
 <meta charset="utf-8" />
@@ -1715,14 +1711,9 @@ export default function Cabinet() {
 </head>
 <body>
   <div class="sheet"><img id="i" src="${dataUrl}" alt="" /></div>
-  <script>
-    const img = document.getElementById('i');
-    function go(){ setTimeout(() => { window.focus(); window.print(); }, 150); }
-    if (img.complete) go(); else img.addEventListener('load', go);
-  </script>
 </body>
-</html>`);
-    w.document.close();
+</html>`;
+    void printHtmlDocument(html).catch(() => toast.error("Не удалось открыть печать"));
     setPrintPreview({ open: false, dataUrl: null });
   };
 

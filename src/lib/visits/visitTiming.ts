@@ -95,6 +95,10 @@ export interface VisitTiming {
   needs_review: boolean;
   review_reason: string | null;
   paid_amount: number | null;
+  /** сумма завершённых пауз, секунды (в длительность приёма не входит) */
+  paused_seconds: number;
+  /** начало идущей паузы; null — приём не на паузе */
+  paused_at: string | null;
 }
 
 export interface TimingState {
@@ -113,7 +117,7 @@ export interface TimingState {
   skipped?: string;
 }
 
-export type TimingStatus = "none" | "running" | "ended" | "review" | "other_doctor";
+export type TimingStatus = "none" | "running" | "paused" | "ended" | "review" | "other_doctor";
 
 export function timingStatus(s: Pick<TimingState, "timing" | "otherDoctor"> | null): TimingStatus {
   if (!s) return "none";
@@ -121,12 +125,14 @@ export function timingStatus(s: Pick<TimingState, "timing" | "otherDoctor"> | nu
   const t = s.timing;
   if (!t) return "none";
   if (t.needs_review) return "review";
-  return t.ended_at ? "ended" : "running";
+  if (t.ended_at) return "ended";
+  return t.paused_at ? "paused" : "running";
 }
 
 export const STATUS_LABEL: Record<TimingStatus, string> = {
   none: "Не начат",
   running: "Идёт",
+  paused: "На паузе",
   ended: "Завершён",
   review: "Требует проверки",
   other_doctor: "Замер ведёт другой врач",
@@ -140,11 +146,31 @@ export const SOURCE_LABEL: Record<string, string> = {
   correction: "исправлено",
 };
 
-/** Прошедшее время: от серверного started_at, часы устройства поправлены на разницу с сервером. */
-export function elapsedMs(t: Pick<VisitTiming, "started_at" | "ended_at">, clientNowMs: number, serverOffsetMs: number): number {
-  const start = Date.parse(t.started_at);
-  const end = t.ended_at ? Date.parse(t.ended_at) : clientNowMs + serverOffsetMs;
-  return Math.max(0, end - start);
+type TimingSpan = Pick<VisitTiming, "started_at" | "ended_at"> & Partial<Pick<VisitTiming, "paused_seconds" | "paused_at">>;
+
+const spanEnd = (t: TimingSpan, clientNowMs: number, serverOffsetMs: number): number =>
+  t.ended_at ? Date.parse(t.ended_at) : clientNowMs + serverOffsetMs;
+
+/** Длительность идущей паузы (0, если приём не на паузе). */
+export function currentPauseMs(t: TimingSpan, clientNowMs: number, serverOffsetMs: number): number {
+  if (!t.paused_at) return 0;
+  const from = Math.max(Date.parse(t.paused_at), Date.parse(t.started_at));
+  return Math.max(0, spanEnd(t, clientNowMs, serverOffsetMs) - from);
+}
+
+/** Сумма всех пауз приёма: завершённые плюс идущая. */
+export function pausedMs(t: TimingSpan, clientNowMs: number, serverOffsetMs: number): number {
+  const closed = Math.max(0, Number(t.paused_seconds) || 0) * 1000;
+  return closed + currentPauseMs(t, clientNowMs, serverOffsetMs);
+}
+
+/**
+ * Длительность приёма: от серверного started_at до окончания (или до текущего момента) минус паузы.
+ * Часы устройства поправлены на разницу с сервером.
+ */
+export function elapsedMs(t: TimingSpan, clientNowMs: number, serverOffsetMs: number): number {
+  const total = spanEnd(t, clientNowMs, serverOffsetMs) - Date.parse(t.started_at);
+  return Math.max(0, total - pausedMs(t, clientNowMs, serverOffsetMs));
 }
 
 export function formatDuration(ms: number): string {
@@ -219,8 +245,11 @@ async function call(name: string, args: Record<string, unknown>): Promise<Timing
   if (res.error) throw classify(res.error);
   const d = (res.data ?? {}) as any;
   const serverNow = Date.parse(d.server_now);
+  const timing: VisitTiming | null = d.timing
+    ? { ...d.timing, paused_seconds: Number(d.pause?.paused_seconds) || 0, paused_at: d.pause?.paused_at ?? null }
+    : null;
   return {
-    timing: (d.timing ?? null) as VisitTiming | null,
+    timing,
     serverOffsetMs: Number.isNaN(serverNow) ? 0 : serverNow - Math.round((t0 + t1) / 2),
     otherDoctor: !!d.other_doctor,
     own: !!d.own,
@@ -244,6 +273,9 @@ export const timingApi = {
     call("visit_timing_attach", { _visit_id: visitId, _visit_kind: kind, _planned_minutes: planned }),
   end: (visitId: string, delaySeconds = 0) =>
     call("visit_timing_end", { _visit_id: visitId, _source: "manual", _delay_seconds: delaySeconds }),
+  /** Пауза (paused=true) и снятие паузы (false); время паузы не входит в длительность приёма. */
+  pause: (visitId: string, paused: boolean, delaySeconds = 0) =>
+    call("visit_timing_pause", { _visit_id: visitId, _paused: paused, _delay_seconds: delaySeconds }),
   setPlan: (visitId: string, kind: VisitKind, planned: PlannedMinutes) =>
     call("visit_timing_set_plan", { _visit_id: visitId, _visit_kind: kind, _planned_minutes: planned }),
   correct: (visitId: string, p: { startedAt: string | null; endedAt: string | null; kind: VisitKind; planned: PlannedMinutes; reason: string }) =>
@@ -255,7 +287,7 @@ export const timingApi = {
 
 /* ---------- Несохранённые отметки: переживают перезагрузку вкладки ---------- */
 
-export type PendingAction = "auto_start" | "manual_start" | "end";
+export type PendingAction = "auto_start" | "manual_start" | "end" | "pause" | "resume";
 export interface PendingMark { action: PendingAction; at: number; kind: VisitKind; planned: PlannedMinutes }
 
 const key = (visitId: string) => `visitTiming:pending:${visitId}`;
@@ -285,7 +317,26 @@ export function runPending(visitId: string, mark: PendingMark): Promise<TimingSt
     case "auto_start": return timingApi.autoStart(visitId, mark.kind, mark.planned, delay);
     case "manual_start": return timingApi.manualStart(visitId, mark.kind, mark.planned, false, delay);
     case "end": return timingApi.end(visitId, delay);
+    case "pause": return timingApi.pause(visitId, true, delay);
+    case "resume": return timingApi.pause(visitId, false, delay);
   }
+}
+
+/**
+ * Замер с учётом ещё не сохранённой отметки паузы: нажатие «Пауза»/«Продолжить» видно сразу,
+ * даже пока ответ сервера не пришёл (или нет связи); после ответа действует серверное значение.
+ */
+export function withPendingPause<T extends VisitTiming>(t: T, mark: PendingMark | null, serverOffsetMs: number): T {
+  if (!mark || t.ended_at) return t;
+  const at = mark.at + serverOffsetMs;
+  if (mark.action === "pause" && !t.paused_at) {
+    return { ...t, paused_at: new Date(Math.max(at, Date.parse(t.started_at))).toISOString() };
+  }
+  if (mark.action === "resume" && t.paused_at) {
+    const from = Math.max(Date.parse(t.paused_at), Date.parse(t.started_at));
+    return { ...t, paused_seconds: (Number(t.paused_seconds) || 0) + Math.max(0, at - from) / 1000, paused_at: null };
+  }
+  return t;
 }
 
 /**

@@ -176,6 +176,13 @@
       "when": 1797321336395,
       "tag": "0024_close_direct_appointment_insert",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797504972275,
+      "tag": "0025_visit_timing_pause",
+      "breakpoints": true
     }
   ]
 }

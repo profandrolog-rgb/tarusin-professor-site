@@ -2,32 +2,20 @@ import { describe, it, expect, vi } from "vitest";
 import { printHtml, openRxTab } from "@/lib/prescriptions/printHtml";
 
 describe("печать рецепта", () => {
-  it("если окно открылось — печатает в нём актуальный HTML", () => {
-    const write = vi.fn();
-    const print = vi.fn();
-    const w = { document: { open: vi.fn(), write, close: vi.fn() }, focus: vi.fn(), print, close: vi.fn() } as any;
-    const ch = printHtml("Рецепт", "<b>Rp: Amoxicillini</b>", "", { open: () => w });
-    expect(ch).toBe("window");
-    expect(write.mock.calls[0][0]).toContain("<b>Rp: Amoxicillini</b>");
+  it("печатает актуальный (отредактированный) HTML через iframe страницы, не открывая окно", async () => {
+    const open = vi.spyOn(window, "open");
+    const print = vi.fn().mockResolvedValue(undefined);
+    await printHtml("Рецепт", "<b>Rp: Amoxicillini</b>", "body{margin:0}", { print });
     expect(print).toHaveBeenCalledTimes(1);
+    expect(print.mock.calls[0][0]).toContain("<b>Rp: Amoxicillini</b>");
+    expect(print.mock.calls[0][0]).toContain("<title>Рецепт</title>");
+    expect(open).not.toHaveBeenCalled();
+    open.mockRestore();
   });
 
-  it("если браузер заблокировал окно — печать через iframe текущей страницы", () => {
-    const fdoc = { open: vi.fn(), write: vi.fn(), close: vi.fn() };
-    const fwin = { print: vi.fn(), focus: vi.fn(), addEventListener: vi.fn() };
-    const frame: any = { setAttribute: vi.fn(), style: {}, contentWindow: fwin, contentDocument: fdoc, remove: vi.fn(), isConnected: true };
-    const doc: any = { createElement: () => frame, body: { appendChild: vi.fn() } };
-    const ch = printHtml("Рецепт", "<i>edited</i>", "", { open: () => null, doc });
-    expect(ch).toBe("iframe");
-    expect(doc.body.appendChild).toHaveBeenCalledWith(frame);
-    expect(fdoc.write.mock.calls[0][0]).toContain("<i>edited</i>");
-    expect(fwin.print).toHaveBeenCalledTimes(1);
-  });
-
-  it("без окна и без iframe — понятная ошибка, а не тишина", () => {
-    const frame: any = { setAttribute: vi.fn(), style: {}, contentWindow: null, contentDocument: null, remove: vi.fn() };
-    const doc: any = { createElement: () => frame, body: { appendChild: vi.fn() } };
-    expect(() => printHtml("Рецепт", "x", "", { open: () => null, doc })).toThrow(/всплывающие окна/);
+  it("сбой печати — отклонённый промис с понятной ошибкой, а не тишина", async () => {
+    const print = vi.fn().mockRejectedValue(new Error("Не удалось подготовить печать"));
+    await expect(printHtml("Рецепт", "x", "", { print })).rejects.toThrow(/подготовить печать/);
   });
 
   it("openRxTab сообщает о заблокированной вкладке", () => {
