@@ -67,7 +67,21 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
   const filled = blanks.filter((b) => b.length > 0);
   const [saving, setSaving] = useState(false);
   // Исходный рецепт повтора: только для подписи над формой, сам он не меняется.
-  const [repeatSource, setRepeatSource] = useState<{ date: string; withoutPatient: boolean } | null>(null);
+  const [repeatSource, setRepeatSource] = useState<{ id: string; date: string; withoutPatient: boolean } | null>(null);
+  // Копия для другого пациента: пациент действителен, только если врач сам выбрал его в этой копии.
+  const [copyChoice, setCopyChoice] = useState<{ source: string; patientId: string } | null>(null);
+  const copySourceId = repeatPrescriptionId && repeatWithoutPatient
+    ? repeatPrescriptionId
+    : repeatSource?.withoutPatient ? repeatSource.id : null;
+  const copyMode = copySourceId !== null;
+  const activePatient = !copyMode
+    ? patient
+    : patient && copyChoice?.source === copySourceId && copyChoice.patientId === patient.id ? patient : null;
+  const selectPatient = (p: Patient | null) => {
+    setPatient(p);
+    setCopyChoice(copySourceId && p ? { source: copySourceId, patientId: p.id } : null);
+  };
+  const repeatRun = useRef(0);
   const [savedList, setSavedList] = useState<any[] | null>(null);
   const savedSoFar = useRef<any[]>([]);
   const [savedCurrent, setSavedCurrent] = useState(0);
@@ -78,24 +92,31 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
 
   // Load repeat prescription data
   useEffect(() => {
-    if (repeatPrescriptionId) {
-      loadRepeatPrescription(repeatPrescriptionId);
-    }
+    // Новый повтор, смена исходника или конец повтора: прежний выбор пациента для копии не действует,
+    // а ответ на прежний запрос отбрасывается.
+    const run = ++repeatRun.current;
+    setCopyChoice(null);
+    if (!repeatPrescriptionId) return;
+    if (repeatWithoutPatient) setPatient(null);
+    loadRepeatPrescription(repeatPrescriptionId, !!repeatWithoutPatient, () => run !== repeatRun.current);
   }, [repeatPrescriptionId, repeatWithoutPatient]);
 
-  // Auto-load patient by ?patientId= (from Cabinet)
+  // Auto-load patient by ?patientId= (from Cabinet). В копии для другого пациента не работает.
   useEffect(() => {
-    if (!queryPatientId || patient) return;
+    if (!queryPatientId || patient || copyMode) return;
+    let stale = false;
     (async () => {
       const { data, error } = await supabase
         .from("patients")
         .select("id, full_name, birth_date")
         .eq("id", queryPatientId)
         .maybeSingle();
+      if (stale) return; // началась копия или пациент уже выбран вручную
       if (error) toast.error("Пациент не подставился из-за сбоя связи — выберите его вручную", { description: error.message });
       if (data) setPatient(data as Patient);
     })();
-  }, [queryPatientId, patient]);
+    return () => { stale = true; };
+  }, [queryPatientId, patient, copyMode]);
 
   // Забрать из очереди сразу все выписанные препараты: один препарат — один бланк.
   const loadPendingRx = (resetWhenEmpty: boolean) => {
@@ -118,19 +139,20 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const loadRepeatPrescription = async (id: string) => {
+  const loadRepeatPrescription = async (id: string, withoutPatient: boolean, stale: () => boolean) => {
     const { data: prescription, error: prescriptionError } = await supabase
       .from("prescriptions")
       .select("*, patients(*)")
       .eq("id", id)
       .single();
+    if (stale()) return;
     if (prescriptionError) {
       toast.error("Рецепт для повтора не загрузился — откройте повтор ещё раз", { description: prescriptionError.message });
       return;
     }
 
     if (prescription) {
-      if (!repeatWithoutPatient) {
+      if (!withoutPatient) {
         setPatient({
           id: (prescription as any).patients.id,
           full_name: (prescription as any).patients.full_name,
@@ -146,6 +168,7 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
         .select("*")
         .eq("prescription_id", id)
         .order("sort_order");
+      if (stale()) return;
       if (itemsError) {
         toast.error("Препараты рецепта не загрузились — откройте повтор ещё раз", { description: itemsError.message });
         return;
@@ -154,7 +177,7 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
       if (prescItems) {
         setCurrent(0);
         setBlanks([standardRepeatItems(prescItems)]);
-        setRepeatSource({ date: (prescription as any).prescription_date, withoutPatient: !!repeatWithoutPatient });
+        setRepeatSource({ id, date: (prescription as any).prescription_date, withoutPatient });
       }
     }
   };
@@ -182,6 +205,7 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
 
   const cancelRepeat = () => {
     setRepeatSource(null);
+    setCopyChoice(null);
     setPatient(null);
     setPrescriptionDate(new Date());
     setBlanks([[]]);
@@ -194,7 +218,7 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
     setCurrent(Math.max(0, Math.min(shown, blanks.length - 2)));
   };
 
-  const saveOne = async (items: PrescriptionItem[]) => {
+  const saveOne = async (items: PrescriptionItem[], patient: Patient) => {
     const { data: prescription, error } = await supabase
       .from("prescriptions")
       .insert({
@@ -228,14 +252,16 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
   // Сохраняет все заполненные бланки по очереди. При сбое уже сохранённые
   // бланки убираются из формы, чтобы повторное нажатие не создало дубликаты.
   const handleSave = async () => {
-    if (!patient) { toast.error("Выберите пациента"); return; }
+    // В копии для другого пациента подставленный пациент не годится — нужен выбор в этой копии.
+    const target = activePatient;
+    if (!target) { toast.error(copyMode ? "Выберите пациента для копии рецепта" : "Выберите пациента"); return; }
     if (filled.length === 0) { toast.error("Добавьте хотя бы один препарат"); return; }
 
     setSaving(true);
     let done = 0;
     try {
       for (const blank of filled) {
-        savedSoFar.current.push(await saveOne(blank));
+        savedSoFar.current.push(await saveOne(blank, target));
         done++;
       }
       setSavedList(savedSoFar.current);
@@ -243,6 +269,11 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
       setSavedChecked([]);
       savedSoFar.current = [];
       if (repeatSource) {
+        if (copyMode) {
+          // копия завершена: выбор пациента не переходит в следующий рецепт
+          setCopyChoice(null);
+          setPatient(null);
+        }
         setRepeatSource(null);
         onRepeatEnd?.();
       }
@@ -387,7 +418,12 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
           </div>
 
           {/* Patient */}
-          <PatientSelect selectedPatient={patient} onSelect={setPatient} />
+          <PatientSelect selectedPatient={activePatient} onSelect={selectPatient} />
+          {copyMode && !activePatient && (
+            <p className="text-sm text-amber-600 dark:text-amber-400" data-testid="rx-copy-patient-required">
+              Пациент для копии не выбран — выберите его вручную, иначе рецепт не сохранится.
+            </p>
+          )}
 
           {/* Doctor (readonly) */}
           <div className="space-y-2">
@@ -449,13 +485,13 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
           </div>
 
           <div className="flex gap-3">
-            {patient && filled.length > 0 && (
+            {activePatient && filled.length > 0 && (
               <PrescriptionPreview
                 prescriptions={filled.map((blankItems) => ({
                   prescription_date: format(prescriptionDate, "yyyy-MM-dd"),
                   doctor_name: DOCTOR_NAME,
                   prescription_type: "standard",
-                  patient,
+                  patient: activePatient,
                   items: blankItems,
                 }))}
                 initialIndex={Math.max(0, filled.indexOf(items))}
@@ -466,7 +502,7 @@ export function PrescriptionForm({ repeatPrescriptionId, repeatWithoutPatient, o
                 }
               />
             )}
-            <Button onClick={handleSave} disabled={saving || !patient || filled.length === 0} className="flex-1">
+            <Button onClick={handleSave} disabled={saving || !activePatient || filled.length === 0} className="flex-1">
               {saving ? "Сохранение..." : filled.length > 1 ? `Сохранить все рецепты (${filled.length})` : "Сохранить рецепт"}
             </Button>
           </div>
