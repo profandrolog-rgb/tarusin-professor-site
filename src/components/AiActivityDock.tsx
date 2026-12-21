@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useAiActivity, dismissAiTask, clearFinishedAiTasks, type AiTask } from "@/lib/aiActivity";
+import { useOptionalAuth } from "@/hooks/useAuth";
 import { X, Loader2, CheckCircle2, AlertTriangle, Activity, ChevronDown, ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -7,6 +8,8 @@ import { cn } from "@/lib/utils";
  *  Всегда виден при активной задаче и остаётся видимым при ошибке,
  *  пока пользователь не закроет карточку. Работает в ЛЮБОМ AI-режиме. */
 const AiActivityDock = () => {
+  const auth = useOptionalAuth();
+  const isStaff = !!auth?.user && (auth.isAdmin || auth.isEditor || auth.isSurgeon);
   const tasks = useAiActivity();
   const [expanded, setExpanded] = useState(true);
   const [now, setNow] = useState(Date.now());
@@ -20,7 +23,7 @@ const AiActivityDock = () => {
     return () => clearInterval(t);
   }, [hasActive]);
 
-  if (!tasks.length) return null;
+  if (!isStaff || !tasks.length) return null;
 
   const iconFor = (t: AiTask) => {
     if (t.phase === "error") return <AlertTriangle className="w-4 h-4 text-destructive shrink-0" />;

@@ -9,6 +9,7 @@ let installed = false;
 
 // Фоновые/служебные функции, которые не должны шуметь в AiActivityDock
 const SILENT_ENDPOINTS = [
+  "submit-appointment",
   "timeweb-deploy-status",
   "timeweb-deploy",
   "trigger-timeweb-deploy",
