@@ -490,7 +490,7 @@ export function BatchAnalysisDialog({ open, onOpenChange, userId, conversationId
                           </div>
                         );
                       })}
-                      <Row title="В сводке есть значения или факты, которых нет в разборах" cmp={compareYesNo(s.summary_unsupported, j.summary_unsupported)} />
+                      <Row title="В сводке есть значения, даты, диагнозы или препараты, которых нет в разборах" cmp={compareYesNo(s.summary_unsupported, j.summary_unsupported)} />
                       <Row title="В сводке пропущены существенные отклонения из разборов" cmp={compareYesNo(s.summary_missed, j.summary_missed)} />
                     </>
                   ) : (

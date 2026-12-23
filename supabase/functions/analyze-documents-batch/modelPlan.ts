@@ -16,7 +16,7 @@ export const MODEL_FALLBACKS: Record<string, string[]> = {
   "anthropic/claude-sonnet-4.6": ["anthropic/claude-sonnet-5.5", "google/gemini-3.8-flash"],
   "anthropic/claude-sonnet-4.5": ["anthropic/claude-sonnet-5.5", "google/gemini-3.8-flash"],
   "google/gemini-2.5-pro": ["google/gemini-4-hydrogen", "google/gemini-3.8-flash"],
-  "[REDACTED]": ["google/gemini-4-hydrogen", "google/gemini-3.8-flash"],
+  "google/gemini-3.1-pro-preview": ["google/gemini-4-hydrogen", "google/gemini-3.8-flash"],
 };
 
 const unique = (items: string[]) => items.filter((item, index, arr) => Boolean(item) && arr.indexOf(item) === index);

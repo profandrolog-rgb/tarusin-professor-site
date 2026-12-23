@@ -106,3 +106,16 @@ Deno.test("слишком большой объём для Jev: Jev помече
   assertEquals(out?.snap.ok, true);
   assertEquals(out?.jev, { ok: false, reason: "too_large", message: "слишком большой объём", estimated_tokens: (out?.jev as any).estimated_tokens });
 });
+
+Deno.test("запасные для google/gemini-3.1-pro-preview идут в прежнем порядке", () => {
+  const model = "google/gemini-3.1-pro-preview";
+  const expected = [model, "google/gemini-4-hydrogen", "google/gemini-3.8-flash", "anthropic/claude-sonnet-5.5", "openai/gpt-6-luna"];
+  assertEquals(attemptsForModel(model, false), expected);
+  assertEquals(attemptsForModel(model, true), expected);
+});
+
+Deno.test("в таблицах запасных нет служебных заглушек вместо имён моделей", async () => {
+  const { FALLBACK_MODELS, MODEL_FALLBACKS } = await import("./modelPlan.ts");
+  const names = [...FALLBACK_MODELS, ...Object.keys(MODEL_FALLBACKS), ...Object.values(MODEL_FALLBACKS).flat()];
+  for (const n of names) assert(/^[a-z0-9-]+\/[a-z0-9.:-]+$/.test(n), n);
+});
