@@ -1,9 +1,13 @@
-// Subquadratic Snap через OpenRouter Decisions API (POST /api/v1/decisions).
+// Проверяющие модели (Snap, Jev) через OpenRouter Decisions API (POST /api/v1/decisions).
 // Это НЕ chat/completions: на вход — текст state и именованные вопросы,
 // на выход — answers по имени вопроса. Функция не бросает исключений.
 // Ключ и содержимое state не логируются.
 
 export const SNAP_MODEL = "subquadratic/subq-snap-1.3";
+/** Второй проверяющий: закреплённая версия, не «latest». */
+export const JEV_MODEL = "typesafe/jev-1.16";
+export const SNAP_CONTEXT_TOKENS = 384_000;
+export const JEV_CONTEXT_TOKENS = 262_144;
 export const SNAP_URL = "https://openrouter.ai/api/v1/decisions";
 export const SNAP_MAX_QUESTIONS = 256;
 
@@ -47,9 +51,11 @@ export interface AskSnapParams {
   state: string;
   questions: Record<string, SnapQuestion>;
   timeoutMs?: number;
+  /** По умолчанию Snap; для Jev — JEV_MODEL. */
+  model?: string;
 }
 
-export async function askSnap({ state, questions, timeoutMs = 30_000 }: AskSnapParams): Promise<SnapResult> {
+export async function askSnap({ state, questions, timeoutMs = 30_000, model = SNAP_MODEL }: AskSnapParams): Promise<SnapResult> {
   const key = Deno.env.get("OPENROUTER_API_KEY");
   if (!key) return { ok: false, status: 0, error: "OPENROUTER_API_KEY is not set" };
   if (typeof state !== "string" || !state) return { ok: false, status: 0, error: "state must be a non-empty string" };
@@ -65,7 +71,7 @@ export async function askSnap({ state, questions, timeoutMs = 30_000 }: AskSnapP
     const resp = await fetch(SNAP_URL, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model: SNAP_MODEL, state, questions }),
+      body: JSON.stringify({ model, state, questions }),
       signal: ctrl.signal,
     });
     const text = await resp.text();

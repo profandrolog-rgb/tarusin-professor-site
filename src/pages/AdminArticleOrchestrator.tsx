@@ -13,6 +13,7 @@ import DictationStudio from "@/components/admin/DictationStudio";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
+import { editBadge } from "@/lib/checkers/verdict";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { ArrowLeft, Loader2, Sparkles, GitMerge, FileCheck2, Copy, Send, Mic, Square, RotateCw, Plug, Wand2, Pencil, Languages, RefreshCw, FileSearch, ImagePlus, Eye, Volume2, VolumeX, Users, Shield } from "lucide-react";
@@ -85,7 +86,9 @@ const PANEL_KEYS: { key: string; default: boolean }[] = [
 // Рецензент только этой страницы: в общий список моделей кабинета не входит
 // (поставщик хранит запросы), в арбитры и переписчики не добавляется.
 const SAVANT_REVIEWER = { id: "subquadratic/subq-savant-1.5", label: "SubQ Savant 1.5", default: false };
-type SnapFlags = { meaning: number | null; voice: number | null };
+type CheckerVerdict = { meaning: number | null; voice: number | null };
+type SnapFlags = { snap: CheckerVerdict; jev: CheckerVerdict };
+const NO_VERDICT: CheckerVerdict = { meaning: null, voice: null };
 const ARBITER_KEYS = ["claude-opus", "gpt5", "gpt56-terra-pro", "gemini-pro", "nemotron-3-ultra"];
 const REWRITER_KEYS = ["claude-opus", "claude-sonnet", "gpt5", "gpt56-terra-pro", "grok-fast"];
 
@@ -249,7 +252,7 @@ export default function AdminArticleOrchestrator() {
 
   const [consolidated, setConsolidated] = useState<{ summary: string; edits: EditItem[] } | null>(null);
   const [consolidating, setConsolidating] = useState(false);
-  // Проверка правок арбитра моделью Snap: относится только к текущей консолидации.
+  // Проверка правок арбитра моделями Snap и Jev: относится только к текущей консолидации.
   const [snapCheck, setSnapCheck] = useState<{ status: "running" | "done" | "failed"; results: Record<number, SnapFlags> } | null>(null);
   const snapRunRef = useRef(0);
   useEffect(() => {
@@ -958,7 +961,7 @@ export default function AdminArticleOrchestrator() {
       if (!resp.ok || !j?.ok || !Array.isArray(j.results)) { setSnapCheck({ status: "failed", results: {} }); return; }
       const results: Record<number, SnapFlags> = {};
       for (const r of j.results) {
-        if (typeof r?.index === "number") results[r.index] = { meaning: r.meaning ?? null, voice: r.voice ?? null };
+        if (typeof r?.index === "number") results[r.index] = { snap: r.snap ?? NO_VERDICT, jev: r.jev ?? NO_VERDICT };
       }
       setSnapCheck({ status: "done", results });
     } catch {
@@ -1571,7 +1574,7 @@ export default function AdminArticleOrchestrator() {
                 <div className="text-sm font-semibold">
                   Правки ({consolidated.edits.length}). Принято: {acceptedCount}
                   {snapCheck?.status === "failed" && (
-                    <span className="ml-2 text-[11px] font-normal text-muted-foreground" data-testid="snap-unavailable">Проверка Snap недоступна</span>
+                    <span className="ml-2 text-[11px] font-normal text-muted-foreground" data-testid="snap-unavailable">Проверка недоступна</span>
                   )}
                 </div>
                 <div className="flex gap-2">
@@ -1629,13 +1632,14 @@ export default function AdminArticleOrchestrator() {
                           <Badge variant="outline">{e.category}</Badge>
                           {e.severity && <Badge variant="outline" className={SEVERITY_COLOR[e.severity] || ""}>{e.severity}</Badge>}
                           {e.status && <Badge variant="secondary">{STATUS_LABEL[e.status] || e.status}</Badge>}
-                          {/* Snap оценивал исходный текст правки: после ручной правки бейджи скрыты */}
-                          {!editedSuggested.has(key) && (snapCheck?.results[i]?.meaning ?? 0) >= 0.5 && (
-                            <Badge variant="outline" className="bg-amber-500/10 border-amber-500/40 text-amber-700 dark:text-amber-400">Snap: меняет мед. смысл</Badge>
-                          )}
-                          {!editedSuggested.has(key) && (snapCheck?.results[i]?.voice ?? 0) >= 0.5 && (
-                            <Badge variant="outline" className="bg-amber-500/10 border-amber-500/40 text-amber-700 dark:text-amber-400">Snap: теряется ваш голос</Badge>
-                          )}
+                          {/* Snap и Jev оценивали исходный текст правки: после ручной правки бейджи скрыты */}
+                          {!editedSuggested.has(key) && snapCheck?.results[i] && (["meaning", "voice"] as const).map((kind) => {
+                            const r = snapCheck.results[i];
+                            const label = editBadge(kind, r.snap[kind], r.jev[kind]);
+                            return label ? (
+                              <Badge key={kind} variant="outline" className="bg-amber-500/10 border-amber-500/40 text-amber-700 dark:text-amber-400">{label}</Badge>
+                            ) : null;
+                          })}
                           {e.supporting_models?.length ? (
                             <span className="text-[10px] text-muted-foreground">
                               {e.supporting_models.map((m) => m.split("/")[1] || m).join(", ")}

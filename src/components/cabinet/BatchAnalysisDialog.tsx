@@ -10,6 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { reportLoadError } from "@/lib/reportLoadError";
 import { Checkbox } from "@/components/ui/checkbox";
 import { batchLaunch, lastSnapCheck, type BatchModelChoice } from "@/lib/cabinet/batchSavant";
+import { compareLabels, compareYesNo } from "@/lib/checkers/verdict";
 
 const BUCKET = "chat-attachments";
 const MAX_FILES = 50;
@@ -140,17 +141,23 @@ export function BatchAnalysisDialog({ open, onOpenChange, userId, conversationId
     return () => { cancelled = true; };
   }, [open, userId]);
 
-  // Запись «Проверка Snap» лежит в журнале пакета: дочитываем его один раз после завершения,
-  // потому что событие об окончании может прийти без журнала.
+  // Событие об окончании может прийти без длинных полей (сводка, разборы, журнал):
+  // дочитываем их один раз после завершения — иначе сводка не попадёт в чат,
+  // а блок «Проверка Snap и Jev» не появится.
   useEffect(() => {
     if (phase !== "done" || !activeBatch?.id) return;
     const id = activeBatch.id;
     let cancelled = false;
     (async () => {
-      const { data } = await supabase.from("analysis_batches").select("chain_log").eq("id", id).maybeSingle();
-      const log = (data as { chain_log?: ChainLogEntry[] | null } | null)?.chain_log;
-      if (cancelled || !Array.isArray(log)) return;
-      setActiveBatch((prev) => (prev && prev.id === id ? { ...prev, chain_log: log } : prev));
+      const { data } = await supabase.from("analysis_batches").select("chain_log, final_result, partial_results").eq("id", id).maybeSingle();
+      const row = data as unknown as Pick<BatchRow, "chain_log" | "final_result" | "partial_results"> | null;
+      if (cancelled || !row) return;
+      setActiveBatch((prev) => (prev && prev.id === id ? {
+        ...prev,
+        chain_log: Array.isArray(row.chain_log) ? row.chain_log : prev.chain_log,
+        final_result: row.final_result ?? prev.final_result,
+        partial_results: Array.isArray(row.partial_results) ? row.partial_results : prev.partial_results,
+      } : prev));
     })();
     return () => { cancelled = true; };
   }, [phase, activeBatch?.id]);
@@ -299,7 +306,6 @@ export function BatchAnalysisDialog({ open, onOpenChange, userId, conversationId
   }, [pending, task, subbatchSize, userId, conversationId, modelChoice, deidentified]);
 
   const snap = lastSnapCheck(activeBatch?.chain_log);
-  const yesNo = (v: number | null | undefined) => (typeof v !== "number" ? "нет ответа" : v >= 0.5 ? "да" : "нет");
 
   const progressPct = activeBatch
     ? activeBatch.status === "done" ? 100
@@ -347,7 +353,7 @@ export function BatchAnalysisDialog({ open, onOpenChange, userId, conversationId
                   <span>Документы обезличены: нет ФИО, дат рождения, адресов, номеров карт — ни в тексте, ни в именах файлов</span>
                 </label>
                 <p className="text-xs text-muted-foreground mt-1 ml-6">
-                  Savant и Snap хранят запросы до 60 дней, поэтому доступны только для обезличенных документов
+                  Savant и Snap могут хранить запросы до 60 дней; обе проверки и Savant доступны только для обезличенных документов
                 </p>
               </div>
               <div className="flex items-center gap-3">
@@ -455,27 +461,44 @@ export function BatchAnalysisDialog({ open, onOpenChange, userId, conversationId
                 ))}
               </div>
             )}
-            {phase === "done" && snap && (
-              <div className="border border-border rounded px-3 py-2 text-sm space-y-1" data-testid="snap-check-block">
-                <div className="font-medium">Проверка Snap</div>
-                <div className="text-xs text-muted-foreground">Сверяет сводку с разборами, а не с исходными документами</div>
-                {snap.ok ? (
-                  <>
-                    {(snap.subbatches ?? []).map((sb, i) => (
-                      <div key={i}>
-                        Подпакет {(sb.subbatch_index ?? i) + 1}: срочность — {sb.urgency_label ?? "нет ответа"}; нечитаемые файлы — {yesNo(sb.unreadable)}
-                      </div>
-                    ))}
-                    <div>В сводке есть значения или факты, которых нет в разборах: {yesNo(snap.summary_unsupported)}</div>
-                    <div>В сводке пропущены существенные отклонения из разборов: {yesNo(snap.summary_missed)}</div>
-                  </>
-                ) : (
-                  <div className="text-muted-foreground">
-                    {snap.reason === "too_large" ? "Проверка не выполнена: слишком большой объём" : "Проверка Snap недоступна"}
-                  </div>
-                )}
-              </div>
-            )}
+            {phase === "done" && snap && (() => {
+              const s = snap.snap ?? {};
+              const j = snap.jev ?? {};
+              const subCount = Math.max(s.subbatches?.length ?? 0, j.subbatches?.length ?? 0);
+              const Row = ({ title, cmp }: { title: string; cmp: { text: string; split: boolean } }) => (
+                <div>
+                  {title}: {cmp.text}
+                  {cmp.split && <span className="ml-1 text-amber-700 dark:text-amber-400 font-medium">— мнения разошлись</span>}
+                </div>
+              );
+              return (
+                <div className="border border-border rounded px-3 py-2 text-sm space-y-1" data-testid="snap-check-block">
+                  <div className="font-medium">Проверка Snap и Jev</div>
+                  <div className="text-xs text-muted-foreground">Сверяет сводку с разборами, а не с исходными документами</div>
+                  {s.reason === "too_large" && <div className="text-muted-foreground">Snap: слишком большой объём</div>}
+                  {j.reason === "too_large" && <div className="text-muted-foreground">Jev: слишком большой объём</div>}
+                  {snap.ok ? (
+                    <>
+                      {Array.from({ length: subCount }, (_, i) => {
+                        const a = s.subbatches?.[i];
+                        const b = j.subbatches?.[i];
+                        const n = (a?.subbatch_index ?? b?.subbatch_index ?? i) + 1;
+                        return (
+                          <div key={i}>
+                            <Row title={`Подпакет ${n}, срочность`} cmp={compareLabels(a?.urgency_label, b?.urgency_label)} />
+                            <Row title={`Подпакет ${n}, нечитаемые файлы`} cmp={compareYesNo(a?.unreadable, b?.unreadable)} />
+                          </div>
+                        );
+                      })}
+                      <Row title="В сводке есть значения или факты, которых нет в разборах" cmp={compareYesNo(s.summary_unsupported, j.summary_unsupported)} />
+                      <Row title="В сводке пропущены существенные отклонения из разборов" cmp={compareYesNo(s.summary_missed, j.summary_missed)} />
+                    </>
+                  ) : (
+                    !(s.reason === "too_large" && j.reason === "too_large") && <div className="text-muted-foreground">Проверка недоступна</div>
+                  )}
+                </div>
+              );
+            })()}
             {activeBatch?.chain_log && activeBatch.chain_log.length > 0 && (
               <details className="text-xs border border-border rounded">
                 <summary className="cursor-pointer px-3 py-2 font-medium select-none">

@@ -19,8 +19,8 @@ export function batchLaunch(choice: BatchModelChoice, deidentified: boolean): {
   };
 }
 
-export type SnapCheckEntry = {
-  stage?: string;
+/** Ответ одной проверяющей модели (Snap или Jev). */
+export type CheckerOutcome = {
   ok?: boolean;
   reason?: string;
   subbatches?: { subbatch_index?: number; urgency_label?: string | null; unreadable?: number | null }[];
@@ -28,7 +28,15 @@ export type SnapCheckEntry = {
   summary_missed?: number | null;
 };
 
-/** Последняя запись проверки Snap в журнале пакета. */
+export type SnapCheckEntry = {
+  stage?: string;
+  /** true, если ответила хотя бы одна модель. */
+  ok?: boolean;
+  snap?: CheckerOutcome;
+  jev?: CheckerOutcome;
+};
+
+/** Последняя запись проверки Snap и Jev в журнале пакета. */
 export function lastSnapCheck(log: unknown): SnapCheckEntry | null {
   if (!Array.isArray(log)) return null;
   for (let i = log.length - 1; i >= 0; i--) {

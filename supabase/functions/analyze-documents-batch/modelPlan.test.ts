@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { attemptsForModel, isSubquadratic, maxTokensForModel, snapAllowed } from "./modelPlan.ts";
-import { buildSnapCheck, SNAP_CONTEXT_TOKENS, summarizeSnapAnswers } from "./snapCheck.ts";
+import { buildSnapCheck, runCheckers, SNAP_CONTEXT_TOKENS, summarizeSnapAnswers } from "./snapCheck.ts";
+import { JEV_CONTEXT_TOKENS, JEV_MODEL, SNAP_MODEL, type AskSnapParams, type SnapResult } from "../_shared/snapDecisions.ts";
 
 const SAVANT = "subquadratic/subq-savant-1.5";
 
@@ -61,4 +62,47 @@ Deno.test("Snap: сводка ответов выбирает самый вер�
   assertEquals(out.subbatches[0].urgency_level, 2);
   assertEquals(out.subbatches[0].urgency_label, "срочно");
   assertEquals(out.summary_missed, 0.7);
+});
+
+const okAnswer: SnapResult = {
+  ok: true, status: 200, usage: null, raw: null,
+  answers: {
+    sub0_urgency: { probabilities: { "0": 0.1, "1": 0.1, "2": 0.8 }, confidence: 0.9 },
+    sub0_unreadable: { noul: 0.01 }, summary_unsupported: { noul: 0.1 }, summary_missed: { noul: 0.1 },
+  },
+};
+const PARTIAL = [{ subbatch_index: 0, content: "разбор" }];
+
+Deno.test("без отметки «обезличено» нет запросов ни к Snap, ни к Jev", async () => {
+  const calls: string[] = [];
+  const out = await runCheckers(PARTIAL, "сводка", false, async (p: AskSnapParams) => { calls.push(p.model!); return okAnswer; });
+  assertEquals(out, null);
+  assertEquals(calls, []);
+});
+
+Deno.test("с отметкой вызываются обе модели, предел времени общий — 20 секунд", async () => {
+  const calls: { model: string; timeoutMs: number }[] = [];
+  const out = await runCheckers(PARTIAL, "сводка", true, async (p) => { calls.push({ model: p.model!, timeoutMs: p.timeoutMs! }); return okAnswer; });
+  assertEquals(calls.map((c) => c.model).sort(), [SNAP_MODEL, JEV_MODEL].sort());
+  assert(calls.every((c) => c.timeoutMs === 20_000));
+  assert(out?.ok && out.snap.ok && out.jev.ok);
+});
+
+Deno.test("отказ одной проверяющей модели не ломает другую", async () => {
+  const out = await runCheckers(PARTIAL, "сводка", true, async (p) => {
+    if (p.model === SNAP_MODEL) throw new Error("сбой Snap");
+    return okAnswer;
+  });
+  assertEquals(out?.ok, true);
+  assertEquals(out?.snap.ok, false);
+  assertEquals(out?.jev.ok, true);
+});
+
+Deno.test("слишком большой объём для Jev: Jev помечен, Snap работает", async () => {
+  const calls: string[] = [];
+  const big = [{ subbatch_index: 0, content: "я".repeat(JEV_CONTEXT_TOKENS * 2 + 100) }];
+  const out = await runCheckers(big, "сводка", true, async (p) => { calls.push(p.model!); return okAnswer; });
+  assertEquals(calls, [SNAP_MODEL]);
+  assertEquals(out?.snap.ok, true);
+  assertEquals(out?.jev, { ok: false, reason: "too_large", message: "слишком большой объём", estimated_tokens: (out?.jev as any).estimated_tokens });
 });

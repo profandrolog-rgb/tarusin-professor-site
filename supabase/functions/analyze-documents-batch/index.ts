@@ -11,8 +11,8 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import "../_shared/modelSuccessor.ts";
 import { requireRole } from "../_shared/requireRole.ts";
 import { askSnap } from "../_shared/snapDecisions.ts";
-import { attemptsForModel, isSubquadratic, maxTokensForModel, snapAllowed } from "./modelPlan.ts";
-import { buildSnapCheck, summarizeSnapAnswers } from "./snapCheck.ts";
+import { attemptsForModel, isSubquadratic, maxTokensForModel } from "./modelPlan.ts";
+import { runCheckers } from "./snapCheck.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -383,31 +383,20 @@ async function processSubbatch(batchId: string, subbatchIndex: number, deidentif
   EdgeRuntime.waitUntil(selfInvoke(nextBody));
 }
 
-// Проверка Snap: только для обезличенных пакетов, не дольше 20 секунд,
+// Проверка Snap и Jev: только для обезличенных пакетов, параллельно, общий предел 20 секунд,
 // сбой никогда не мешает завершению. Результат — одна запись журнала.
 async function runSnapCheck(
   supabase: ReturnType<typeof admin>,
   batchId: string,
   partial: any[],
   finalText: string,
+  deidentified: boolean,
 ) {
   try {
-    const built = buildSnapCheck(partial, finalText);
-    if (built.tooLarge) {
-      await logEvent(supabase, batchId, {
-        stage: "snap_check", ok: false, reason: "too_large",
-        message: "слишком большой объём", estimated_tokens: built.estimatedTokens,
-      });
-      return;
-    }
     const started = Date.now();
-    const r = await askSnap({ state: built.state, questions: built.questions, timeoutMs: 20_000 });
-    const ms = Date.now() - started;
-    if (!r.ok) {
-      await logEvent(supabase, batchId, { stage: "snap_check", ok: false, reason: "error", status: r.status, message: r.error.slice(0, 300), ms });
-      return;
-    }
-    await logEvent(supabase, batchId, { stage: "snap_check", ok: true, ms, ...summarizeSnapAnswers(r.answers, partial) });
+    const result = await runCheckers(partial, finalText, deidentified, askSnap, 20_000);
+    if (!result) return;
+    await logEvent(supabase, batchId, { stage: "snap_check", ms: Date.now() - started, ...result });
   } catch (e) {
     await logEvent(supabase, batchId, { stage: "snap_check", ok: false, reason: "error", message: (e as Error).message.slice(0, 300) });
   }
@@ -484,7 +473,7 @@ async function processFinal(batchId: string, deidentified: boolean) {
       }
     }
     if (!finalText.trim()) throw new Error(lastFinalError);
-    if (snapAllowed(deidentified)) await runSnapCheck(supabase, batchId, partial, finalText);
+    await runSnapCheck(supabase, batchId, partial, finalText, deidentified);
     await supabase.from("analysis_batches").update({
       status: "done", final_result: finalText, partial_results: partial,
     }).eq("id", batchId);

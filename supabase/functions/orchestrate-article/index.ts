@@ -17,7 +17,8 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { voicePromptBlock, type VoiceMode } from "../_shared/voicePrompts.ts";
 // автозамена снятых моделей на старшие
 import "../_shared/modelSuccessor.ts";
-import { askSnap, type SnapQuestion } from "../_shared/snapDecisions.ts";
+import { askSnap } from "../_shared/snapDecisions.ts";
+import { checkEdits } from "./editCheck.ts";
 
 // Блок защиты меток источников [M#] и галерей [[GALLERY: ...]] — прикладывается только
 // для консилиума научных обзоров, где эти метки обязаны сохраниться.
@@ -851,7 +852,8 @@ Deno.serve(async (req) => {
     }
 
     if (body.action === "snap_check") {
-      // Быстрая проверка правок арбитра моделью Snap: по два вопроса «да/нет» на правку.
+      // Быстрая проверка правок арбитра двумя моделями (Snap и Jev) параллельно:
+      // по два вопроса «да/нет» на правку, у каждой модели свой таймаут.
       const json = (status: number, data: unknown) => new Response(JSON.stringify(data), {
         status, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -859,41 +861,9 @@ Deno.serve(async (req) => {
       if (!Array.isArray(raw) || raw.length === 0 || raw.length > 80) {
         return json(400, { ok: false, error: "edits: от 1 до 80 правок" });
       }
-      const clip = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
-      const edits = raw.map((e: any) => ({
-        original: clip(e?.original, 6000),
-        suggested: clip(e?.suggested, 6000),
-        category: clip(e?.category, 80),
-      }));
-      const state = "Правки к медицинской статье. Автор — врач, пишет от первого лица.\n\n" +
-        edits.map((e, i) =>
-          `Правка ${i + 1}${e.category ? ` (${e.category})` : ""}.\nДо: «${e.original}»\nПосле: «${e.suggested}»`
-        ).join("\n\n");
-      const questions: Record<string, SnapQuestion> = {};
-      edits.forEach((_e, i) => {
-        questions[`e${i}_meaning`] = {
-          type: "noul",
-          instructions: `Меняет ли правка ${i + 1} медицинский смысл текста: дозы, сроки, сторону, показания, цифры или диагноз?`,
-        };
-        questions[`e${i}_voice`] = {
-          type: "noul",
-          instructions: `Убирает ли правка ${i + 1} авторский голос от первого лица (было «я», «мой», «мы» — стало безлично)?`,
-        };
-      });
-      const r = await askSnap({ state, questions, timeoutMs: 30_000 });
-      if (!r.ok) {
-        console.warn("[orchestrator] snap_check failed", JSON.stringify({ status: r.status }));
-        return json(200, { ok: false, error: "Проверка Snap недоступна" });
-      }
-      const p = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
-      return json(200, {
-        ok: true,
-        results: edits.map((_e, i) => ({
-          index: i,
-          meaning: p(r.answers[`e${i}_meaning`]?.noul),
-          voice: p(r.answers[`e${i}_voice`]?.noul),
-        })),
-      });
+      const out = await checkEdits(raw, askSnap);
+      if (!out.ok) console.warn("[orchestrator] snap_check: обе проверяющие модели не ответили");
+      return json(200, out.ok ? out : { ok: false, error: "Проверка недоступна" });
     }
 
     if (body.action === "consolidate") {
