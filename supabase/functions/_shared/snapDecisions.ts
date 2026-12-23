@@ -55,6 +55,14 @@ export interface AskSnapParams {
   model?: string;
 }
 
+/** Jev: без хранения и без сбора данных у поставщика. У Snap такого маршрута нет (404), ему не передаём. */
+export const JEV_PROVIDER = { zdr: true, data_collection: "deny" } as const;
+
+/** Тело запроса к Decisions API: provider добавляется только для Jev. */
+export function buildDecisionsBody(model: string, state: string, questions: Record<string, SnapQuestion>) {
+  return model === JEV_MODEL ? { model, state, questions, provider: JEV_PROVIDER } : { model, state, questions };
+}
+
 export async function askSnap({ state, questions, timeoutMs = 30_000, model = SNAP_MODEL }: AskSnapParams): Promise<SnapResult> {
   const key = Deno.env.get("OPENROUTER_API_KEY");
   if (!key) return { ok: false, status: 0, error: "OPENROUTER_API_KEY is not set" };
@@ -71,7 +79,7 @@ export async function askSnap({ state, questions, timeoutMs = 30_000, model = SN
     const resp = await fetch(SNAP_URL, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model, state, questions }),
+      body: JSON.stringify(buildDecisionsBody(model, state, questions)),
       signal: ctrl.signal,
     });
     const text = await resp.text();

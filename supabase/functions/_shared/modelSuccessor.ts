@@ -43,6 +43,8 @@ const TIER_SET = new Set(TIER_WORDS);
 export function gatewayOfUrl(url: string): Gateway | null {
   let u: URL;
   try { u = new URL(url); } catch { return null; }
+  // Decisions API (Snap, Jev): версии проверяющих закреплены, преемника не подставляем.
+  if (u.hostname === "openrouter.ai" && u.pathname === "/api/v1/decisions") return null;
   if (u.hostname === "openrouter.ai" && u.pathname.startsWith("/api/v1/")) return "openrouter";
   if (u.hostname === "ai.gateway.lovable.dev" && u.pathname.startsWith("/v1/")) return "lovable";
   if (u.hostname === "api.anthropic.com" && u.pathname.startsWith("/v1/messages")) return "anthropic";
