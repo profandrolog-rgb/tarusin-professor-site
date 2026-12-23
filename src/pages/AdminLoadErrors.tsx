@@ -24,7 +24,6 @@ const AdminLoadErrors = () => {
   const navigate = useNavigate();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState("");
-  const [showBots, setShowBots] = useState(false);
 
   useEffect(() => {
     if (!loading && (!user || !isAdmin)) navigate("/auth", { state: { from: "/admin/load-errors" } });
@@ -45,25 +44,25 @@ const AdminLoadErrors = () => {
       });
   }, [isAdmin]);
 
-  const { groups, last24, people, bots, bots24 } = useMemo(() => {
-    const m = new Map<string, { day: string; kind: string; asset: string; page: string; n: number }>();
-    let last24 = 0, people = 0, bots = 0, bots24 = 0;
+  const { groups, people24, people, bots, bots24 } = useMemo(() => {
+    type Group = { day: string; kind: string; asset: string; page: string; n: number; bots: number };
+    const m = new Map<string, Group>();
+    let people24 = 0, people = 0, bots = 0, bots24 = 0;
     const cutoff = Date.now() - 864e5;
     for (const r of rows ?? []) {
       const bot = isBotRow(r);
       const recent = new Date(r.created_at).getTime() >= cutoff;
-      if (bot) { bots++; if (recent) bots24++; } else people++;
-      if (bot !== showBots) continue;
-      if (recent) last24++;
+      if (bot) { bots++; if (recent) bots24++; } else { people++; if (recent) people24++; }
       const day = new Date(r.created_at).toLocaleDateString("ru-RU");
       const asset = assetName(r.asset_url);
       const key = [day, r.error_kind, asset, r.page_path].join("|");
-      const g = m.get(key) ?? { day, kind: r.error_kind, asset, page: r.page_path, n: 0 };
-      g.n++;
+      const g = m.get(key) ?? { day, kind: r.error_kind, asset, page: r.page_path, n: 0, bots: 0 };
+      if (bot) g.bots++; else g.n++;
       m.set(key, g);
     }
-    return { groups: [...m.values()].sort((a, b) => b.n - a.n), last24, people, bots, bots24 };
-  }, [rows, showBots]);
+    const groups = [...m.values()].sort((a, b) => b.n - a.n || b.bots - a.bots);
+    return { groups, people24, people, bots, bots24 };
+  }, [rows]);
 
   if (loading || !user || !isAdmin) {
     return <div className="min-h-screen flex items-center justify-center"><Loader2 className="h-8 w-8 animate-spin" /></div>;
@@ -78,25 +77,22 @@ const AdminLoadErrors = () => {
       {rows && (
         <>
           <Card className="mb-6">
-            <CardHeader><CardTitle>{showBots ? "Роботы" : "Посетители"} за последние сутки: {last24}</CardTitle></CardHeader>
+            <CardHeader><CardTitle>Посетители за последние сутки: {people24}</CardTitle></CardHeader>
             <CardContent className="text-sm text-muted-foreground space-y-2">
-              <p>За 7 дней: посетители {people}, поисковые роботы и автоматические браузеры {bots} (за сутки {bots24}).</p>
-              <p>Роботы часто бросают тяжёлые файлы, не дождавшись загрузки; для пациентов это не сбой. Записи до 24.12.2026 не размечены и считаются посетителями.</p>
-              <Button variant="outline" size="sm" onClick={() => setShowBots((v) => !v)}>
-                {showBots ? "Показать посетителей" : "Показать роботов"}
-              </Button>
+              <p>За 7 дней: посетители {people}; поисковые роботы и автоматические браузеры {bots} (за сутки {bots24}).</p>
+              <p>Роботы часто бросают тяжёлые файлы, не дождавшись загрузки; для пациентов это не сбой, поэтому они в отдельной колонке.</p>
             </CardContent>
           </Card>
           <div className="overflow-x-auto">
             <table className="w-full text-sm border">
               <thead className="bg-muted">
-                <tr><th className="p-2 text-left">День</th><th className="p-2 text-left">Тип</th><th className="p-2 text-left">Файл</th><th className="p-2 text-left">Страница</th><th className="p-2 text-right">Кол-во</th></tr>
+                <tr><th className="p-2 text-left">День</th><th className="p-2 text-left">Тип</th><th className="p-2 text-left">Файл</th><th className="p-2 text-left">Страница</th><th className="p-2 text-right">Посетители</th><th className="p-2 text-right text-muted-foreground">Роботы</th></tr>
               </thead>
               <tbody>
-                {groups.length === 0 && <tr><td colSpan={5} className="p-4 text-center text-muted-foreground">Сбоев не зафиксировано</td></tr>}
+                {groups.length === 0 && <tr><td colSpan={6} className="p-4 text-center text-muted-foreground">Сбоев не зафиксировано</td></tr>}
                 {groups.map((g) => (
                   <tr key={`${g.day}|${g.kind}|${g.asset}|${g.page}`} className="border-t">
-                    <td className="p-2">{g.day}</td><td className="p-2">{g.kind}</td><td className="p-2 font-mono">{g.asset}</td><td className="p-2 break-all">{g.page}</td><td className="p-2 text-right">{g.n}</td>
+                    <td className="p-2">{g.day}</td><td className="p-2">{g.kind}</td><td className="p-2 font-mono">{g.asset}</td><td className="p-2 break-all">{g.page}</td><td className="p-2 text-right font-semibold">{g.n || ""}</td><td className="p-2 text-right text-muted-foreground">{g.bots || ""}</td>
                   </tr>
                 ))}
               </tbody>
