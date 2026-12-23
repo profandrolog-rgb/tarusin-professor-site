@@ -35,13 +35,45 @@ export function keysForFile(relativePath) {
   return [key];
 }
 
-export function planCleanup(remote, currentKeys, hasIndexHtml, now = Date.now()) {
+// Retirement ledger: when each hashed asset stopped being part of the build.
+// An asset's own LastModified is its upload time; unchanged assets are never
+// re-uploaded, so it says nothing about when the asset left the build.
+export const RETIRED_ASSETS_KEY = '.deploy/retired-assets.json';
+export const ASSET_GRACE_MS = 3 * 24 * 60 * 60 * 1000;
+
+export function parseRetiredAssets(text) {
+  try {
+    const value = JSON.parse(text);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+    return Object.fromEntries(Object.entries(value).filter(([key, at]) =>
+      key.startsWith('assets/') && typeof at === 'string' && Number.isFinite(Date.parse(at))));
+  } catch {
+    return {};
+  }
+}
+
+/** Assets absent from this build, each with the time it was first seen absent. */
+export function updateRetiredAssets(remote, currentKeys, previous = {}, now = Date.now()) {
+  const current = new Set(currentKeys);
+  const next = {};
+  for (const key of remote.keys()) {
+    if (!key.startsWith('assets/') || current.has(key)) continue;
+    const at = Date.parse(previous[key]);
+    next[key] = new Date(Number.isFinite(at) && at <= now ? at : now).toISOString();
+  }
+  return next;
+}
+
+export function planCleanup(remote, currentKeys, hasIndexHtml, now = Date.now(), retired = {}) {
   const current = new Set(currentKeys);
   if (!hasIndexHtml || current.size === 0 || !current.has('index.html')) return [];
-  const cutoff = now - 3 * 24 * 60 * 60 * 1000;
+  const cutoff = now - ASSET_GRACE_MS;
   return [...remote.entries()].filter(([key, object]) => {
-    if (current.has(key)) return false;
-    return !key.startsWith('assets/') || Date.parse(object.lastModified) < cutoff;
+    if (current.has(key) || key === RETIRED_ASSETS_KEY) return false;
+    if (!key.startsWith('assets/')) return true;
+    // Keep an asset for three days after it left the build (open tabs, cached HTML).
+    const retiredAt = Date.parse(retired[key]);
+    return Number.isFinite(retiredAt) && retiredAt < cutoff && Date.parse(object.lastModified) < cutoff;
   }).map(([key]) => key);
 }
 

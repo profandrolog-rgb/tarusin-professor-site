@@ -63,6 +63,19 @@ export function parseBrowser(ua: string): string | null {
   return null;
 }
 
+/**
+ * Поисковые роботы и автоматические браузеры бросают тяжёлые файлы на полпути,
+ * и это попадает в отчёт как «сбой». Метка в поле browser отделяет их от людей
+ * («bot:Googlebot Chrome 158»); тот же список — в bootWatchdog.ts.
+ */
+export const BOT_UA_RE = /(Googlebot|Google-InspectionTool|AdsBot-Google|Mediapartners-Google|bingbot|BingPreview|YandexBot|YandexRenderResourcesBot|YandexMobileBot|Yandex[A-Za-z]*Bot|DuckDuckBot|Baiduspider|Applebot|PetalBot|SemrushBot|AhrefsBot|MJ12bot|DotBot|Bytespider|GPTBot|ClaudeBot|PerplexityBot|facebookexternalhit|HeadlessChrome|Lighthouse|PTST|bot\/|crawler|spider)/i;
+
+export function botLabel(ua: string, webdriver: boolean): string | null {
+  const m = ua.match(BOT_UA_RE);
+  if (m) return m[1];
+  return webdriver ? "webdriver" : null;
+}
+
 function extractAssetFromMessage(msg: string): string | null {
   const m = msg.match(/https?:\/\/[^\s'")]+|\/assets\/[^\s'")]+/);
   return m ? stripUrl(m[0]) : null;
@@ -78,6 +91,12 @@ function isSignedIn(): boolean {
   return false;
 }
 
+export function browserField(ua: string, webdriver: boolean): string | null {
+  const name = parseBrowser(ua);
+  const bot = botLabel(ua, webdriver);
+  return bot ? cut(`bot:${bot}${name ? " " + name : ""}`, 120) : name;
+}
+
 export function buildRecord(kind: LoadErrorKind, assetUrl: string | null, message: string | null): LoadErrorRecord {
   const nav = typeof navigator !== "undefined" ? (navigator as Navigator & { connection?: { effectiveType?: string } }) : undefined;
   let tz: string | null = null;
@@ -87,7 +106,7 @@ export function buildRecord(kind: LoadErrorKind, assetUrl: string | null, messag
     asset_url: stripUrl(assetUrl),
     error_kind: kind,
     message: cut(message, 300),
-    browser: nav ? parseBrowser(nav.userAgent || "") : null,
+    browser: nav ? browserField(nav.userAgent || "", nav.webdriver === true) : null,
     effective_type: cut(nav?.connection?.effectiveType ?? null, 20),
     time_zone: cut(tz, 64),
     is_signed_in: isSignedIn(),

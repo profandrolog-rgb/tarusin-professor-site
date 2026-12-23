@@ -1,6 +1,9 @@
 import { readdir, readFile, realpath, stat, appendFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { contentType, cacheControl, keysForFile, planCleanup, parseListObjectsXml } from './syncBucketLib.mjs';
+import {
+  contentType, cacheControl, keysForFile, planCleanup, parseListObjectsXml,
+  RETIRED_ASSETS_KEY, parseRetiredAssets, updateRetiredAssets,
+} from './syncBucketLib.mjs';
 
 const md5 = bytes => createHash('md5').update(bytes).digest('hex');
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -133,7 +136,18 @@ async function main() {
     }
   }
   await verify();
-  const cleanup = planCleanup(remote, current.keys(), true);
+  // Record when assets left the build before deleting anything; a missing or
+  // unreadable ledger restarts every grace period instead of deleting early.
+  const now = Date.now();
+  const previousRetired = remote.has(RETIRED_ASSETS_KEY)
+    ? parseRetiredAssets(new TextDecoder().decode(await request('GET', RETIRED_ASSETS_KEY, { headers: { 'Cache-Control': 'no-cache' } })))
+    : {};
+  const retired = updateRetiredAssets(remote, current.keys(), previousRetired, now);
+  const cleanup = planCleanup(remote, current.keys(), true, now, retired);
+  for (const key of cleanup) delete retired[key];
+  await request('PUT', RETIRED_ASSETS_KEY, { body: JSON.stringify(retired), headers: {
+    'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache',
+  } });
   await parallel(cleanup, async key => { await request('DELETE', key); deleted++; });
   await verify();
   const summary = `Bucket ${bucket}: uploaded ${uploaded}, skipped ${skipped}, deleted ${deleted}, uploaded bytes ${bytes}; index.html MD5 verified.`;
