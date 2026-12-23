@@ -10,6 +10,9 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 // автозамена снятых моделей на старшие
 import "../_shared/modelSuccessor.ts";
 import { requireRole } from "../_shared/requireRole.ts";
+import { askSnap } from "../_shared/snapDecisions.ts";
+import { attemptsForModel, isSubquadratic, maxTokensForModel, snapAllowed } from "./modelPlan.ts";
+import { buildSnapCheck, summarizeSnapAnswers } from "./snapCheck.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -21,24 +24,6 @@ const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 const DEFAULT_MODEL = "google/gemini-3-flash-preview";
 const SIGNED_URL_TTL = 60 * 60; // 1 hour
 const MAX_FILES = 50;
-
-const FALLBACK_MODELS = [
-  "google/gemini-3.8-flash",
-  "anthropic/claude-sonnet-5.5",
-  "openai/gpt-6-luna",
-  "google/gemini-3-flash-preview",
-];
-
-const MODEL_FALLBACKS: Record<string, string[]> = {
-  "anthropic/claude-sonnet-5.5": ["google/gemini-3.8-flash", "openai/gpt-6-luna"],
-  "anthropic/claude-sonnet-4.6": ["anthropic/claude-sonnet-5.5", "google/gemini-3.8-flash"],
-  "anthropic/claude-sonnet-4.5": ["anthropic/claude-sonnet-5.5", "google/gemini-3.8-flash"],
-  "google/gemini-2.5-pro": ["google/gemini-4-hydrogen", "google/gemini-3.8-flash"],
-  "google/gemini-3.1-pro-preview": ["google/gemini-4-hydrogen", "google/gemini-3.8-flash"],
-};
-
-const unique = (items: string[]) => items.filter((item, index, arr) => Boolean(item) && arr.indexOf(item) === index);
-const attemptsForModel = (model: string) => unique([model, ...(MODEL_FALLBACKS[model] ?? []), ...FALLBACK_MODELS]).slice(0, 5);
 
 type FileRef = { path: string; name: string; ext: string };
 
@@ -174,7 +159,10 @@ async function fetchSubbatchAnalysisAttempt(
   refs: FileRef[],
   subbatchIndex: number,
   totalSubbatches: number,
+  deidentified: boolean,
 ): Promise<{ content: string; per_file_errors: { file: string; error: string }[] }> {
+  // Savant хранит запросы: без отметки врача «обезличено» вызов запрещён.
+  if (isSubquadratic(model) && !deidentified) throw new Error("Savant доступен только для обезличенных документов");
   const contentBlocks: any[] = [
     {
       type: "text",
@@ -240,7 +228,7 @@ async function fetchSubbatchAnalysisAttempt(
       },
       { role: "user", content: contentBlocks },
     ],
-    max_tokens: 16000,
+    max_tokens: maxTokensForModel(model),
   };
   if (isVenice) payload.venice_parameters = { include_venice_system_prompt: false };
 
@@ -279,11 +267,12 @@ async function fetchSubbatchAnalysis(
   refs: FileRef[],
   subbatchIndex: number,
   totalSubbatches: number,
+  deidentified: boolean,
 ): Promise<{ content: string; per_file_errors: { file: string; error: string }[]; used_model: string }> {
   let last = "unknown error";
-  for (const attempt of attemptsForModel(model)) {
+  for (const attempt of attemptsForModel(model, deidentified)) {
     try {
-      const result = await fetchSubbatchAnalysisAttempt(apiKey, supabase, attempt, task, refs, subbatchIndex, totalSubbatches);
+      const result = await fetchSubbatchAnalysisAttempt(apiKey, supabase, attempt, task, refs, subbatchIndex, totalSubbatches, deidentified);
       return { ...result, used_model: attempt };
     } catch (e: any) {
       last = e?.message || String(e);
@@ -293,7 +282,7 @@ async function fetchSubbatchAnalysis(
   throw new Error(last);
 }
 
-async function processSubbatch(batchId: string, subbatchIndex: number) {
+async function processSubbatch(batchId: string, subbatchIndex: number, deidentified: boolean) {
   const supabase = admin();
   const apiKey = Deno.env.get("OPENROUTER_API_KEY");
   if (!apiKey) {
@@ -342,7 +331,7 @@ async function processSubbatch(batchId: string, subbatchIndex: number) {
   if (subbatchIndex >= subbatches.length) {
     await logEvent(supabase, batchId, { stage: "chain_to_final", reason: "subbatchIndex out of range" });
     // @ts-ignore EdgeRuntime in Supabase
-    EdgeRuntime.waitUntil(selfInvoke({ batchId, phase: "final" }));
+    EdgeRuntime.waitUntil(selfInvoke({ batchId, phase: "final", deidentified }));
     return;
   }
 
@@ -359,8 +348,14 @@ async function processSubbatch(batchId: string, subbatchIndex: number) {
       return { path, name, ext };
     });
     try {
-      await logEvent(supabase, batchId, { stage: "openrouter_call", subbatch_index: subbatchIndex, files: refs.length, model });
-      const { content, per_file_errors, used_model } = await fetchSubbatchAnalysis(apiKey, supabase, model, task, refs, subbatchIndex, subbatches.length);
+      if (isSubquadratic(model) && !deidentified) {
+        await logEvent(supabase, batchId, { stage: "savant_blocked", subbatch_index: subbatchIndex, reason: "нет отметки «обезличено»" });
+      }
+      await logEvent(supabase, batchId, {
+        stage: "openrouter_call", subbatch_index: subbatchIndex, files: refs.length, model,
+        ...(isSubquadratic(model) ? { attempts: attemptsForModel(model, deidentified) } : {}),
+      });
+      const { content, per_file_errors, used_model } = await fetchSubbatchAnalysis(apiKey, supabase, model, task, refs, subbatchIndex, subbatches.length, deidentified);
       await logEvent(supabase, batchId, {
         stage: "subbatch_done", subbatch_index: subbatchIndex,
         content_chars: content.length, per_file_errors: per_file_errors.length, used_model,
@@ -381,14 +376,44 @@ async function processSubbatch(batchId: string, subbatchIndex: number) {
 
   const next = subbatchIndex + 1;
   const nextBody = next < subbatches.length
-    ? { batchId, subbatchIndex: next, phase: "subbatch" as const }
-    : { batchId, phase: "final" as const };
+    ? { batchId, subbatchIndex: next, phase: "subbatch" as const, deidentified }
+    : { batchId, phase: "final" as const, deidentified };
   await logEvent(supabase, batchId, { stage: "chain_next", next });
   // @ts-ignore EdgeRuntime in Supabase
   EdgeRuntime.waitUntil(selfInvoke(nextBody));
 }
 
-async function processFinal(batchId: string) {
+// Проверка Snap: только для обезличенных пакетов, не дольше 20 секунд,
+// сбой никогда не мешает завершению. Результат — одна запись журнала.
+async function runSnapCheck(
+  supabase: ReturnType<typeof admin>,
+  batchId: string,
+  partial: any[],
+  finalText: string,
+) {
+  try {
+    const built = buildSnapCheck(partial, finalText);
+    if (built.tooLarge) {
+      await logEvent(supabase, batchId, {
+        stage: "snap_check", ok: false, reason: "too_large",
+        message: "слишком большой объём", estimated_tokens: built.estimatedTokens,
+      });
+      return;
+    }
+    const started = Date.now();
+    const r = await askSnap({ state: built.state, questions: built.questions, timeoutMs: 20_000 });
+    const ms = Date.now() - started;
+    if (!r.ok) {
+      await logEvent(supabase, batchId, { stage: "snap_check", ok: false, reason: "error", status: r.status, message: r.error.slice(0, 300), ms });
+      return;
+    }
+    await logEvent(supabase, batchId, { stage: "snap_check", ok: true, ms, ...summarizeSnapAnswers(r.answers, partial) });
+  } catch (e) {
+    await logEvent(supabase, batchId, { stage: "snap_check", ok: false, reason: "error", message: (e as Error).message.slice(0, 300) });
+  }
+}
+
+async function processFinal(batchId: string, deidentified: boolean) {
   const supabase = admin();
   const apiKey = Deno.env.get("OPENROUTER_API_KEY")!;
   const { data: batch } = await supabase.from("analysis_batches").select("*").eq("id", batchId).single();
@@ -418,18 +443,21 @@ async function processFinal(batchId: string) {
         },
         { role: "user", content: `Задача от врача:\n${task}\n\nРазборы по подпакетам:\n\n${combined}` },
       ],
-      max_tokens: 16000,
     };
     let finalText = "";
     let usedFinalModel = model;
     let lastFinalError = "unknown error";
-    for (const attempt of attemptsForModel(model)) {
+    if (isSubquadratic(model) && !deidentified) {
+      await logEvent(supabase, batchId, { stage: "savant_blocked", phase: "final", reason: "нет отметки «обезличено»" });
+    }
+    for (const attempt of attemptsForModel(model, deidentified)) {
+      if (isSubquadratic(attempt) && !deidentified) continue;
       const isVeniceFinal = attempt.startsWith("venice/");
       const realModelFinal = isVeniceFinal ? attempt.slice("venice/".length) : attempt;
       const finalUrl = isVeniceFinal ? "https://api.venice.ai/api/v1/chat/completions" : OPENROUTER_URL;
       const finalKey = isVeniceFinal ? (Deno.env.get("VENICE_API_KEY") ?? "") : apiKey;
       if (isVeniceFinal && !finalKey) { lastFinalError = "VENICE_API_KEY missing"; continue; }
-      const payload = { ...finalPayload, model: realModelFinal } as Record<string, unknown>;
+      const payload = { ...finalPayload, model: realModelFinal, max_tokens: maxTokensForModel(attempt) } as Record<string, unknown>;
       if (isVeniceFinal) payload.venice_parameters = { include_venice_system_prompt: false };
       try {
         const finalResp = await fetch(finalUrl, {
@@ -456,6 +484,7 @@ async function processFinal(batchId: string) {
       }
     }
     if (!finalText.trim()) throw new Error(lastFinalError);
+    if (snapAllowed(deidentified)) await runSnapCheck(supabase, batchId, partial, finalText);
     await supabase.from("analysis_batches").update({
       status: "done", final_result: finalText, partial_results: partial,
     }).eq("id", batchId);
@@ -482,6 +511,8 @@ Deno.serve(async (req) => {
     const batchId: string | undefined = body.batchId;
     const phase: "subbatch" | "final" = body.phase || "subbatch";
     const subbatchIndex: number = typeof body.subbatchIndex === "number" ? body.subbatchIndex : 0;
+    // Отметка врача «документы обезличены»: только явное true, передаётся по всей цепочке.
+    const deidentified: boolean = body.deidentified === true;
     // Internal chain / cron recovery calls must present the service-role
     // key as Authorization — that proves they originated from us, not a
     // random client poking the batchId.
@@ -513,18 +544,19 @@ Deno.serve(async (req) => {
     await logEvent(admin(), batchId, {
       stage: "invoke", origin: isInternal ? "internal" : "external",
       phase, subbatch_index: subbatchIndex,
+      ...(deidentified ? { deidentified: true } : {}),
     });
 
     if (isInternal) {
-      if (phase === "final") await processFinal(batchId);
-      else await processSubbatch(batchId, subbatchIndex);
+      if (phase === "final") await processFinal(batchId, deidentified);
+      else await processSubbatch(batchId, subbatchIndex, deidentified);
       return new Response(JSON.stringify({ ok: true, batchId, phase, subbatchIndex }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
     // @ts-ignore EdgeRuntime in Supabase
-    EdgeRuntime.waitUntil(selfInvoke({ batchId, phase, subbatchIndex }));
+    EdgeRuntime.waitUntil(selfInvoke({ batchId, phase, subbatchIndex, deidentified }));
     return new Response(JSON.stringify({ ok: true, batchId, started: true, phase, subbatchIndex }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

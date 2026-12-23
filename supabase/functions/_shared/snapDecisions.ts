@@ -18,18 +18,22 @@ export interface SnapChoiceQuestion {
   instructions: string;
   criteria: Record<string, string>;
 }
-/** "score" — 2–10 упорядоченных уровней; ответ score, probabilities, confidence. */
+/**
+ * "score" — criteria: массив из 2–10 упорядоченных уровней (от низшего к высшему).
+ * Ответ: score (ожидаемый уровень, 0 — первый), legend, probabilities по индексам, confidence.
+ */
 export interface SnapScoreQuestion {
   type: "score";
   instructions: string;
-  criteria?: unknown;
+  criteria: string[];
 }
 export type SnapQuestion = SnapNoulQuestion | SnapChoiceQuestion | SnapScoreQuestion;
 
 export interface SnapAnswer {
   noul?: number;
   choice?: string;
-  score?: number | string;
+  score?: number;
+  legend?: Record<string, string>;
   probabilities?: Record<string, number>;
   confidence?: number;
   [key: string]: unknown;

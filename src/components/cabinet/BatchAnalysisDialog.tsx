@@ -8,6 +8,8 @@ import { Loader2, Upload, X, FileText, FileArchive, Image as ImageIcon, AlertCir
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { reportLoadError } from "@/lib/reportLoadError";
+import { Checkbox } from "@/components/ui/checkbox";
+import { batchLaunch, lastSnapCheck, type BatchModelChoice } from "@/lib/cabinet/batchSavant";
 
 const BUCKET = "chat-attachments";
 const MAX_FILES = 50;
@@ -60,8 +62,13 @@ export function BatchAnalysisDialog({ open, onOpenChange, userId, conversationId
   const [phase, setPhase] = useState<"select" | "uploading" | "analyzing" | "done" | "error">("select");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const resultDeliveredRef = useRef(false);
+  // Отметка врача и выбор модели действуют на один пакет и сбрасываются для следующего.
+  const [deidentified, setDeidentified] = useState(false);
+  const [modelChoice, setModelChoice] = useState<BatchModelChoice>("default");
 
   const reset = () => {
+    setDeidentified(false);
+    setModelChoice("default");
     setPending([]);
     setActiveBatch(null);
     setPhase("select");
@@ -133,6 +140,21 @@ export function BatchAnalysisDialog({ open, onOpenChange, userId, conversationId
     return () => { cancelled = true; };
   }, [open, userId]);
 
+  // Запись «Проверка Snap» лежит в журнале пакета: дочитываем его один раз после завершения,
+  // потому что событие об окончании может прийти без журнала.
+  useEffect(() => {
+    if (phase !== "done" || !activeBatch?.id) return;
+    const id = activeBatch.id;
+    let cancelled = false;
+    (async () => {
+      const { data } = await supabase.from("analysis_batches").select("chain_log").eq("id", id).maybeSingle();
+      const log = (data as { chain_log?: ChainLogEntry[] | null } | null)?.chain_log;
+      if (cancelled || !Array.isArray(log)) return;
+      setActiveBatch((prev) => (prev && prev.id === id ? { ...prev, chain_log: log } : prev));
+    })();
+    return () => { cancelled = true; };
+  }, [phase, activeBatch?.id]);
+
   // Deliver final result once
   useEffect(() => {
     if (phase === "done" && activeBatch?.final_result && !resultDeliveredRef.current) {
@@ -174,6 +196,7 @@ export function BatchAnalysisDialog({ open, onOpenChange, userId, conversationId
     if (!task.trim()) { toast.error("Опишите задачу для анализа"); return; }
     setUploading(true);
     setPhase("uploading");
+    const launch = batchLaunch(modelChoice, deidentified);
 
     // 1. Insert analysis_batches row to get batchId for storage path
     // Сетевые обрывы (AbortError / Failed to fetch) — повторяем до 3 попыток.
@@ -189,6 +212,7 @@ export function BatchAnalysisDialog({ open, onOpenChange, userId, conversationId
           subbatch_size: subbatchSize,
           file_paths: [],
           total_files: 0,
+          ...launch.insert,
         })
         .select("*")
         .single();
@@ -270,9 +294,12 @@ export function BatchAnalysisDialog({ open, onOpenChange, userId, conversationId
     fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/analyze-documents-batch`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${sess.session?.access_token ?? ""}` },
-      body: JSON.stringify({ batchId }),
+      body: JSON.stringify({ batchId, ...launch.body }),
     }).catch((e) => toast.error("Не удалось запустить анализ: " + e.message));
-  }, [pending, task, subbatchSize, userId, conversationId]);
+  }, [pending, task, subbatchSize, userId, conversationId, modelChoice, deidentified]);
+
+  const snap = lastSnapCheck(activeBatch?.chain_log);
+  const yesNo = (v: number | null | undefined) => (typeof v !== "number" ? "нет ответа" : v >= 0.5 ? "да" : "нет");
 
   const progressPct = activeBatch
     ? activeBatch.status === "done" ? 100
@@ -286,7 +313,9 @@ export function BatchAnalysisDialog({ open, onOpenChange, userId, conversationId
           <DialogTitle>Пакетный анализ документов</DialogTitle>
           <DialogDescription>
             Загрузите PDF / Word / Excel / CSV / текст / изображения / ZIP с медицинскими документами (макс. {MAX_FILES} файлов, до {MAX_TOTAL_MB} МБ суммарно).
-            Файлы анализирует Claude Sonnet 4.5 подпакетами по {subbatchSize} штук с финальной сводкой.
+            {modelChoice === "savant" && deidentified
+              ? "Файлы анализирует SubQ Savant 1.5 (при отказе — запасные модели)"
+              : "Файлы анализирует модель по умолчанию (при отказе — запасные модели)"} подпакетами по {subbatchSize} штук с финальной сводкой.
           </DialogDescription>
         </DialogHeader>
 
@@ -302,6 +331,37 @@ export function BatchAnalysisDialog({ open, onOpenChange, userId, conversationId
                 onChange={(e) => setSubbatchSize(Math.max(1, Math.min(15, Number(e.target.value) || 7)))}
                 className="w-20" />
               <span className="text-xs text-muted-foreground">файлов за один запрос к модели</span>
+            </div>
+            <div className="rounded-md border border-border p-3 space-y-3">
+              <div>
+                <label className="flex items-start gap-2 text-sm cursor-pointer">
+                  <Checkbox
+                    className="mt-0.5"
+                    checked={deidentified}
+                    onCheckedChange={(v) => {
+                      const on = v === true;
+                      setDeidentified(on);
+                      if (!on) setModelChoice("default");
+                    }}
+                  />
+                  <span>Документы обезличены: нет ФИО, дат рождения, адресов, номеров карт — ни в тексте, ни в именах файлов</span>
+                </label>
+                <p className="text-xs text-muted-foreground mt-1 ml-6">
+                  Savant и Snap хранят запросы до 60 дней, поэтому доступны только для обезличенных документов
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <label className="text-sm" htmlFor="batch-model">Модель:</label>
+                <select
+                  id="batch-model"
+                  className="h-9 px-3 rounded-md border border-input bg-background text-sm"
+                  value={modelChoice}
+                  onChange={(e) => setModelChoice(e.target.value === "savant" && deidentified ? "savant" : "default")}
+                >
+                  <option value="default">Как сейчас</option>
+                  <option value="savant" disabled={!deidentified}>SubQ Savant 1.5</option>
+                </select>
+              </div>
             </div>
             <div
               className="border-2 border-dashed border-border rounded-lg p-6 text-center cursor-pointer hover:bg-accent/50 transition-colors"
@@ -393,6 +453,27 @@ export function BatchAnalysisDialog({ open, onOpenChange, userId, conversationId
                     <span>Подпакет {i + 1} ({p.files.length} файлов): {p.error ? friendlyError(p.error) : "готово"}</span>
                   </div>
                 ))}
+              </div>
+            )}
+            {phase === "done" && snap && (
+              <div className="border border-border rounded px-3 py-2 text-sm space-y-1" data-testid="snap-check-block">
+                <div className="font-medium">Проверка Snap</div>
+                <div className="text-xs text-muted-foreground">Сверяет сводку с разборами, а не с исходными документами</div>
+                {snap.ok ? (
+                  <>
+                    {(snap.subbatches ?? []).map((sb, i) => (
+                      <div key={i}>
+                        Подпакет {(sb.subbatch_index ?? i) + 1}: срочность — {sb.urgency_label ?? "нет ответа"}; нечитаемые файлы — {yesNo(sb.unreadable)}
+                      </div>
+                    ))}
+                    <div>В сводке есть значения или факты, которых нет в разборах: {yesNo(snap.summary_unsupported)}</div>
+                    <div>В сводке пропущены существенные отклонения из разборов: {yesNo(snap.summary_missed)}</div>
+                  </>
+                ) : (
+                  <div className="text-muted-foreground">
+                    {snap.reason === "too_large" ? "Проверка не выполнена: слишком большой объём" : "Проверка Snap недоступна"}
+                  </div>
+                )}
               </div>
             )}
             {activeBatch?.chain_log && activeBatch.chain_log.length > 0 && (

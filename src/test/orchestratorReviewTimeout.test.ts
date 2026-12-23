@@ -89,4 +89,43 @@ describe("article review provider deadline", () => {
     await expect(result).resolves.toBe("article result");
     expect(provider).toHaveBeenCalledTimes(2);
   });
+  describe("SubQ Savant (subquadratic/*)", () => {
+    const SAVANT = "subquadratic/subq-savant-1.5";
+    const ok = (message: Record<string, unknown>) =>
+      new Response(JSON.stringify({ choices: [{ finish_reason: "stop", message }] }), { status: 200 });
+
+    it("review waits 120 seconds, not 60, and does not retry", async () => {
+      vi.useFakeTimers();
+      const provider = vi.fn<typeof fetch>((_url, init) => new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
+      }));
+      const { call, metrics } = load(provider);
+      const assertion = expect(call(SAVANT)).rejects.toThrow("timeout after 120s");
+      await vi.advanceTimersByTimeAsync(119_999);
+      expect(metrics).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await assertion;
+      expect(provider).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends max_tokens 24000 and no temperature; other models keep theirs", async () => {
+      const provider = vi.fn<typeof fetch>(async () => ok({ content: "{}" }));
+      const { call } = load(provider);
+      await call(SAVANT);
+      await call("tencent/hy3");
+      const savant = JSON.parse(String(provider.mock.calls[0][1]?.body));
+      const other = JSON.parse(String(provider.mock.calls[1][1]?.body));
+      expect(savant.max_tokens).toBe(24_000);
+      expect("temperature" in savant).toBe(false);
+      expect(other.max_tokens).toBe(16_000);
+      expect(other.temperature).toBe(0.2);
+    });
+
+    it("empty content is an error, the encrypted reasoning string is never returned", async () => {
+      const provider = vi.fn<typeof fetch>(async () => ok({ content: "", reasoning: "rt1.1.ENCRYPTED" }));
+      await expect(load(provider).call(SAVANT)).rejects.toThrow("пустой ответ");
+      const legacy = vi.fn<typeof fetch>(async () => ok({ content: "", reasoning: "plain reasoning" }));
+      await expect(load(legacy).call("tencent/hy3")).resolves.toBe("plain reasoning");
+    });
+  });
 });

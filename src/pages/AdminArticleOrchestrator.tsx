@@ -82,6 +82,10 @@ const PANEL_KEYS: { key: string; default: boolean }[] = [
   { key: "mimo-v25-pro", default: true },
   { key: "mistral-large", default: false },
 ];
+// Рецензент только этой страницы: в общий список моделей кабинета не входит
+// (поставщик хранит запросы), в арбитры и переписчики не добавляется.
+const SAVANT_REVIEWER = { id: "subquadratic/subq-savant-1.5", label: "SubQ Savant 1.5", default: false };
+type SnapFlags = { meaning: number | null; voice: number | null };
 const ARBITER_KEYS = ["claude-opus", "gpt5", "gpt56-terra-pro", "gemini-pro", "nemotron-3-ultra"];
 const REWRITER_KEYS = ["claude-opus", "claude-sonnet", "gpt5", "gpt56-terra-pro", "grok-fast"];
 
@@ -119,11 +123,13 @@ export default function AdminArticleOrchestrator() {
     [liveModelsById, veniceModelsById],
   );
   const PANEL = useMemo(
-    () =>
-      PANEL_KEYS.map(({ key, default: def }) => {
+    () => [
+      ...PANEL_KEYS.map(({ key, default: def }) => {
         const r = resolvedModels.find((m) => m.key === key);
         return { id: r?.id ?? key, label: r?.label ?? key, default: def };
       }),
+      SAVANT_REVIEWER,
+    ],
     [resolvedModels],
   );
   const ARBITERS = useMemo(
@@ -243,6 +249,12 @@ export default function AdminArticleOrchestrator() {
 
   const [consolidated, setConsolidated] = useState<{ summary: string; edits: EditItem[] } | null>(null);
   const [consolidating, setConsolidating] = useState(false);
+  // Проверка правок арбитра моделью Snap: относится только к текущей консолидации.
+  const [snapCheck, setSnapCheck] = useState<{ status: "running" | "done" | "failed"; results: Record<number, SnapFlags> } | null>(null);
+  const snapRunRef = useRef(0);
+  useEffect(() => {
+    if (!consolidated) { snapRunRef.current++; setSnapCheck(null); }
+  }, [consolidated]);
 
   const [accepted, setAccepted] = useState<Set<number>>(new Set());
   // Прямой приём правок из мнения каждой модели (ключ: `${model}::${index}`)
@@ -925,6 +937,35 @@ export default function AdminArticleOrchestrator() {
     }
   }
 
+  // Запускается сам после консолидации, отдельно от неё: работу не блокирует,
+  // выбор правок не меняет, при сбое оставляет одну неприметную строку.
+  async function runSnapCheck(edits: EditItem[]) {
+    const run = ++snapRunRef.current;
+    if (!edits.length) { setSnapCheck(null); return; }
+    setSnapCheck({ status: "running", results: {} });
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const resp = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/orchestrate-article`, {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${session?.access_token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "snap_check",
+          edits: edits.slice(0, 80).map((e) => ({ original: e.original || "", suggested: e.suggested || "", category: e.category || "" })),
+        }),
+      });
+      const j = await resp.json().catch(() => null);
+      if (run !== snapRunRef.current) return;
+      if (!resp.ok || !j?.ok || !Array.isArray(j.results)) { setSnapCheck({ status: "failed", results: {} }); return; }
+      const results: Record<number, SnapFlags> = {};
+      for (const r of j.results) {
+        if (typeof r?.index === "number") results[r.index] = { meaning: r.meaning ?? null, voice: r.voice ?? null };
+      }
+      setSnapCheck({ status: "done", results });
+    } catch {
+      if (run === snapRunRef.current) setSnapCheck({ status: "failed", results: {} });
+    }
+  }
+
   async function runConsolidation(opts?: { silentIfEmpty?: boolean }) {
     const src = reviewsRef.current.length ? reviewsRef.current : reviews;
     const valid = src.filter((r) => !r.error && (r.edits.length || r.free_review));
@@ -933,6 +974,8 @@ export default function AdminArticleOrchestrator() {
       return;
     }
     setConsolidating(true);
+    snapRunRef.current++;
+    setSnapCheck(null);
     try {
       const { data: { session } } = await supabase.auth.getSession();
       const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/orchestrate-article`;
@@ -961,6 +1004,7 @@ export default function AdminArticleOrchestrator() {
         if ((e.status === "consensus" || e.status === "majority") && e.severity !== "low") auto.add(i);
       });
       setAccepted(auto);
+      void runSnapCheck(cons.edits);
       playChimes(3); // три колокольчика — арбитр закончил работу
     } catch (e: any) {
       toast({ title: "Ошибка консолидации", description: e?.message || String(e), variant: "destructive" });
@@ -1524,7 +1568,12 @@ export default function AdminArticleOrchestrator() {
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <div className="text-sm font-semibold">Правки ({consolidated.edits.length}). Принято: {acceptedCount}</div>
+                <div className="text-sm font-semibold">
+                  Правки ({consolidated.edits.length}). Принято: {acceptedCount}
+                  {snapCheck?.status === "failed" && (
+                    <span className="ml-2 text-[11px] font-normal text-muted-foreground" data-testid="snap-unavailable">Проверка Snap недоступна</span>
+                  )}
+                </div>
                 <div className="flex gap-2">
                   <Button size="sm" variant="outline" onClick={() => setAccepted(new Set(consolidated.edits.map((_, i) => i)))}>
                     Все
@@ -1580,6 +1629,13 @@ export default function AdminArticleOrchestrator() {
                           <Badge variant="outline">{e.category}</Badge>
                           {e.severity && <Badge variant="outline" className={SEVERITY_COLOR[e.severity] || ""}>{e.severity}</Badge>}
                           {e.status && <Badge variant="secondary">{STATUS_LABEL[e.status] || e.status}</Badge>}
+                          {/* Snap оценивал исходный текст правки: после ручной правки бейджи скрыты */}
+                          {!editedSuggested.has(key) && (snapCheck?.results[i]?.meaning ?? 0) >= 0.5 && (
+                            <Badge variant="outline" className="bg-amber-500/10 border-amber-500/40 text-amber-700 dark:text-amber-400">Snap: меняет мед. смысл</Badge>
+                          )}
+                          {!editedSuggested.has(key) && (snapCheck?.results[i]?.voice ?? 0) >= 0.5 && (
+                            <Badge variant="outline" className="bg-amber-500/10 border-amber-500/40 text-amber-700 dark:text-amber-400">Snap: теряется ваш голос</Badge>
+                          )}
                           {e.supporting_models?.length ? (
                             <span className="text-[10px] text-muted-foreground">
                               {e.supporting_models.map((m) => m.split("/")[1] || m).join(", ")}

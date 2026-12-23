@@ -17,6 +17,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { voicePromptBlock, type VoiceMode } from "../_shared/voicePrompts.ts";
 // автозамена снятых моделей на старшие
 import "../_shared/modelSuccessor.ts";
+import { askSnap, type SnapQuestion } from "../_shared/snapDecisions.ts";
 
 // Блок защиты меток источников [M#] и галерей [[GALLERY: ...]] — прикладывается только
 // для консилиума научных обзоров, где эти метки обязаны сохраниться.
@@ -301,7 +302,10 @@ function callModelOnce(
   if (/^x-ai\/grok-4\.5/i.test(realModel)) realModel = "x-ai/grok-4.3";
   const key = isVenice ? veniceKey : openrouterKey;
   if (!key) throw new Error(isVenice ? "VENICE_API_KEY missing" : "OPENROUTER_API_KEY missing");
-  const payload: Record<string, unknown> = { model: realModel, messages, temperature };
+  const subq = !isVenice && isSubquadratic(realModel);
+  const payload: Record<string, unknown> = subq
+    ? { model: realModel, messages }
+    : { model: realModel, messages, temperature };
   if (opts.maxTokens) payload.max_tokens = opts.maxTokens;
   if (!isVenice) {
     const skipReasoning = /^(google\/gemini-.*-pro|deepseek\/|xiaomi\/|x-ai\/grok-4|sakana\/|qwen\/)/.test(realModel);
@@ -355,6 +359,10 @@ function callModelOnce(
     if (Array.isArray(content)) {
       content = content.map((p: any) => p?.text ?? "").join("").trim();
     }
+    // У Savant в reasoning лежит зашифрованная строка — её нельзя выдавать за ответ.
+    if (subq && (typeof content !== "string" || !content.trim())) {
+      throw new Error(`пустой ответ (finish_reason=${finish})`);
+    }
     if ((typeof content !== "string" || !content.trim()) && typeof msg.reasoning === "string") {
       content = msg.reasoning;
     }
@@ -369,6 +377,11 @@ function callModelOnce(
     if (e?.name === "AbortError") throw new Error(`timeout after ${timeoutMs / 1000}s`);
     throw e;
   }).finally(() => clearTimeout(timer));
+}
+
+// Модели Subquadratic (Savant): свои лимиты, без temperature, без подстановки reasoning.
+function isSubquadratic(model: string): boolean {
+  return model.startsWith("subquadratic/");
 }
 
 // Fire-and-forget метрика попытки вызова модели.
@@ -413,12 +426,14 @@ async function callModel(
   temperature = 0.3,
   purpose: CallPurpose = "review",
 ): Promise<string> {
-  const maxTokens = maxTokensForPurpose(purpose);
+  const subq = isSubquadratic(model);
+  const maxTokens = subq ? 24_000 : maxTokensForPurpose(purpose);
   const heavyReasoning = /(gpt-5|claude-.*-opus|gemini-.*-pro|deepseek-r1|qwen.*max|grok-4)/i.test(model);
   const baseTimeout = purpose === "rewrite" ? 320_000 : purpose === "consolidate" ? 280_000 : 200_000;
   // Ревью: максимум 60 секунд на модель, без повторов при отказе провайдера.
   // Арбитраж и переписывание сохраняют прежние лимиты для длинных статей.
-  const timeoutMs = purpose === "review" ? 60_000 : baseTimeout + (heavyReasoning ? 60_000 : 0);
+  // Savant отвечает дольше: для него лимит ревью 120 секунд.
+  const timeoutMs = purpose === "review" ? (subq ? 120_000 : 60_000) : baseTimeout + (heavyReasoning ? 60_000 : 0);
   const fastTimeout = Math.min(timeoutMs, 180_000);
   const attempts: Array<{ useReasoning: boolean; useJsonObject: boolean; useThroughput: boolean; maxTokens?: number; timeoutMs?: number }> = purpose === "review" ? [
     { useReasoning: !isQwenMax(model), useJsonObject: true, useThroughput: true, maxTokens: isQwenMax(model) ? Math.min(maxTokens, 10_000) : maxTokens, timeoutMs },
@@ -832,6 +847,52 @@ Deno.serve(async (req) => {
           "Connection": "keep-alive",
           "X-Accel-Buffering": "no",
         },
+      });
+    }
+
+    if (body.action === "snap_check") {
+      // Быстрая проверка правок арбитра моделью Snap: по два вопроса «да/нет» на правку.
+      const json = (status: number, data: unknown) => new Response(JSON.stringify(data), {
+        status, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+      const raw = body.edits;
+      if (!Array.isArray(raw) || raw.length === 0 || raw.length > 80) {
+        return json(400, { ok: false, error: "edits: от 1 до 80 правок" });
+      }
+      const clip = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
+      const edits = raw.map((e: any) => ({
+        original: clip(e?.original, 6000),
+        suggested: clip(e?.suggested, 6000),
+        category: clip(e?.category, 80),
+      }));
+      const state = "Правки к медицинской статье. Автор — врач, пишет от первого лица.\n\n" +
+        edits.map((e, i) =>
+          `Правка ${i + 1}${e.category ? ` (${e.category})` : ""}.\nДо: «${e.original}»\nПосле: «${e.suggested}»`
+        ).join("\n\n");
+      const questions: Record<string, SnapQuestion> = {};
+      edits.forEach((_e, i) => {
+        questions[`e${i}_meaning`] = {
+          type: "noul",
+          instructions: `Меняет ли правка ${i + 1} медицинский смысл текста: дозы, сроки, сторону, показания, цифры или диагноз?`,
+        };
+        questions[`e${i}_voice`] = {
+          type: "noul",
+          instructions: `Убирает ли правка ${i + 1} авторский голос от первого лица (было «я», «мой», «мы» — стало безлично)?`,
+        };
+      });
+      const r = await askSnap({ state, questions, timeoutMs: 30_000 });
+      if (!r.ok) {
+        console.warn("[orchestrator] snap_check failed", JSON.stringify({ status: r.status }));
+        return json(200, { ok: false, error: "Проверка Snap недоступна" });
+      }
+      const p = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+      return json(200, {
+        ok: true,
+        results: edits.map((_e, i) => ({
+          index: i,
+          meaning: p(r.answers[`e${i}_meaning`]?.noul),
+          voice: p(r.answers[`e${i}_voice`]?.noul),
+        })),
       });
     }
 
