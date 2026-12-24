@@ -3201,33 +3201,6 @@
         }
       }
     },
-    "/assets/{assetPath+}": {
-      "get": {
-        "x-yc-apigateway-integration": {
-          "type": "object_storage",
-          "bucket": "tarusin-site",
-          "object": "assets/{assetPath}",
-          "service_account_id": "aje84vs18vduk8kvcrg0"
-        },
-        "parameters": [
-          {
-            "explode": false,
-            "in": "path",
-            "name": "assetPath",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "style": "simple"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Static asset (Object Storage)"
-          }
-        }
-      }
-    },
     "/{sitePath+}": {
       "get": {
         "x-yc-apigateway-integration": {
@@ -3288,6 +3261,137 @@
         "responses": {
           "200": {
             "description": "Frontend"
+          }
+        }
+      }
+    },
+    "/assets/{assetPath+}": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "object_storage",
+          "bucket": "tarusin-site",
+          "object": "assets/{assetPath}",
+          "service_account_id": "aje84vs18vduk8kvcrg0"
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "assetPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Static asset (Object Storage)"
+          }
+        }
+      }
+    },
+    "/ytimg/{path+}": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "object_storage",
+          "bucket": "tarusin-public-previews",
+          "object": "ytimg/{path}",
+          "service_account_id": "aje84vs18vduk8kvcrg0"
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Image"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "object_storage",
+          "bucket": "tarusin-public-previews",
+          "object": "ytimg/{path}",
+          "service_account_id": "aje84vs18vduk8kvcrg0"
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Image"
+          }
+        }
+      }
+    },
+    "/unsplash/{path+}": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "object_storage",
+          "bucket": "tarusin-public-previews",
+          "object": "unsplash/{path}",
+          "service_account_id": "aje84vs18vduk8kvcrg0"
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Image"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "object_storage",
+          "bucket": "tarusin-public-previews",
+          "object": "unsplash/{path}",
+          "service_account_id": "aje84vs18vduk8kvcrg0"
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Image"
           }
         }
       }
