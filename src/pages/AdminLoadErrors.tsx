@@ -6,7 +6,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
-type Row = { created_at: string; error_kind: string; asset_url: string | null; page_path: string };
+type Row = { created_at: string; error_kind: string; asset_url: string | null; page_path: string; browser: string | null };
+
+/** Записи роботов помечены в поле browser префиксом «bot:» (с 24.12.2026). */
+export const isBotRow = (r: { browser: string | null }) => !!r.browser && r.browser.startsWith("bot:");
 
 /** Имя файла без хеша: всё до первого дефиса (Cabinet-DjcZAGtM.js → Cabinet). */
 export function assetName(url: string | null): string {
@@ -31,7 +34,7 @@ const AdminLoadErrors = () => {
     const since = new Date(Date.now() - 7 * 864e5).toISOString();
     supabase
       .from("client_load_errors")
-      .select("created_at, error_kind, asset_url, page_path")
+      .select("created_at, error_kind, asset_url, page_path, browser")
       .gte("created_at", since)
       .order("created_at", { ascending: false })
       .limit(10000)
@@ -41,20 +44,24 @@ const AdminLoadErrors = () => {
       });
   }, [isAdmin]);
 
-  const { groups, last24 } = useMemo(() => {
-    const m = new Map<string, { day: string; kind: string; asset: string; page: string; n: number }>();
-    let last24 = 0;
+  const { groups, people24, people, bots, bots24 } = useMemo(() => {
+    type Group = { day: string; kind: string; asset: string; page: string; n: number; bots: number };
+    const m = new Map<string, Group>();
+    let people24 = 0, people = 0, bots = 0, bots24 = 0;
     const cutoff = Date.now() - 864e5;
     for (const r of rows ?? []) {
-      if (new Date(r.created_at).getTime() >= cutoff) last24++;
+      const bot = isBotRow(r);
+      const recent = new Date(r.created_at).getTime() >= cutoff;
+      if (bot) { bots++; if (recent) bots24++; } else { people++; if (recent) people24++; }
       const day = new Date(r.created_at).toLocaleDateString("ru-RU");
       const asset = assetName(r.asset_url);
       const key = [day, r.error_kind, asset, r.page_path].join("|");
-      const g = m.get(key) ?? { day, kind: r.error_kind, asset, page: r.page_path, n: 0 };
-      g.n++;
+      const g = m.get(key) ?? { day, kind: r.error_kind, asset, page: r.page_path, n: 0, bots: 0 };
+      if (bot) g.bots++; else g.n++;
       m.set(key, g);
     }
-    return { groups: [...m.values()].sort((a, b) => b.n - a.n), last24 };
+    const groups = [...m.values()].sort((a, b) => b.n - a.n || b.bots - a.bots);
+    return { groups, people24, people, bots, bots24 };
   }, [rows]);
 
   if (loading || !user || !isAdmin) {
@@ -70,19 +77,22 @@ const AdminLoadErrors = () => {
       {rows && (
         <>
           <Card className="mb-6">
-            <CardHeader><CardTitle>За последние сутки: {last24}</CardTitle></CardHeader>
-            <CardContent className="text-sm text-muted-foreground">За 7 дней всего: {rows.length}</CardContent>
+            <CardHeader><CardTitle>Посетители за последние сутки: {people24}</CardTitle></CardHeader>
+            <CardContent className="text-sm text-muted-foreground space-y-2">
+              <p>За 7 дней: посетители {people}; поисковые роботы и автоматические браузеры {bots} (за сутки {bots24}).</p>
+              <p>Роботы часто бросают тяжёлые файлы, не дождавшись загрузки; для пациентов это не сбой, поэтому они в отдельной колонке.</p>
+            </CardContent>
           </Card>
           <div className="overflow-x-auto">
             <table className="w-full text-sm border">
               <thead className="bg-muted">
-                <tr><th className="p-2 text-left">День</th><th className="p-2 text-left">Тип</th><th className="p-2 text-left">Файл</th><th className="p-2 text-left">Страница</th><th className="p-2 text-right">Кол-во</th></tr>
+                <tr><th className="p-2 text-left">День</th><th className="p-2 text-left">Тип</th><th className="p-2 text-left">Файл</th><th className="p-2 text-left">Страница</th><th className="p-2 text-right">Посетители</th><th className="p-2 text-right text-muted-foreground">Роботы</th></tr>
               </thead>
               <tbody>
-                {groups.length === 0 && <tr><td colSpan={5} className="p-4 text-center text-muted-foreground">Сбоев не зафиксировано</td></tr>}
+                {groups.length === 0 && <tr><td colSpan={6} className="p-4 text-center text-muted-foreground">Сбоев не зафиксировано</td></tr>}
                 {groups.map((g) => (
                   <tr key={`${g.day}|${g.kind}|${g.asset}|${g.page}`} className="border-t">
-                    <td className="p-2">{g.day}</td><td className="p-2">{g.kind}</td><td className="p-2 font-mono">{g.asset}</td><td className="p-2 break-all">{g.page}</td><td className="p-2 text-right">{g.n}</td>
+                    <td className="p-2">{g.day}</td><td className="p-2">{g.kind}</td><td className="p-2 font-mono">{g.asset}</td><td className="p-2 break-all">{g.page}</td><td className="p-2 text-right font-semibold">{g.n || ""}</td><td className="p-2 text-right text-muted-foreground">{g.bots || ""}</td>
                   </tr>
                 ))}
               </tbody>

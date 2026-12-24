@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { contentType, cacheControl, keysForFile, planCleanup, parseListObjectsXml } from '../../scripts/deploy/syncBucketLib.mjs';
+import {
+  contentType, cacheControl, keysForFile, planCleanup, parseListObjectsXml,
+  RETIRED_ASSETS_KEY, parseRetiredAssets, updateRetiredAssets,
+} from '../../scripts/deploy/syncBucketLib.mjs';
 
 describe('bucket content types', () => {
   it.each([
@@ -48,8 +51,41 @@ describe('bucket cleanup safety', () => {
     ['index.html', { etag: 'root', lastModified: '2020-01-01T00:00:00Z' }],
   ]);
   const keys = ['index.html', 'assets/current.js'];
-  it('deletes only absent assets older than three days', () => {
-    expect(planCleanup(remote, keys, true, now).filter((key: string) => key.startsWith('assets/'))).toEqual(['assets/old.js']);
+  const day = 86400000;
+  const retired = {
+    'assets/old.js': new Date(now - 3 * day - 1).toISOString(),
+    'assets/boundary.js': new Date(now - 3 * day).toISOString(),
+    'assets/recent.js': new Date(now - 3 * day - 1).toISOString(),
+  };
+  it('deletes only assets that left the build more than three days ago', () => {
+    expect(planCleanup(remote, keys, true, now, retired).filter((key: string) => key.startsWith('assets/'))).toEqual(['assets/old.js']);
+  });
+  it('keeps an old upload that has only just left the build', () => {
+    const justRetired = { ...retired, 'assets/old.js': new Date(now - day).toISOString() };
+    expect(planCleanup(remote, keys, true, now, justRetired).filter((key: string) => key.startsWith('assets/'))).toEqual([]);
+  });
+  it('deletes no asset without a retirement record', () => {
+    expect(planCleanup(remote, keys, true, now).filter((key: string) => key.startsWith('assets/'))).toEqual([]);
+  });
+  it('never deletes the retirement ledger', () => {
+    const withLedger = new Map([...remote, [RETIRED_ASSETS_KEY, { etag: 'l', lastModified: '2020-01-01T00:00:00Z' }]]);
+    expect(planCleanup(withLedger, keys, true, now, retired)).not.toContain(RETIRED_ASSETS_KEY);
+  });
+  it('records retirement time once and forgets assets that return', () => {
+    const first = updateRetiredAssets(remote, keys, {}, now);
+    expect(first).toEqual({
+      'assets/old.js': new Date(now).toISOString(),
+      'assets/boundary.js': new Date(now).toISOString(),
+      'assets/recent.js': new Date(now).toISOString(),
+    });
+    const later = updateRetiredAssets(remote, [...keys, 'assets/recent.js'], first, now + day);
+    expect(later).toEqual({ 'assets/old.js': new Date(now).toISOString(), 'assets/boundary.js': new Date(now).toISOString() });
+  });
+  it('treats an unreadable ledger as empty', () => {
+    expect(parseRetiredAssets('not json')).toEqual({});
+    expect(parseRetiredAssets('[1]')).toEqual({});
+    expect(parseRetiredAssets('{"assets/a.js":"bad","index.html":"2026-12-01T00:00:00Z","assets/b.js":"2026-12-01T00:00:00Z"}'))
+      .toEqual({ 'assets/b.js': '2026-12-01T00:00:00Z' });
   });
   it('deletes obsolete non-assets and both page aliases immediately', () => {
     expect(planCleanup(remote, keys, true, now).filter((key: string) => !key.startsWith('assets/'))).toEqual(['old/index.html', 'old/', 'old']);

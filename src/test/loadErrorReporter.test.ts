@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { createReporter, isChunkErrorMessage, CHUNK_ERROR_PATTERNS, type LoadErrorRecord } from "@/lib/loadErrorReporter";
+import { createReporter, isChunkErrorMessage, CHUNK_ERROR_PATTERNS, browserField, BOT_UA_RE, type LoadErrorRecord } from "@/lib/loadErrorReporter";
+import { installBootWatchdog } from "@/lib/bootWatchdog";
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
@@ -55,5 +56,24 @@ describe("loadErrorReporter", () => {
     expect(send).toHaveBeenCalledTimes(1);
     await createReporter(send).flushPending();
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  describe("bot marking", () => {
+    it.each([
+      ["Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", false, "bot:Googlebot Chrome 158"],
+      ["Mozilla/5.0 (compatible; YandexBot/3.0; +http://yandex.com/bots) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0", false, "bot:YandexBot Chrome 108"],
+      ["Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36", false, "bot:HeadlessChrome Chrome 156"],
+      ["Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36", true, "bot:webdriver Chrome 156"],
+    ])("marks %s", (ua, wd, expected) => expect(browserField(ua, wd)).toBe(expected));
+
+    it.each([
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 YaBrowser/26.1.0.0 Safari/537.36",
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1",
+      "Mozilla/5.0 (Linux; Android 14; CUBOT X30) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Mobile Safari/537.36",
+    ])("keeps people unmarked: %s", (ua) => expect(browserField(ua, false)?.startsWith("bot:")).toBe(false));
+
+    it("boot watchdog uses the same bot list", () => {
+      expect(installBootWatchdog.toString()).toContain(BOT_UA_RE.source);
+    });
   });
 });

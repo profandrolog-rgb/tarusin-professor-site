@@ -24,13 +24,17 @@ export const BOOT_HOSTS = [
 
 /* eslint-disable no-var */
 export function installBootWatchdog(cfg: BootWatchdogConfig): () => void {
+  // Тот же список, что BOT_UA_RE в loadErrorReporter.ts (сверяет тест).
+  var BOT_RE = /(Googlebot|Google-InspectionTool|AdsBot-Google|Mediapartners-Google|bingbot|BingPreview|YandexBot|YandexRenderResourcesBot|YandexMobileBot|Yandex[A-Za-z]*Bot|DuckDuckBot|Baiduspider|Applebot|PetalBot|SemrushBot|AhrefsBot|MJ12bot|DotBot|Bytespider|GPTBot|ClaudeBot|PerplexityBot|facebookexternalhit|HeadlessChrome|Lighthouse|PTST|bot\/|crawler|spider)/i;
   var w = window, d = document, seen: Record<string, number> = {}, n = 0, PK = "tarusin:pending-load-errors";
   var cut = function (s: string | null | undefined, m: number) { return s ? String(s).slice(0, m) : null; };
   var strip = function (u: string) { try { var x = new URL(u, location.href); return cut(x.origin + x.pathname, 500); } catch (e) { return cut(String(u).split(/[?#]/)[0], 500); } };
   var browser = function (ua: string) {
     var r: [RegExp, string][] = [[/YaBrowser\/(\d+)/, "Yandex"], [/Edg\/(\d+)/, "Edge"], [/OPR\/(\d+)/, "Opera"], [/Firefox\/(\d+)/, "Firefox"], [/Chrome\/(\d+)/, "Chrome"], [/Version\/(\d+).*Safari/, "Safari"]];
-    for (var i = 0; i < r.length; i++) { var m = ua.match(r[i][0]); if (m) return cut(r[i][1] + " " + m[1], 120); }
-    return null;
+    var name: string | null = null;
+    for (var i = 0; i < r.length; i++) { var m = ua.match(r[i][0]); if (m) { name = r[i][1] + " " + m[1]; break; } }
+    var b = ua.match(BOT_RE), bot = b ? b[1] : (navigator.webdriver === true ? "webdriver" : null);
+    return cut(bot ? "bot:" + bot + (name ? " " + name : "") : name, 120);
   };
   var signed = function () { try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i) || ""; if (/^sb-.*-auth-token$/.test(k) && localStorage.getItem(k)) return true; } } catch (e) { /* */ } return false; };
   var pend = function (rec: object) { try { var l = JSON.parse(localStorage.getItem(PK) || "[]"); if (!(l instanceof Array)) l = []; l.push(rec); localStorage.setItem(PK, JSON.stringify(l.slice(-10))); } catch (e) { /* */ } };
