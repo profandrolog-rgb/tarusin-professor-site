@@ -3228,6 +3228,646 @@
         }
       }
     },
+    "/admin/{spaPath+}": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "object_storage",
+          "bucket": "tarusin-site",
+          "object": "admin/{spaPath}",
+          "error_object": {
+            "object": "index.html",
+            "statusCode": 200
+          },
+          "service_account_id": "aje84vs18vduk8kvcrg0"
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "spaPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SPA route (Object Storage, index.html fallback)"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://api3.tarusin.pro/admin/{spaPath}",
+          "headers": {
+            "Host": "tarusin.pro"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 3,
+            "read": 18
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "spaPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Frontend"
+          }
+        }
+      }
+    },
+    "/cabinet/{spaPath+}": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "object_storage",
+          "bucket": "tarusin-site",
+          "object": "cabinet/{spaPath}",
+          "error_object": {
+            "object": "index.html",
+            "statusCode": 200
+          },
+          "service_account_id": "aje84vs18vduk8kvcrg0"
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "spaPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SPA route (Object Storage, index.html fallback)"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://api3.tarusin.pro/cabinet/{spaPath}",
+          "headers": {
+            "Host": "tarusin.pro"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 3,
+            "read": 18
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "spaPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Frontend"
+          }
+        }
+      }
+    },
+    "/p/{spaPath+}": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "object_storage",
+          "bucket": "tarusin-site",
+          "object": "p/{spaPath}",
+          "error_object": {
+            "object": "index.html",
+            "statusCode": 200
+          },
+          "service_account_id": "aje84vs18vduk8kvcrg0"
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "spaPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SPA route (Object Storage, index.html fallback)"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://api3.tarusin.pro/p/{spaPath}",
+          "headers": {
+            "Host": "tarusin.pro"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 3,
+            "read": 18
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "spaPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Frontend"
+          }
+        }
+      }
+    },
+    "/s/{spaPath+}": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "object_storage",
+          "bucket": "tarusin-site",
+          "object": "s/{spaPath}",
+          "error_object": {
+            "object": "index.html",
+            "statusCode": 200
+          },
+          "service_account_id": "aje84vs18vduk8kvcrg0"
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "spaPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SPA route (Object Storage, index.html fallback)"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://api3.tarusin.pro/s/{spaPath}",
+          "headers": {
+            "Host": "tarusin.pro"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 3,
+            "read": 18
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "spaPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Frontend"
+          }
+        }
+      }
+    },
+    "/parent/{spaPath+}": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "object_storage",
+          "bucket": "tarusin-site",
+          "object": "parent/{spaPath}",
+          "error_object": {
+            "object": "index.html",
+            "statusCode": 200
+          },
+          "service_account_id": "aje84vs18vduk8kvcrg0"
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "spaPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SPA route (Object Storage, index.html fallback)"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://api3.tarusin.pro/parent/{spaPath}",
+          "headers": {
+            "Host": "tarusin.pro"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 3,
+            "read": 18
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "spaPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Frontend"
+          }
+        }
+      }
+    },
+    "/portal/{spaPath+}": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "object_storage",
+          "bucket": "tarusin-site",
+          "object": "portal/{spaPath}",
+          "error_object": {
+            "object": "index.html",
+            "statusCode": 200
+          },
+          "service_account_id": "aje84vs18vduk8kvcrg0"
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "spaPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SPA route (Object Storage, index.html fallback)"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://api3.tarusin.pro/portal/{spaPath}",
+          "headers": {
+            "Host": "tarusin.pro"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 3,
+            "read": 18
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "spaPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Frontend"
+          }
+        }
+      }
+    },
+    "/video/{spaPath+}": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "object_storage",
+          "bucket": "tarusin-site",
+          "object": "video/{spaPath}",
+          "error_object": {
+            "object": "index.html",
+            "statusCode": 200
+          },
+          "service_account_id": "aje84vs18vduk8kvcrg0"
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "spaPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SPA route (Object Storage, index.html fallback)"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://api3.tarusin.pro/video/{spaPath}",
+          "headers": {
+            "Host": "tarusin.pro"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 3,
+            "read": 18
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "spaPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Frontend"
+          }
+        }
+      }
+    },
+    "/en/video/{spaPath+}": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "object_storage",
+          "bucket": "tarusin-site",
+          "object": "en/video/{spaPath}",
+          "error_object": {
+            "object": "index.html",
+            "statusCode": 200
+          },
+          "service_account_id": "aje84vs18vduk8kvcrg0"
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "spaPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SPA route (Object Storage, index.html fallback)"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://api3.tarusin.pro/en/video/{spaPath}",
+          "headers": {
+            "Host": "tarusin.pro"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 3,
+            "read": 18
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "spaPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Frontend"
+          }
+        }
+      }
+    },
+    "/for-doctors/research/{spaPath+}": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "object_storage",
+          "bucket": "tarusin-site",
+          "object": "for-doctors/research/{spaPath}",
+          "error_object": {
+            "object": "index.html",
+            "statusCode": 200
+          },
+          "service_account_id": "aje84vs18vduk8kvcrg0"
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "spaPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SPA route (Object Storage, index.html fallback)"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://api3.tarusin.pro/for-doctors/research/{spaPath}",
+          "headers": {
+            "Host": "tarusin.pro"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 3,
+            "read": 18
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "spaPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Frontend"
+          }
+        }
+      }
+    },
+    "/en/for-doctors/research/{spaPath+}": {
+      "get": {
+        "x-yc-apigateway-integration": {
+          "type": "object_storage",
+          "bucket": "tarusin-site",
+          "object": "en/for-doctors/research/{spaPath}",
+          "error_object": {
+            "object": "index.html",
+            "statusCode": 200
+          },
+          "service_account_id": "aje84vs18vduk8kvcrg0"
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "spaPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SPA route (Object Storage, index.html fallback)"
+          }
+        }
+      },
+      "head": {
+        "x-yc-apigateway-integration": {
+          "type": "http",
+          "url": "https://api3.tarusin.pro/en/for-doctors/research/{spaPath}",
+          "headers": {
+            "Host": "tarusin.pro"
+          },
+          "query": {
+            "*": "*"
+          },
+          "timeouts": {
+            "connect": 3,
+            "read": 18
+          }
+        },
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "spaPath",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Frontend"
+          }
+        }
+      }
+    },
     "/{sitePath+}": {
       "get": {
         "x-yc-apigateway-integration": {
@@ -3235,8 +3875,8 @@
           "bucket": "tarusin-site",
           "object": "{sitePath}",
           "error_object": {
-            "object": "index.html",
-            "statusCode": 200
+            "object": "404.html",
+            "statusCode": 404
           },
           "service_account_id": "aje84vs18vduk8kvcrg0"
         },
@@ -3255,6 +3895,9 @@
         "responses": {
           "200": {
             "description": "Frontend (Object Storage)"
+          },
+          "404": {
+            "description": "Not found (404.html)"
           }
         }
       },
