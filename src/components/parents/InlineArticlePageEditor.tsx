@@ -10,6 +10,9 @@ import ArticleMarkdownEditor, {
   type ArticleMarkdownEditorHandle,
 } from "@/components/parents/ArticleMarkdownEditor";
 
+/** Паузы перед повторами неудачного автосохранения. */
+const AUTOSAVE_RETRY_DELAYS_MS = [5_000, 15_000, 30_000];
+
 interface Props {
   article: {
     id: string;
@@ -50,11 +53,17 @@ const InlineArticlePageEditor = ({ article, onSaved, onClose }: Props) => {
     const d = description.trim();
     if (!t || !isDirty()) return true;
     setAutoState("saving");
-    const { data, error } = await supabase
-      .from("disease_articles")
-      .update({ title: t, description: d || null, article_content: content })
-      .eq("id", article.id)
-      .select("id");
+    let data: { id: string }[] | null = null;
+    let error: unknown = null;
+    try {
+      ({ data, error } = await supabase
+        .from("disease_articles")
+        .update({ title: t, description: d || null, article_content: content })
+        .eq("id", article.id)
+        .select("id"));
+    } catch (e) {
+      error = e;
+    }
     if (error || !data?.length) { setAutoState("error"); return false; }
     lastSaved.current = { title: t, description: d, content };
     onSaved({ title: t, description: d || null, article_content: content });
@@ -62,12 +71,21 @@ const InlineArticlePageEditor = ({ article, onSaved, onClose }: Props) => {
     return true;
   };
 
+  // Неудачное автосохранение (например, 504 шлюза) повторяем сами: раньше
+  // правка оставалась несохранённой, пока не изменишь текст ещё раз.
+  const [retryRound, setRetryRound] = useState(0);
+  useEffect(() => { setRetryRound(0); }, [title, description, content]);
+
   useEffect(() => {
     if (!isDirty()) return;
-    const timer = window.setTimeout(() => { void autoSave(); }, 2000);
+    if (retryRound > AUTOSAVE_RETRY_DELAYS_MS.length) return;
+    const delay = retryRound === 0 ? 2000 : AUTOSAVE_RETRY_DELAYS_MS[retryRound - 1];
+    const timer = window.setTimeout(() => {
+      void autoSave().then((ok) => { if (!ok) setRetryRound((n) => n + 1); });
+    }, delay);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [title, description, content]);
+  }, [title, description, content, retryRound]);
 
   const handleClose = async () => {
     await autoSave();

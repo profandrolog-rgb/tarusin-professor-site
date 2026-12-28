@@ -208,6 +208,10 @@ export default function GalleryEditorDialog({
   const publicUrl = (filename: string) => {
     return publicStorageUrl(bucket, `${folder}/${filename}`) || "";
   };
+  // Пока новое имя не создано (копия делается при «Сохранить»), миниатюра
+  // показывает существующий файл, а не пустую ссылку.
+  const previewUrl = (im: GalleryImage) =>
+    publicUrl(pendingMoves.current.get(im.id)?.from || im.filename);
 
   const [caption, setCaption] = useState(initialCaption);
   const [images, setImages] = useState<GalleryImage[]>(initialImages);
@@ -352,7 +356,9 @@ export default function GalleryEditorDialog({
         `${folder}/${from}`,
         `${folder}/${to}`,
       );
-      if (error) {
+      // Повтор после обрыва связи мог застать копию уже созданной — это успех.
+      const already = error ? (await supabase.storage.from(bucket).exists(`${folder}/${to}`)).data === true : false;
+      if (error && !already) {
         toast.error(`Не удалось подготовить новое имя изображения: ${error.message}`);
         if (copied.length) {
           const { error: loadErr1 } = await supabase.storage.from(bucket).remove(copied.map((name) => `${folder}/${name}`));
@@ -480,7 +486,7 @@ export default function GalleryEditorDialog({
                       onCrop={(token) => updateImage(im.id, { crop: token })}
                       onAnnotate={() => setAnnotatingFile(im.filename)}
                       onRemove={() => removeImage(im.id)}
-                      publicUrl={publicUrl}
+                      publicUrl={(name) => (name === im.filename ? previewUrl(im) : publicUrl(name))}
                     />
                   ))}
                 </div>

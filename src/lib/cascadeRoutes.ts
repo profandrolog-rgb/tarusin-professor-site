@@ -24,6 +24,10 @@
 //    за последние 30 с, проходит health-проверку (2,5 с). Уже отправленный
 //    POST НИКОГДА не повторяется: результат мог быть исполнен. Если ни одна
 //    проверка не прошла — одна отправка на первый по приоритету маршрут.
+//    Исключение (28.12.2026): Яндекс-шлюз ждёт Supabase не дольше 12 с и
+//    отвечает 504; PATCH/PUT/DELETE таблиц, удаление и копирование файла в
+//    хранилище после такого 504 один раз уходят прямым api3 (затем api2) —
+//    повтор даёт тот же результат. Вставки и RPC по-прежнему не повторяются.
 //  • 4xx (в т.ч. auth 400/401/403) — ответ приложения, не сбой маршрута.
 //  • Яндекс получает только то, что шлюзы поддерживают (YANDEX_ALLOWED), и
 //    тела не больше 2,5 МБ; остальное идёт по прямым маршрутам выше.
@@ -149,6 +153,25 @@ export function bodySizeOf(body: unknown): number {
   if (body instanceof URLSearchParams) return new Blob([body.toString()]).size;
   // FormData / ReadableStream: размер неизвестен — считаем большим (только api2).
   return Number.POSITIVE_INFINITY;
+}
+
+/**
+ * Запись, которую можно безопасно отправить второй раз после 504 шлюза:
+ * PATCH/PUT/DELETE таблиц (те же значения по тем же условиям) и операции
+ * хранилища, которые не создают дублей (удаление, копирование под новым
+ * именем — второй раз даст «уже существует»). Вставки (POST в /rest/v1/) и
+ * RPC не повторяются никогда.
+ */
+export function isGatewayRepeatableWrite(method: string, path: string): boolean {
+  const m = method.toUpperCase();
+  const p = path.split("?")[0];
+  if (/^\/rest\/v1\/rpc\//.test(p)) return false;
+  if (/^\/rest\/v1\/[^/]+$/.test(p)) return m === "PATCH" || m === "PUT" || m === "DELETE";
+  if (/^\/storage\/v1\//.test(p)) {
+    if (m === "DELETE") return true;
+    return m === "POST" && p === "/storage/v1/object/copy";
+  }
+  return false;
 }
 
 export interface CascadeDeps {
@@ -455,6 +478,25 @@ export async function cascadeFetch(
       : await withTimeout(f, chosen + path, init, isFunction ? CASCADE_FUNCTION_HEADERS_TIMEOUT_MS : CASCADE_WRITE_HEADERS_TIMEOUT_MS);
     if (!RETRYABLE.has(r.status)) c.markUp(chosen, "send", startedAt);
     else c.markDown(chosen, "send", startedAt);
+    // Яндекс-шлюз ждёт ответа Supabase не дольше 12 с (read: 12) и отдаёт 504.
+    // Повторяемую запись (см. isGatewayRepeatableWrite) один раз отправляем
+    // прямым маршрутом без этого лимита: результат повтора тот же.
+    if (r.status === 504 && (chosen === YANDEX1 || chosen === YANDEX2) && isGatewayRepeatableWrite(method, path)) {
+      const direct = [API3, API2].find((b) => c.bases.includes(b) && !c.isDown(b, "send"));
+      if (direct) {
+        void r.body?.cancel().catch(() => {});
+        const retryStartedAt = c.now();
+        try {
+          const r2 = await withTimeout(f, direct + path, init, CASCADE_WRITE_HEADERS_TIMEOUT_MS);
+          if (!RETRYABLE.has(r2.status)) c.markUp(direct, "send", retryStartedAt);
+          else c.markDown(direct, "send", retryStartedAt);
+          return r2;
+        } catch (e2) {
+          if (!callerAborted() && !(e2 instanceof CascadeTimeoutError)) c.markDown(direct, "send", retryStartedAt);
+          throw e2;
+        }
+      }
+    }
     return r;
   } catch (e) {
     // Результат неизвестен — НЕ повторяем; следующий запрос выберет другой маршрут.
