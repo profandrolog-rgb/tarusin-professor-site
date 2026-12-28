@@ -1,13 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  API2, API3, YANDEX1, YANDEX2, cascadeFetch, createCascade, isGatewayRepeatableWrite,
+  API2, API3, YANDEX1, YANDEX2, cascadeFetch, createCascade, isDirectFirstWrite, isGatewayRepeatableWrite,
   productionBasesWithDirect, productionSupports,
 } from "@/lib/cascadeRoutes";
 
 // Яндекс-шлюз ждёт Supabase 12 с (read: 12) и отвечает 504 (28.12.2026:
-// периодически не сохранялись галереи и статьи).
-const prod = () =>
-  createCascade({ bases: productionBasesWithDirect("tarusin.pro"), supports: productionSupports, probe: async () => true });
+// регулярно не сохранялись галереи, видео и статьи).
+const prodOn = (host: string, probe: (b: string) => Promise<boolean>) =>
+  createCascade({ bases: productionBasesWithDirect(host), supports: productionSupports, probe });
+const prod = () => prodOn("tarusin.pro", async () => true);
+/** api3 не проходит проверку — запись идёт через шлюз. */
+const prodNoApi3 = (host = "tarusin.pro") => prodOn(host, async (b) => b !== API3);
 
 function byBase(map: Record<string, number>) {
   return vi.fn(async (url: string) => {
@@ -16,36 +19,57 @@ function byBase(map: Record<string, number>) {
   });
 }
 
-describe("504 Яндекс-шлюза при записи", () => {
-  it("правка статьи (PATCH) после 504 один раз уходит прямым api3", async () => {
-    const f = byBase({ [YANDEX1]: 504, [API3]: 200 });
-    const path = "/rest/v1/disease_articles?id=eq.x&select=id";
-    const r = await cascadeFetch(prod(), f as any, path, { method: "PATCH", body: "{}" });
-    expect(r.status).toBe(200);
-    expect(f.mock.calls.map((c) => c[0])).toEqual([YANDEX1 + path, API3 + path]);
-  });
+const bases = (f: ReturnType<typeof byBase>) => f.mock.calls.map((c) => c[0].replace(/\/(rest|storage)\/v1\/.*$/, ""));
 
-  it("копирование и удаление файла в хранилище повторяются через api3", async () => {
-    for (const [m, p] of [["POST", "/storage/v1/object/copy"], ["DELETE", "/storage/v1/object/disease-media"]]) {
-      const f = byBase({ [YANDEX1]: 504 });
-      const r = await cascadeFetch(prod(), f as any, p, { method: m, body: "{}" });
-      expect(r.status).toBe(200);
-      expect(f.mock.calls.map((c) => c[0])).toEqual([YANDEX1 + p, API3 + p]);
+describe("запись на боевом сайте идёт прямым api3", () => {
+  it("правка статьи, черновик, копия и удаление файла — сразу api3, один запрос", async () => {
+    const ops: [string, string][] = [
+      ["PATCH", "/rest/v1/disease_articles?id=eq.x&select=id"],
+      ["POST", "/rest/v1/disease_article_drafts?on_conflict=user_id,draft_key"],
+      ["POST", "/storage/v1/object/copy"],
+      ["DELETE", "/storage/v1/object/disease-media"],
+    ];
+    for (const [m, p] of ops) {
+      const f = byBase({});
+      await cascadeFetch(prod(), f as any, p, { method: m, body: "{}" });
+      expect(f.mock.calls.map((c) => c[0])).toEqual([API3 + p]);
     }
   });
 
-  it("если api3 недоступен, повтор идёт через api2", async () => {
-    const c = prod();
-    c.markDown(API3, "send");
+  it("чтение по-прежнему через Яндекс-шлюз", () => {
+    expect(prod().candidates("GET", "/rest/v1/disease_articles?select=*", 0)).toEqual([YANDEX1, YANDEX2, API2]);
+  });
+
+  it("вход, функции и чтение не считаются прямыми записями", () => {
+    expect(isDirectFirstWrite("POST", "/auth/v1/token?grant_type=password")).toBe(false);
+    expect(isDirectFirstWrite("POST", "/functions/v1/article-video-signurl")).toBe(false);
+    expect(isDirectFirstWrite("GET", "/rest/v1/x")).toBe(false);
+    expect(isDirectFirstWrite("PATCH", "/rest/v1/x?id=eq.1")).toBe(true);
+    expect(isDirectFirstWrite("POST", "/storage/v1/object/b/x.png")).toBe(true);
+  });
+});
+
+describe("504 Яндекс-шлюза при записи (api3 не прошёл проверку)", () => {
+  it("правка статьи (PATCH) через шлюз, после 504 один раз — api2", async () => {
     const f = byBase({ [YANDEX1]: 504 });
-    await cascadeFetch(c, f as any, "/rest/v1/disease_articles?id=eq.x", { method: "PATCH", body: "{}" });
-    expect(f.mock.calls.map((x) => x[0].split("/rest")[0])).toEqual([YANDEX1, API2]);
+    const r = await cascadeFetch(prodNoApi3(), f as any, "/rest/v1/disease_articles?id=eq.x", { method: "PATCH", body: "{}" });
+    expect(r.status).toBe(200);
+    expect(bases(f)).toEqual([YANDEX1, API2]);
+  });
+
+  it("копирование и удаление файла в хранилище тоже повторяются", async () => {
+    for (const [m, p] of [["POST", "/storage/v1/object/copy"], ["DELETE", "/storage/v1/object/disease-media"]]) {
+      const f = byBase({ [YANDEX1]: 504 });
+      const r = await cascadeFetch(prodNoApi3(), f as any, p, { method: m, body: "{}" });
+      expect(r.status).toBe(200);
+      expect(bases(f)).toEqual([YANDEX1, API2]);
+    }
   });
 
   it("вставка и RPC после 504 не повторяются", async () => {
     for (const p of ["/rest/v1/patient_visits", "/rest/v1/rpc/remember_assignments"]) {
       const f = byBase({ [YANDEX1]: 504 });
-      const r = await cascadeFetch(prod(), f as any, p, { method: "POST", body: "{}" });
+      const r = await cascadeFetch(prodNoApi3(), f as any, p, { method: "POST", body: "{}" });
       expect(r.status).toBe(504);
       expect(f).toHaveBeenCalledTimes(1);
     }
@@ -65,11 +89,10 @@ describe("504 Яндекс-шлюза при записи", () => {
     expect(f).toHaveBeenCalledTimes(1);
   });
 
-  it("на шлюзе 2 повтор тоже идёт прямым маршрутом", async () => {
-    const c = createCascade({ bases: productionBasesWithDirect(new URL(YANDEX2).hostname), supports: productionSupports, probe: async () => true });
+  it("на шлюзе 2 запись при недоступном api3 идёт через Яндекс 2, повтор — api2", async () => {
     const f = byBase({ [YANDEX2]: 504 });
-    await cascadeFetch(c, f as any, "/rest/v1/disease_articles?id=eq.x", { method: "PATCH", body: "{}" });
-    expect(f.mock.calls.map((x) => x[0].split("/rest")[0])).toEqual([YANDEX2, API3]);
+    await cascadeFetch(prodNoApi3(new URL(YANDEX2).hostname), f as any, "/rest/v1/disease_articles?id=eq.x", { method: "PATCH", body: "{}" });
+    expect(bases(f)).toEqual([YANDEX2, API2]);
   });
 
   it("какие записи считаются повторяемыми", () => {

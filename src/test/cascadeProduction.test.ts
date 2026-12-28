@@ -23,18 +23,19 @@ describe("боевой каскад Яндекс → Яндекс → api2", () 
     }
   });
 
-  it("клинические записи и RPC идут через Яндекс 1", async () => {
-    const ops: [string, string][] = [
-      ["POST", "/rest/v1/patient_visits?select=*"], ["PATCH", "/rest/v1/patient_visits?id=eq.x"],
-      ["POST", "/rest/v1/prescriptions?select=*"], ["POST", "/rest/v1/prescription_items"],
-      ["POST", "/rest/v1/extemporaneous_ingredients"], ["POST", "/rest/v1/rpc/remember_assignments"],
-      ["POST", "/functions/v1/parse-visit-protocol"],
+  it("клинические записи и RPC идут прямым api3 (шлюз обрывает ожидание на 12 с), функции — через Яндекс 1", async () => {
+    const ops: [string, string, string][] = [
+      ["POST", "/rest/v1/patient_visits?select=*", API3], ["PATCH", "/rest/v1/patient_visits?id=eq.x", API3],
+      ["POST", "/rest/v1/prescriptions?select=*", API3], ["POST", "/rest/v1/prescription_items", API3],
+      ["POST", "/rest/v1/extemporaneous_ingredients", API3], ["POST", "/rest/v1/rpc/remember_assignments", API3],
+      ["DELETE", "/storage/v1/object/disease-media", API3], ["POST", "/storage/v1/object/copy", API3],
+      ["POST", "/functions/v1/parse-visit-protocol", YANDEX1],
     ];
-    for (const [m, p] of ops) {
+    for (const [m, p, base] of ops) {
       const f = vi.fn(async (_u: string) => ok(201));
       await cascadeFetch(prod(), f as any, p, { method: m, body: "{}" });
       expect(f).toHaveBeenCalledTimes(1);
-      expect(f.mock.calls[0][0]).toBe(YANDEX1 + p);
+      expect(f.mock.calls[0][0]).toBe(base + p);
     }
   });
 
@@ -47,21 +48,22 @@ describe("боевой каскад Яндекс → Яндекс → api2", () 
     }
   });
 
-  it("health перед отправкой: упавший Яндекс 1 пропускается до отправки", async () => {
+  it("health перед отправкой: упавшие api3 и Яндекс 1 пропускаются до отправки", async () => {
     const f = vi.fn(async (_u: string) => ok(201));
-    await cascadeFetch(prod("tarusin.pro", async (b) => b !== YANDEX1), f as any, "/rest/v1/prescriptions", { method: "POST", body: "{}" });
+    await cascadeFetch(prod("tarusin.pro", async (b) => b !== API3 && b !== YANDEX1), f as any, "/rest/v1/prescriptions", { method: "POST", body: "{}" });
     expect(f.mock.calls.map((x) => x[0])).toEqual([`${YANDEX2}/rest/v1/prescriptions`]);
   });
 
-  it("на шлюзе 2 запись идёт сначала в Яндекс 2", async () => {
+  it("на шлюзе 2 при недоступном api3 запись идёт сначала в Яндекс 2", async () => {
     const f = vi.fn(async (_u: string) => ok(201));
-    await cascadeFetch(prod(YANDEX2_HOST), f as any, "/rest/v1/patient_visits", { method: "POST", body: "{}" });
+    await cascadeFetch(prod(YANDEX2_HOST, async (b) => b !== API3), f as any, "/rest/v1/patient_visits", { method: "POST", body: "{}" });
     expect(f.mock.calls[0][0]).toBe(`${YANDEX2}/rest/v1/patient_visits`);
   });
 
   it("хранилище ≤ 2,5 МБ через Яндекс; функции только POST, RPC без PATCH", () => {
     const c = prod();
-    expect(c.candidates("POST", "/storage/v1/object/b/x", 10)).toEqual([YANDEX1, YANDEX2, API2]);
+    expect(c.candidates("POST", "/storage/v1/object/b/x", 10)).toEqual([API3, YANDEX1, YANDEX2, API2]);
+    expect(c.candidates("GET", "/storage/v1/object/public/b/x.png", 0)).toEqual([YANDEX1, YANDEX2, API2]);
     expect(c.candidates("GET", "/functions/v1/ai-chat", 0)).toEqual([API3, API2]);
     expect(c.candidates("PATCH", "/rest/v1/rpc/x", 10)).toEqual([API3, API2]);
     expect(c.candidates("GET", "/functions/v1/resolve-yandex-video?key=a", 0)).toEqual([API3, API2]);

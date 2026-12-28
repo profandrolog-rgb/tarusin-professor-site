@@ -1,6 +1,8 @@
 // Каскад маршрутов к ОДНОМУ проекту бэкенда.
 // Бой (tarusin.pro, www, оба Яндекс-шлюза): обслуживающий шлюз → второй шлюз → api2.
 //  • Через Яндекс: auth/REST/RPC/функции (POST)/хранилище с телом ≤ 2,5 МБ.
+//  • Запись в REST/RPC/хранилище (POST/PATCH/PUT/DELETE) — сначала прямой api3,
+//    затем шлюзы и api2 (28.12.2026: шлюз обрывает ожидание Supabase на 12 с).
 //  • Большие или неизвестного размера тела, FormData и GET функций
 //    (например resolve-yandex-video с Range) — напрямую api3 → api2.
 //  • Потоковые ИИ-функции (SSE): api3 → свой шлюз → другой шлюз → api2;
@@ -136,8 +138,20 @@ export function isStreamingAiPost(method: string, path: string): boolean {
 }
 
 /** Кто может обслужить запрос в боевом режиме. api3 — для того, что Яндекс не берёт, и для SSE-функций. */
+/**
+ * Запись в таблицы и хранилище на боевом сайте (28.12.2026): сначала прямой api3.
+ * Яндекс-шлюз ждёт ответа Supabase не дольше 12 с, и сохранения регулярно
+ * обрывались. Шлюзы остаются запасным путём, если api3 не прошёл проверку.
+ */
+export function isDirectFirstWrite(method: string, path: string): boolean {
+  const m = method.toUpperCase();
+  if (!["POST", "PATCH", "PUT", "DELETE"].includes(m)) return false;
+  return /^\/(rest|storage)\/v1\//.test(path.split("?")[0]);
+}
+
 export function productionSupports(base: string, method: string, path: string, bodySize: number): boolean {
   if (base === API3 && isStreamingAiPost(method, path)) return true;
+  if (base === API3 && isDirectFirstWrite(method, path)) return true;
   const ya = yandexTransparentSupports(method, path, bodySize);
   if (base === YANDEX1 || base === YANDEX2) return ya;
   if (base === API3) return !ya;
@@ -228,7 +242,7 @@ export function createCascade(deps: CascadeDeps) {
       const sup = deps.supports ?? ((b: string, m: string, p: string, n: number) => b === bases[0] || yandexSupports(m, p, n));
       const list = bases.filter((b) => !off.has(b) && sup(b, method, path, bodySize));
       // Бой: SSE-функции идут api3 первым (Яндекс буферизует поток). Preview не задаёт supports.
-      if (deps.supports && list.includes(API3) && isStreamingAiPost(method, path)) {
+      if (deps.supports && list.includes(API3) && (isStreamingAiPost(method, path) || isDirectFirstWrite(method, path))) {
         return [API3, ...list.filter((b) => b !== API3)];
       }
       return list;
