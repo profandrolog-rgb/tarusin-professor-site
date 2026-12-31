@@ -50,4 +50,3 @@
 - The /en/ home uses EN metadata, ru/en UI dictionaries and translated links with RU fallback; preserve reviews. Postbuild rejects Cyrillic metadata or >=5% Cyrillic words outside reviews.
 
 - `reviewMetrics.ts` derives scores; scraper/fallbacks use ProDoctorov and Yandex only.
-- Video streams auto-enable once at ready (duration > 0, manifest 200) unless `manual_off`.
