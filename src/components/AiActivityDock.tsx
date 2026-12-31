@@ -39,7 +39,7 @@ const AiActivityDock = () => {
   return (
     <div
       className={cn(
-        "fixed z-[70] pointer-events-auto",
+        "fixed z-40 pointer-events-auto",
         "bottom-4 right-4 w-[min(92vw,380px)]",
         "rounded-xl border shadow-lg backdrop-blur bg-background/95",
         hasError ? "border-destructive/50" : "border-border",

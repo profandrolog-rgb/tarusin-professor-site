@@ -9,6 +9,7 @@ let installed = false;
 
 // Фоновые/служебные функции, которые не должны шуметь в AiActivityDock
 const SILENT_ENDPOINTS = [
+  "article-video-signurl",
   "submit-appointment",
   "timeweb-deploy-status",
   "timeweb-deploy",

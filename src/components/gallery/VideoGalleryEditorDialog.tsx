@@ -2,6 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -330,6 +334,7 @@ export default function VideoGalleryEditorDialog({
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState<Record<string, number>>({});
   const [posterFor, setPosterFor] = useState<string | null>(null);
+  const [confirmClose, setConfirmClose] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   // Файлы, убранные из галереи: удаляем из облака только после сохранения.
   const [pendingRemovals, setPendingRemovals] = useState<VideoGalleryItem[]>([]);
@@ -385,6 +390,7 @@ export default function VideoGalleryEditorDialog({
       setUploading(false);
       setProgress({});
       setPosterFor(null);
+      setConfirmClose(false);
       setDragOver(false);
       setPendingRemovals([]);
       setStreams({});
@@ -505,14 +511,44 @@ export default function VideoGalleryEditorDialog({
 
   const ids = useMemo(() => items.map((x) => x.id), [items]);
   const posterItem = items.find((x) => x.id === posterFor) || null;
+  const initialSnapshot = useMemo(() => JSON.stringify({
+    caption: initialCaption,
+    entries: initialEntries.map((i) => ({ key: i.key, cloud: i.cloud, caption: i.caption, poster: i.poster })),
+    options: { ratio: initialOptions.ratio, mode: initialOptions.mode, restricted: initialOptions.restricted },
+  }), [initialCaption, initialEntries, initialOptions.ratio, initialOptions.mode, initialOptions.restricted]);
+  const currentSnapshot = JSON.stringify({
+    caption,
+    entries: items.map((i) => ({ key: i.key, cloud: i.cloud, caption: i.caption, poster: i.poster })),
+    options: { ratio, mode, restricted },
+  });
+  const hasUnsavedChanges = currentSnapshot !== initialSnapshot;
+  const hasUnsavedUploadedVideos = items.some((item) => !initialEntries.some((initial) => initial.key === item.key));
+
+  function requestClose() {
+    if (uploading) return;
+    if (hasUnsavedChanges) {
+      setConfirmClose(true);
+      return;
+    }
+    onOpenChange(false);
+  }
+
+  function handleOpenChange(next: boolean) {
+    if (next) onOpenChange(true);
+    else requestClose();
+  }
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
+      <Dialog open={open} onOpenChange={handleOpenChange}>
+        <DialogContent
+          className="max-w-3xl max-h-[85vh] overflow-hidden flex flex-col max-sm:max-h-[100dvh] max-sm:overflow-hidden"
+          onPointerDownOutside={(event) => { if (uploading || hasUnsavedChanges) event.preventDefault(); }}
+          onEscapeKeyDown={(event) => { if (uploading || hasUnsavedChanges) event.preventDefault(); }}
+        >
           <DialogHeader><DialogTitle>Видеогалерея</DialogTitle></DialogHeader>
 
-          <div className="space-y-3">
+          <div className="flex-1 min-h-0 overflow-y-auto space-y-3">
             <div>
               <Label className="text-sm">Подпись галереи</Label>
               <Input value={caption} onChange={(e) => setCaption(e.target.value)} />
@@ -632,8 +668,8 @@ export default function VideoGalleryEditorDialog({
             )}
           </div>
 
-          <DialogFooter>
-            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={uploading}>
+          <DialogFooter className="shrink-0 border-t pt-4">
+            <Button variant="outline" onClick={requestClose} disabled={uploading}>
               Отмена
             </Button>
             <Button onClick={submit} disabled={uploading}>
@@ -643,6 +679,25 @@ export default function VideoGalleryEditorDialog({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={confirmClose} onOpenChange={setConfirmClose}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Закрыть без сохранения?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {hasUnsavedUploadedVideos
+                ? "Загруженные видео не сохранены в статье. Закрыть без сохранения?"
+                : "Изменения не сохранены. Закрыть без сохранения?"}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Остаться</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { setConfirmClose(false); onOpenChange(false); }}>
+              Закрыть без сохранения
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {posterItem && (
         <PosterPicker
