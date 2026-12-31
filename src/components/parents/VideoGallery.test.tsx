@@ -21,7 +21,14 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 
+const attachStream = vi.fn((_video: HTMLVideoElement, _url: string, _options: { onFail: () => void; startAt?: number }) => vi.fn());
+vi.mock("@/lib/video/hlsPlayer", () => ({
+  attachStream: (video: HTMLVideoElement, url: string, options: { onFail: () => void }) => attachStream(video, url, options),
+}));
+
 beforeEach(() => {
+  attachStream.mockClear();
+  vi.mocked(supabase.functions.invoke).mockClear();
   vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
 });
@@ -156,5 +163,79 @@ describe("VideoGallery — предварительная загрузка", () 
       <VideoGallery caption="Закрытая" entries={[entry("article-videos/restricted-prebuffer.mp4")]} options={options({ restricted: true })} />,
     );
     expect(container.querySelector("video")).toBeNull();
+  });
+});
+
+
+describe("VideoGallery — потоковая версия (Yandex Cloud Video)", () => {
+  const hls = "https://packman.video.cloud.yandex.net/vod/x/ysign1=abc/master.m3u8";
+  const file = "https://storage.yandexcloud.net/bucket/article-videos/s.mp4?X-Amz-Signature=abc";
+  const stream = () => ({ data: { ok: true, kind: "hls", url: hls }, error: null }) as never;
+
+  it("до согласия со шторкой нет ни одного запроса к видео или потоку", async () => {
+    render(<VideoGallery caption="Закрытая" entries={[entry("article-videos/s.mp4")]} options={options({ restricted: true })} />);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(supabase.functions.invoke).not.toHaveBeenCalled();
+    expect(attachStream).not.toHaveBeenCalled();
+  });
+
+  it("готовая включённая копия: открытый ролик играет поток в том же плеере", async () => {
+    vi.mocked(supabase.functions.invoke).mockResolvedValueOnce(stream());
+    const { container } = render(<VideoGallery caption="Поток" entries={[entry("article-videos/s.mp4")]} options={options()} />);
+    await vi.waitFor(() => expect(supabase.functions.invoke).toHaveBeenCalledWith("article-video-signurl", {
+      body: { operation: "play", objectKey: "article-videos/s.mp4" },
+    }));
+    // До открытия поток не подключается: куски видео заранее не качаются.
+    expect(attachStream).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Открыть видео 1/i }));
+    await vi.waitFor(() => expect(attachStream).toHaveBeenCalledTimes(1));
+    const video = container.querySelector("video") as HTMLVideoElement;
+    expect(attachStream.mock.calls[0][0]).toBe(video);
+    expect(attachStream.mock.calls[0][1]).toBe(hls);
+    expect(video.getAttribute("src")).toBeNull();
+    expect(video.getAttribute("controlslist")).toBe("nodownload");
+  });
+
+  it("поток не запустился: тот же ролик исходным файлом с того же места", async () => {
+    vi.mocked(supabase.functions.invoke)
+      .mockResolvedValueOnce(stream())
+      .mockResolvedValueOnce({ data: { url: file, expiresIn: 3600 }, error: null } as never);
+    const { container } = render(<VideoGallery caption="Отказ" entries={[entry("article-videos/s.mp4")]} options={options()} />);
+    await vi.waitFor(() => expect(supabase.functions.invoke).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 0));
+    fireEvent.click(screen.getByRole("button", { name: /Открыть видео 1/i }));
+    await vi.waitFor(() => expect(attachStream).toHaveBeenCalledTimes(1));
+    const video = container.querySelector("video") as HTMLVideoElement;
+    Object.defineProperty(video, "currentTime", { value: 17, writable: true, configurable: true });
+    attachStream.mock.calls[0][2].onFail();
+    await vi.waitFor(() => expect(video.getAttribute("src")).toBe(file));
+    expect(supabase.functions.invoke).toHaveBeenLastCalledWith("article-video-signurl", {
+      body: { operation: "get", objectKey: "article-videos/s.mp4" },
+    });
+    fireEvent.loadedMetadata(video);
+    expect(video.currentTime).toBe(17);
+    expect(attachStream).toHaveBeenCalledTimes(1);
+  });
+
+  it("переключатель выключен: сервер отдаёт исходный файл, поток не подключается", async () => {
+    vi.mocked(supabase.functions.invoke).mockResolvedValueOnce({ data: { ok: true, kind: "file", url: file }, error: null } as never);
+    const { container } = render(<VideoGallery caption="Файл" entries={[entry("article-videos/s.mp4")]} options={options()} />);
+    await vi.waitFor(() => expect(container.querySelector("video")?.getAttribute("src")).toBe(file));
+    fireEvent.click(screen.getByRole("button", { name: /Открыть видео 1/i }));
+    await screen.findByRole("button", { name: /Закрыть/i });
+    expect(attachStream).not.toHaveBeenCalled();
+  });
+
+  it("закрытие и повторное открытие продолжают поток с прежнего места", async () => {
+    vi.mocked(supabase.functions.invoke).mockResolvedValueOnce(stream());
+    const { container } = render(<VideoGallery caption="Повтор" entries={[entry("article-videos/s.mp4")]} options={options()} />);
+    fireEvent.click(screen.getByRole("button", { name: /Открыть видео 1/i }));
+    await vi.waitFor(() => expect(attachStream).toHaveBeenCalledTimes(1));
+    const video = container.querySelector("video") as HTMLVideoElement;
+    Object.defineProperty(video, "currentTime", { value: 33, writable: true, configurable: true });
+    fireEvent.click(screen.getByRole("button", { name: /Закрыть/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Открыть видео 1/i }));
+    await vi.waitFor(() => expect(attachStream).toHaveBeenCalledTimes(2));
+    expect(attachStream.mock.calls[1][2].startAt).toBe(33);
   });
 });

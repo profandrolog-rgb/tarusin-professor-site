@@ -16,6 +16,8 @@ import {
   type VideoRef,
 } from "@/lib/video/videoStorage";
 import { stalledVideoFallback, VIDEO_STALL_MS } from "@/lib/video/stallFallback";
+import { attachStream } from "@/lib/video/hlsPlayer";
+import { resolvePlayback, STREAM_URL_TTL_MS, type PlaybackSource } from "@/lib/video/streamSource";
 
 interface Props {
   caption: string;
@@ -81,9 +83,18 @@ const VideoGallery = ({ caption, entries, options }: Props) => {
   const signedAt = useRef(new Map<string, number>());
   const pendingResume = useRef(new Map<number, { time: number; play: boolean }>());
 
-  // Источник видео. Яндекс Облако — сначала прямая ссылка на хранилище
+  // Потоковые версии (Yandex Cloud Video): адрес потока по ролику; отказавший
+  // поток до перезагрузки страницы больше не пробуем — ролик идёт исходным файлом.
+  const [streams, setStreams] = useState<Record<string, string>>({});
+  const streamsRef = useRef(streams);
+  streamsRef.current = streams;
+  const streamAt = useRef(new Map<string, number>());
+  const streamFailed = useRef(new Set<string>());
+  const streamPosition = useRef(new Map<string, number>());
+
+  // Исходный файл. Яндекс Облако — сначала прямая ссылка на хранилище
   // (без api3 и функции Supabase); не вышло — прежний путь через сайт.
-  const firstSource = async (entry: VideoGalleryEntry): Promise<string> => {
+  const fileSource = async (entry: VideoGalleryEntry): Promise<string> => {
     if (isDirectVideoUrl(entry.key)) return entry.key;
     const ref = { cloud: entry.cloud, key: entry.key } as VideoRef;
     if (entry.cloud === "yandex") {
@@ -96,6 +107,47 @@ const VideoGallery = ({ caption, entries, options }: Props) => {
       }
     }
     return resolveVideoSrc(ref);
+  };
+
+  // Источник видео: потоковая версия, если она готова и включена, иначе исходный файл.
+  const firstSource = async (entry: VideoGalleryEntry): Promise<PlaybackSource> => {
+    if (isDirectVideoUrl(entry.key)) return { kind: "file", url: entry.key };
+    if (entry.cloud === "yandex" && !streamFailed.current.has(mediaKey(entry))) {
+      try {
+        const source = await resolvePlayback({ cloud: entry.cloud, key: entry.key } as VideoRef);
+        if (source.kind === "file") signedAt.current.set(mediaKey(entry), Date.now());
+        return source;
+      } catch {
+        /* запасной путь ниже */
+      }
+    }
+    return { kind: "file", url: await fileSource(entry) };
+  };
+
+  const applySource = (entry: VideoGalleryEntry, source: PlaybackSource) => {
+    const key = mediaKey(entry);
+    if (source.kind === "hls") {
+      streamAt.current.set(key, Date.now());
+      setStreams((previous) => ({ ...previous, [key]: source.url }));
+    } else {
+      setPreloaded((previous) => ({ ...previous, [key]: source.url }));
+    }
+  };
+
+  // Поток не запустился за 12 с или оборвался: тот же ролик исходным файлом с того же места.
+  const failStream = async (index: number, entry: VideoGalleryEntry) => {
+    const key = mediaKey(entry);
+    streamFailed.current.add(key);
+    const video = videoElements.current.get(index);
+    pendingResume.current.set(index, { time: video?.currentTime || 0, play: true });
+    setStreams((previous) => {
+      const next = { ...previous };
+      delete next[key];
+      return next;
+    });
+    const url = await fileSource(entry).catch(() => null);
+    if (url) setPreloaded((previous) => ({ ...previous, [key]: url }));
+    else setError("Не удалось получить ссылку на видео");
   };
 
   // Прямая ссылка не ответила или истекла: новая подпись (если старая истекает)
@@ -127,8 +179,8 @@ const VideoGallery = ({ caption, entries, options }: Props) => {
     let alive = true;
     for (const entry of entries) {
       const key = mediaKey(entry);
-      void firstSource(entry).then((url) => {
-        if (alive) setPreloaded((previous) => ({ ...previous, [key]: url }));
+      void firstSource(entry).then((source) => {
+        if (alive) applySource(entry, source);
       }).catch(() => { /* Ошибка показывается при выборе этого видео. */ });
     }
     return () => { alive = false; };
@@ -195,12 +247,20 @@ const VideoGallery = ({ caption, entries, options }: Props) => {
     const entry = entries[player.index];
     if (!entry) return;
     let alive = true;
-    setLoading(true);
     setError("");
     setSrc("");
+    // Поток уже подготовлен и адрес свежий: плеер подключается без нового запроса.
+    const streamKey = mediaKey(entry);
+    if (streamsRef.current[streamKey] && Date.now() - (streamAt.current.get(streamKey) ?? 0) < STREAM_URL_TTL_MS) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
     firstSource(entry)
-      .then((url) => {
-        if (alive) setSrc(url);
+      .then((source) => {
+        if (!alive) return;
+        if (source.kind === "hls") applySource(entry, source);
+        else setSrc(source.url);
       })
       .catch((e: unknown) => {
         if (alive) setError(e instanceof Error ? e.message : "Не удалось получить ссылку на видео");
@@ -212,6 +272,26 @@ const VideoGallery = ({ caption, entries, options }: Props) => {
       alive = false;
     };
   }, [player, entries]);
+
+  // Потоковая версия подключается только к открытому ролику и только после шторки.
+  const openEntry = player ? entries[player.index] : undefined;
+  const openKey = openEntry ? mediaKey(openEntry) : "";
+  const openStream = !locked && openKey && !preloaded[openKey] ? streams[openKey] : undefined;
+  useEffect(() => {
+    if (!player || !openEntry || !openStream) return;
+    const index = player.index;
+    const video = videoElements.current.get(index);
+    if (!video) return;
+    const detach = attachStream(video, openStream, {
+      startAt: streamPosition.current.get(openKey),
+      onFail: () => void failStream(index, openEntry),
+    });
+    return () => {
+      streamPosition.current.set(openKey, video.ended ? 0 : video.currentTime || 0);
+      detach();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [player?.index, openKey, openStream]);
 
   const gridStyle = useMemo(
     () => ({ ["--cols" as string]: String(meta.cols) } as React.CSSProperties),
@@ -329,7 +409,7 @@ const VideoGallery = ({ caption, entries, options }: Props) => {
                   if (video) videoElements.current.set(index, video);
                   else videoElements.current.delete(index);
                 }}
-                src={preloaded[mediaKey(entry)] || (player?.index === index ? src : undefined)}
+                src={preloaded[mediaKey(entry)] || (player?.index === index && !streams[mediaKey(entry)] ? src : undefined) || undefined}
                 hidden={player?.index !== index}
                 // Целиком заранее грузится только открытый ролик: параллельная
                 // предзагрузка всех роликов забивала соединения (замер 13.12).

@@ -5,6 +5,11 @@
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { presignYcUrl, ycConfig } from '../_shared/ycStorage.ts';
+import { isCronRequest } from '../_shared/cronAuth.ts';
+import {
+  dropStream, enqueueStreams, playbackStream, retryStream, runTickInBackground, setStreamEnabled,
+  StreamInputError, streamStatuses,
+} from './streams.ts';
 
 const PREFIX = 'article-videos';
 
@@ -76,6 +81,61 @@ Deno.serve(async (req) => {
     }
     const body = await req.json().catch(() => ({}));
     const operation = String(body.operation || '').toLowerCase();
+
+    // Потоковые копии в Yandex Cloud Video (таблица article_video_streams).
+    if (operation === 'play') {
+      // Доступно без входа, как get: готовая включённая копия → адрес потока, иначе прежняя ссылка на файл.
+      const key = normalizeKey(String(body.objectKey || ''));
+      let stream: string | null = null;
+      try {
+        stream = await playbackStream(key);
+      } catch (e) {
+        console.error('article-video-signurl play:', e instanceof Error ? e.name : 'error');
+      }
+      if (stream) return json({ ok: true, kind: 'hls', url: stream, objectKey: key });
+      const cfg = ycConfig();
+      const url = await presignYcUrl('GET', cfg.bucket, key, cfg.accessKey, cfg.secretKey, 3600);
+      return json({ ok: true, kind: 'file', url, objectKey: key, expiresIn: 3600 });
+    }
+    if (operation === 'stream_tick') {
+      const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
+      const service = !!token && token === Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+      if (!service && !(await isCronRequest(req))) return json({ error: 'forbidden' }, 403);
+      runTickInBackground(body.objectKey ? normalizeKey(String(body.objectKey)) : undefined);
+      return json({ ok: true }, 202);
+    }
+    if (operation.startsWith('stream_')) {
+      const denied = await requireEditor(req);
+      if (denied) return json({ error: denied }, denied === 'forbidden' ? 403 : 401);
+      try {
+        if (operation === 'stream_status') {
+          const keys = Array.isArray(body.objectKeys) ? body.objectKeys.slice(0, 100).map((k: unknown) => normalizeKey(String(k))) : [];
+          return json({ ok: true, streams: await streamStatuses(keys) });
+        }
+        if (operation === 'stream_enqueue') {
+          const raw = Array.isArray(body.items) ? body.items.slice(0, 50) : [];
+          const items = raw.map((i: { objectKey?: unknown; caption?: unknown }) => ({
+            objectKey: normalizeKey(String(i?.objectKey || '')),
+            caption: String(i?.caption ?? '').slice(0, 200),
+          }));
+          const ownerSlug = String(body.ownerSlug ?? '').slice(0, 200);
+          return json({ ok: true, streams: await enqueueStreams(ownerSlug, items, body.create === true) });
+        }
+        if (operation === 'stream_toggle') {
+          if (typeof body.enabled !== 'boolean') return json({ error: 'enabled required' }, 400);
+          const stream = await setStreamEnabled(normalizeKey(String(body.objectKey || '')), body.enabled);
+          return stream ? json({ ok: true, stream }) : json({ error: 'not_found' }, 404);
+        }
+        if (operation === 'stream_retry') {
+          const stream = await retryStream(normalizeKey(String(body.objectKey || '')));
+          return stream ? json({ ok: true, stream }) : json({ error: 'not_found' }, 404);
+        }
+      } catch (e) {
+        if (e instanceof StreamInputError) return json({ error: e.message }, 400);
+        throw e;
+      }
+      return json({ error: 'invalid operation' }, 400);
+    }
     if (!['put', 'get', 'delete'].includes(operation)) {
       return json({ error: 'invalid operation' }, 400);
     }
@@ -93,6 +153,8 @@ Deno.serve(async (req) => {
       if (operation === 'delete') {
         const denied = await requireEditor(req);
         if (denied) return json({ error: denied }, denied === 'forbidden' ? 403 : 401);
+        // Копия в Cloud Video без исходного файла не нужна; сбой здесь удалению файла не мешает.
+        await dropStream(objectKey).catch(() => {});
       }
     }
 

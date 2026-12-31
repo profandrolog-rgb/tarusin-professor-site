@@ -6,11 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  Camera, Film, GripVertical, Image as ImageIcon, Loader2, Play, Trash2, Upload,
+  Camera, Film, GripVertical, Image as ImageIcon, Loader2, Play, RotateCw, Trash2, Upload,
 } from "lucide-react";
 import {
   DndContext, KeyboardSensor, PointerSensor, closestCenter,
@@ -29,6 +30,10 @@ import {
   VIDEO_CLOUDS, deleteArticleVideo, isPlayableVideo, resolveVideoSrc,
   uploadArticleVideo, uploadVideoPoster, type VideoCloud,
 } from "@/lib/video/videoStorage";
+import {
+  STREAM_POLL_MS, fetchStreamStatuses, isStreamPending, retryStream, setStreamEnabled,
+  streamStatusLabel, syncStreams, type StreamInfo,
+} from "@/lib/video/streamAdmin";
 import {
   DEFAULT_VIDEO_OPTIONS, VIDEO_MODE_META, VIDEO_MODE_OPTIONS, VIDEO_RATIO_META,
   VIDEO_RATIO_OPTIONS, type VideoGalleryEntry, type VideoGalleryOptions,
@@ -213,11 +218,17 @@ export function PosterPicker({
   );
 }
 
+const STREAM_TONE = { muted: "text-muted-foreground", ok: "text-green-700", error: "text-destructive" } as const;
+
 function SortableVideo({
-  item, progress, onCaption, onPoster, onRemove,
+  item, progress, stream, onStreamToggle, onStreamRetry, onCaption, onPoster, onRemove,
 }: {
   item: VideoGalleryItem;
   progress: number | null;
+  /** Потоковая копия ролика в Yandex Cloud Video; нет — ролик идёт исходным файлом. */
+  stream?: StreamInfo;
+  onStreamToggle: (enabled: boolean) => void;
+  onStreamRetry: () => void;
   onCaption: (v: string) => void;
   onPoster: () => void;
   onRemove: () => void;
@@ -229,6 +240,7 @@ function SortableVideo({
     transition,
     opacity: isDragging ? 0.6 : 1,
   };
+  const streamLabel = streamStatusLabel(stream);
   return (
     <div ref={setNodeRef} style={style} className="flex items-center gap-2 border rounded p-2 bg-background">
       <button
@@ -274,6 +286,31 @@ function SortableVideo({
             <span className="text-[10px] text-muted-foreground">загрузка {progress}%</span>
           )}
         </div>
+        {stream && streamLabel && (
+          <div className="flex items-center gap-x-3 gap-y-1 flex-wrap" data-testid="video-stream-row">
+            <span className={`text-xs flex items-center gap-1 ${STREAM_TONE[streamLabel.tone]}`} data-testid="video-stream-status">
+              {isStreamPending(stream) && <Loader2 className="w-3 h-3 animate-spin" />}
+              {streamLabel.text}
+            </span>
+            {stream.status === "error" && (
+              <Button size="sm" variant="outline" className="h-7 text-xs" onClick={onStreamRetry}>
+                <RotateCw className="w-3 h-3 mr-1" />
+                Повторить
+              </Button>
+            )}
+            <label className="flex items-center gap-2 text-xs">
+              <Switch
+                checked={stream.enabled}
+                disabled={stream.status !== "ready"}
+                onCheckedChange={onStreamToggle}
+                aria-label="Показывать потоковую версию"
+              />
+              {stream.enabled && stream.status === "ready"
+                ? "Зрители видят потоковую версию"
+                : "Зрители видят исходный файл"}
+            </label>
+          </div>
+        )}
       </div>
       <Button variant="ghost" size="sm" onClick={onRemove} disabled={progress !== null}>
         <Trash2 className="w-4 h-4 text-destructive" />
@@ -299,6 +336,46 @@ export default function VideoGalleryEditorDialog({
   // Файлы, убранные из галереи: удаляем из облака только после сохранения.
   const [pendingRemovals, setPendingRemovals] = useState<VideoGalleryItem[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
+  // Потоковые копии (Yandex Cloud Video) по ключу файла; у старых роликов их нет.
+  const [streams, setStreams] = useState<Record<string, StreamInfo>>({});
+  const mergeStreams = (list: StreamInfo[]) =>
+    setStreams((prev) => ({ ...prev, ...Object.fromEntries(list.map((s) => [s.objectKey, s])) }));
+  const itemKeys = useMemo(() => items.map((i) => i.key).join("\n"), [items]);
+  const streamsPending = items.some((i) => isStreamPending(streams[i.key]));
+
+  // Состояние копий: при открытии окна и каждые несколько секунд, пока что-то готовится.
+  useEffect(() => {
+    if (!open || !itemKeys) return;
+    let alive = true;
+    const load = () => {
+      void fetchStreamStatuses(itemKeys.split("\n"))
+        .then((list) => { if (alive) mergeStreams(list); })
+        .catch(() => { /* статус необязателен: ролик идёт исходным файлом */ });
+    };
+    load();
+    const timer = streamsPending ? window.setInterval(load, STREAM_POLL_MS) : 0;
+    return () => {
+      alive = false;
+      if (timer) window.clearInterval(timer);
+    };
+  }, [open, itemKeys, streamsPending]);
+
+  async function toggleStream(key: string, enabled: boolean) {
+    try {
+      mergeStreams([await setStreamEnabled(key, enabled)]);
+      toast.success(enabled ? "Зрители видят потоковую версию" : "Зрители видят исходный файл");
+    } catch (e) {
+      toast.error(`Не удалось переключить: ${messageOf(e)}`);
+    }
+  }
+
+  async function retryStreamFor(key: string) {
+    try {
+      mergeStreams([await retryStream(key)]);
+    } catch (e) {
+      toast.error(`Не удалось повторить: ${messageOf(e)}`);
+    }
+  }
 
   useEffect(() => {
     if (open) {
@@ -312,6 +389,7 @@ export default function VideoGalleryEditorDialog({
       setPosterFor(null);
       setDragOver(false);
       setPendingRemovals([]);
+      setStreams({});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialCaption, initialEntries, initialOptions.ratio, initialOptions.mode, initialOptions.restricted]);
@@ -355,6 +433,10 @@ export default function VideoGalleryEditorDialog({
           size: f.size,
         }]);
         toast.success(`Загружено: ${name}`);
+        // Потоковая версия готовится сама; до готовности зрители смотрят исходный файл.
+        void syncStreams(ownerSlug, [{ objectKey: ref.key, caption: caption.trim() }], true)
+          .then(mergeStreams)
+          .catch((e: unknown) => toast.warning(`${name}: потоковая версия не поставлена в очередь (${messageOf(e)})`));
       } catch (e) {
         toast.error(`${name}: ${messageOf(e)}`);
       } finally {
@@ -403,6 +485,9 @@ export default function VideoGalleryEditorDialog({
       entries,
       options: { ratio, mode, restricted },
     });
+    // Название копии в канале Яндекса: статья + подпись ролика (или галереи). Новые копии здесь не создаются.
+    const named = items.filter((i) => streams[i.key]).map((i) => ({ objectKey: i.key, caption: i.caption.trim() || caption.trim() }));
+    if (named.length) void syncStreams(ownerSlug, named, false).catch(() => { /* название — не причина отказа */ });
     // Удаляем файлы из облака только после сохранённого списка.
     const drop = pendingRemovals.filter((r) => !items.some((i) => i.key === r.key));
     setPendingRemovals([]);
@@ -529,6 +614,9 @@ export default function VideoGalleryEditorDialog({
                         key={im.id}
                         item={im}
                         progress={progress[im.name] ?? null}
+                        stream={streams[im.key]}
+                        onStreamToggle={(v) => void toggleStream(im.key, v)}
+                        onStreamRetry={() => void retryStreamFor(im.key)}
                         onCaption={(v) => setItems((prev) => prev.map((x) => (x.id === im.id ? { ...x, caption: v } : x)))}
                         onPoster={() => setPosterFor(im.id)}
                         onRemove={() => removeItem(im.id)}
