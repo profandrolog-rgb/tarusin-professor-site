@@ -90,4 +90,16 @@ describe("потоковая версия в плеере галереи", () =>
     await flush();
     expect((instances[0].config as { startPosition: number }).startPosition).toBe(42);
   });
+
+  it("обрыв посреди просмотра сообщает позицию до сброса плеера", async () => {
+    const onFail = vi.fn();
+    const video = makeVideo(3);
+    let time = 73;
+    Object.defineProperty(video, "currentTime", { get: () => time, set: (v) => { time = v; }, configurable: true });
+    attachStream(video, url, { onFail });
+    await flush();
+    instances[0].destroy.mockImplementation(() => { time = 0; });
+    instances[0].handlers.hlsError("hlsError", { fatal: true });
+    expect(onFail).toHaveBeenCalledWith(73);
+  });
 });

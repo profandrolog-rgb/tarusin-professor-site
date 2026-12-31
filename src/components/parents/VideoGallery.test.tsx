@@ -21,9 +21,9 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 
-const attachStream = vi.fn((_video: HTMLVideoElement, _url: string, _options: { onFail: () => void; startAt?: number }) => vi.fn());
+const attachStream = vi.fn((_video: HTMLVideoElement, _url: string, _options: { onFail: (position?: number) => void; startAt?: number }) => vi.fn());
 vi.mock("@/lib/video/hlsPlayer", () => ({
-  attachStream: (video: HTMLVideoElement, url: string, options: { onFail: () => void }) => attachStream(video, url, options),
+  attachStream: (video: HTMLVideoElement, url: string, options: { onFail: (position?: number) => void }) => attachStream(video, url, options),
 }));
 
 beforeEach(() => {
@@ -206,8 +206,8 @@ describe("VideoGallery — потоковая версия (Yandex Cloud Video)"
     fireEvent.click(screen.getByRole("button", { name: /Открыть видео 1/i }));
     await vi.waitFor(() => expect(attachStream).toHaveBeenCalledTimes(1));
     const video = container.querySelector("video") as HTMLVideoElement;
-    Object.defineProperty(video, "currentTime", { value: 17, writable: true, configurable: true });
-    attachStream.mock.calls[0][2].onFail();
+    // Отключение потока сбрасывает плеер в начало: позицию передаёт сам отказ.
+    attachStream.mock.calls[0][2].onFail(17);
     await vi.waitFor(() => expect(video.getAttribute("src")).toBe(file));
     expect(supabase.functions.invoke).toHaveBeenLastCalledWith("article-video-signurl", {
       body: { operation: "get", objectKey: "article-videos/s.mp4" },

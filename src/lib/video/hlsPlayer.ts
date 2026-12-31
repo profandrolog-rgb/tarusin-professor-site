@@ -7,8 +7,8 @@ import { VIDEO_STALL_MS } from "@/lib/video/stallFallback";
 export interface AttachStreamOptions {
   /** Продолжить с этой секунды (после закрытия и повторного открытия плеера). */
   startAt?: number;
-  /** Поток не запустился за stallMs или оборвался без возможности продолжить. */
-  onFail: () => void;
+  /** Поток не запустился за stallMs или оборвался; position — секунда, на которой он остановился. */
+  onFail: (position: number) => void;
   stallMs?: number;
 }
 
@@ -50,8 +50,10 @@ export function attachStream(video: HTMLVideoElement, url: string, options: Atta
   };
   const fail = () => {
     if (done) return;
+    // Позицию читаем до отключения: оно сбрасывает плеер в начало.
+    const position = video.currentTime || startAt;
     release();
-    options.onFail();
+    options.onFail(position);
   };
   const onMetadata = () => {
     window.clearTimeout(watchdog);

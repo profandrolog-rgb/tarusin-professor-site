@@ -135,11 +135,11 @@ const VideoGallery = ({ caption, entries, options }: Props) => {
   };
 
   // Поток не запустился за 12 с или оборвался: тот же ролик исходным файлом с того же места.
-  const failStream = async (index: number, entry: VideoGalleryEntry) => {
+  const failStream = async (index: number, entry: VideoGalleryEntry, position?: number) => {
     const key = mediaKey(entry);
     streamFailed.current.add(key);
     const video = videoElements.current.get(index);
-    pendingResume.current.set(index, { time: video?.currentTime || 0, play: true });
+    pendingResume.current.set(index, { time: position ?? video?.currentTime ?? 0, play: true });
     setStreams((previous) => {
       const next = { ...previous };
       delete next[key];
@@ -284,7 +284,7 @@ const VideoGallery = ({ caption, entries, options }: Props) => {
     if (!video) return;
     const detach = attachStream(video, openStream, {
       startAt: streamPosition.current.get(openKey),
-      onFail: () => void failStream(index, openEntry),
+      onFail: (position) => void failStream(index, openEntry, position),
     });
     return () => {
       streamPosition.current.set(openKey, video.ended ? 0 : video.currentTime || 0);
