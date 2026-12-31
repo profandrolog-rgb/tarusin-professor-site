@@ -54,6 +54,13 @@ const watermarkStyle: React.CSSProperties = {
   letterSpacing: 0.2,
 };
 
+const playerWatermarkStyle: React.CSSProperties = {
+  ...watermarkStyle,
+  top: 64,
+  bottom: "auto",
+  zIndex: 1,
+};
+
 const noContextMenu = (e: React.MouseEvent) => e.preventDefault();
 const noDragStart = (e: React.DragEvent) => e.preventDefault();
 
@@ -410,8 +417,16 @@ const VideoGallery = ({ caption, entries, options }: Props) => {
               </span>
             )}
             {entries.map((entry, index) => (
-              <video
+              <div
                 key={`${mediaKey(entry)}:${index}`}
+                style={{ display: player?.index === index ? "flex" : "none" }}
+                className={
+                  options.mode === "overlay"
+                    ? "relative flex max-w-full max-h-full items-center justify-center"
+                    : "relative flex w-full items-center justify-center"
+                }
+              >
+                <video
                 ref={(video) => {
                   if (video) videoElements.current.set(index, video);
                   else videoElements.current.delete(index);
@@ -444,7 +459,17 @@ const VideoGallery = ({ caption, entries, options }: Props) => {
                 onEnded={() => {
                   if (player?.index === index && player.autoCloseOnEnd) closePlayer();
                 }}
-              />
+                />
+                {player?.index === index && (
+                  <span
+                    data-testid="video-player-watermark"
+                    aria-hidden="true"
+                    style={playerWatermarkStyle}
+                  >
+                    tarusin.pro
+                  </span>
+                )}
+              </div>
             ))}
           </div>
 

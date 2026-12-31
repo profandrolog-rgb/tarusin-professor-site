@@ -208,6 +208,7 @@ describe("VideoGallery — потоковая версия (Yandex Cloud Video)"
     expect(attachStream.mock.calls[0][1]).toBe(hls);
     expect(video.getAttribute("src")).toBeNull();
     expect(video.getAttribute("controlslist")).toBe("nodownload");
+    expect(screen.getByTestId("video-player-watermark")).toBeTruthy();
   });
 
   it("поток не запустился: тот же ролик исходным файлом с того же места", async () => {
@@ -253,5 +254,27 @@ describe("VideoGallery — потоковая версия (Yandex Cloud Video)"
     fireEvent.click(screen.getByRole("button", { name: /Открыть видео 1/i }));
     await vi.waitFor(() => expect(attachStream).toHaveBeenCalledTimes(2));
     expect(attachStream.mock.calls[1][2].startAt).toBe(33);
+  });
+});
+
+
+describe("VideoGallery — водяной знак в открытом плеере", () => {
+  it.each(["popup", "overlay"] as const)("знак привязан к области видео в режиме %s", async (mode) => {
+    render(
+      <VideoGallery
+        caption="Видео"
+        entries={[entry("article-videos/watermark.mp4")]}
+        options={options({ mode })}
+      />,
+    );
+    expect(screen.queryByTestId("video-player-watermark")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Открыть видео 1/i }));
+    await screen.findByRole("button", { name: /Закрыть/i });
+    const mark = screen.getByTestId("video-player-watermark");
+    expect(mark).toHaveStyle({ pointerEvents: "none", top: "64px", right: "12px" });
+    expect(mark.parentElement?.className).toContain("relative");
+    expect(mark.parentElement?.querySelector("video")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Закрыть/i }));
+    expect(screen.queryByTestId("video-player-watermark")).toBeNull();
   });
 });
