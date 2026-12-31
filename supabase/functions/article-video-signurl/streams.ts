@@ -79,10 +79,17 @@ function background(work: Promise<unknown>): void {
 function kick(objectKey: string, delayMs = 0): void {
   background((async () => {
     if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
+    // Служебный ключ в Authorization шлюз функций отклоняет (401, замер 31.12.2026),
+    // поэтому самозапуск идёт тем же ключом расписания, что и плановый запуск.
+    const cronKey = Deno.env.get('CRON_INVOKE_KEY') ?? '';
+    if (!cronKey) {
+      console.error('article-video-stream kick: нет ключа расписания');
+      return;
+    }
     const res = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/article-video-signurl`, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`,
+        'x-cron-key': cronKey,
         apikey: Deno.env.get('SUPABASE_ANON_KEY') ?? '',
         'Content-Type': 'application/json',
       },
@@ -90,6 +97,7 @@ function kick(objectKey: string, delayMs = 0): void {
       signal: AbortSignal.timeout(20000),
     });
     await res.body?.cancel();
+    if (!res.ok) console.error(`article-video-stream kick: HTTP ${res.status}`);
   })());
 }
 
