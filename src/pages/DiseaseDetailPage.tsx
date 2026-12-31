@@ -58,7 +58,7 @@ const DiseaseDetailPage = () => {
   const location = useLocation();
   const loaderData = useLoaderDataSafe();
 
-  const { isAdmin } = useAuth();
+  const { isAdmin, user } = useAuth();
   const isEn = getLangFromPath(location.pathname) === "en";
 
   const [article, setArticle] = useState<any>(loaderData?.article ?? null);
@@ -256,18 +256,29 @@ const DiseaseDetailPage = () => {
             </div>
           )}
 
-          {isAdmin && !isEn && editing ? (
-            <InlineArticlePageEditor
-              article={{
-                id: article.id,
-                slug: article.slug,
-                title: article.title,
-                description: article.description ?? null,
-                article_content: article.article_content ?? "",
-              }}
-              onSaved={(patch) => setArticle({ ...article, ...patch })}
-              onClose={() => setEditing(false)}
-            />
+          {!isEn && editing ? (
+            <>
+              {!user && (
+                <div role="alert" className="mb-4 rounded-md border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+                  Вход на сайт потерян.{" "}
+                  <Link to="/auth" target="_blank" rel="noreferrer" className="font-medium underline">
+                    Войдите заново в новой вкладке
+                  </Link>
+                  , текст здесь сохранится
+                </div>
+              )}
+              <InlineArticlePageEditor
+                article={{
+                  id: article.id,
+                  slug: article.slug,
+                  title: article.title,
+                  description: article.description ?? null,
+                  article_content: article.article_content ?? "",
+                }}
+                onSaved={(patch) => setArticle({ ...article, ...patch })}
+                onClose={() => setEditing(false)}
+              />
+            </>
           ) : enMissing ? (
             <Card className="border-dashed border-2 border-primary/30 bg-primary/5">
               <CardContent className="p-10 text-center">

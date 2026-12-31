@@ -9,6 +9,8 @@ const state = vi.hoisted(() => ({
   relatedReads: 0,
   pending: null as Promise<unknown> | null,
   shown: "",
+  isAdmin: true,
+  user: { id: "admin" } as { id: string } | null,
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -30,19 +32,39 @@ vi.mock("@/integrations/supabase/client", () => ({
     return query;
   } },
 }));
-vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ isAdmin: true }) }));
+vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ isAdmin: state.isAdmin, user: state.user }) }));
 vi.mock("@/hooks/useContentTranslation", () => ({ useContentTranslation: () => ({ translation: null, loading: false }) }));
 vi.mock("@/components/PageMeta", () => ({ default: () => null }));
 vi.mock("@/components/JsonLd", () => ({ default: () => null }));
 vi.mock("@/components/AgeConfirmationModal", () => ({ default: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock("@/components/parents/MarkdownArticle", () => ({ default: ({ content }: { content: string }) => { state.shown = content; return null; } }));
 vi.mock("@/components/parents/HtmlArticle", () => ({ default: () => null }));
-vi.mock("@/components/parents/InlineArticlePageEditor", () => ({ default: () => null }));
+vi.mock("@/components/parents/InlineArticlePageEditor", async () => {
+  const { useState } = await import("react");
+  return {
+    default: ({ article }: { article: { article_content: string } }) => {
+      const [text, setText] = useState(article.article_content);
+      const [videoOpen, setVideoOpen] = useState(false);
+      return (
+        <div>
+          <textarea aria-label="Текст редактора" value={text} onChange={(event) => setText(event.target.value)} />
+          <button onClick={() => setVideoOpen(true)}>Открыть видеогалерею</button>
+          {videoOpen && <div role="dialog" aria-label="Видеогалерея">Видеогалерея</div>}
+        </div>
+      );
+    },
+  };
+});
+
+
+function pageElement() {
+  return <MemoryRouter initialEntries={["/for-parents/check"]}>
+    <Routes><Route path="/for-parents/:slug" element={<DiseaseDetailPage />} /></Routes>
+  </MemoryRouter>;
+}
 
 function openArticle() {
-  return render(<MemoryRouter initialEntries={["/for-parents/check"]}>
-    <Routes><Route path="/for-parents/:slug" element={<DiseaseDetailPage />} /></Routes>
-  </MemoryRouter>);
+  return render(pageElement());
 }
 
 beforeEach(() => {
@@ -51,6 +73,8 @@ beforeEach(() => {
   state.current.article_content = "saved-v1";
   state.pending = null;
   state.shown = "";
+  state.isAdmin = true;
+  state.user = { id: "admin" };
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -93,5 +117,36 @@ describe("saved article refresh", () => {
     fireEvent(document, new Event("visibilitychange"));
     expect(state.reads).toBe(2);
     await act(async () => { finish?.(); });
+  });
+});
+describe("сохранение открытого редактора при потере входа", () => {
+  it("SIGNED_OUT сохраняет текст и окно, SIGNED_IN скрывает предупреждение", async () => {
+    const view = openArticle();
+    await waitFor(() => expect(view.getByRole("button", { name: "Редактировать страницу" })).toBeInTheDocument());
+    fireEvent.click(view.getByRole("button", { name: "Редактировать страницу" }));
+    fireEvent.change(view.getByRole("textbox", { name: "Текст редактора" }), { target: { value: "Несохранённый текст" } });
+    fireEvent.click(view.getByRole("button", { name: "Открыть видеогалерею" }));
+    expect(view.getByRole("dialog", { name: "Видеогалерея" })).toBeInTheDocument();
+
+    state.isAdmin = false;
+    state.user = null;
+    view.rerender(pageElement());
+    expect(view.getByRole("textbox", { name: "Текст редактора" })).toHaveValue("Несохранённый текст");
+    expect(view.getByRole("dialog", { name: "Видеогалерея" })).toBeInTheDocument();
+    expect(view.getByRole("alert")).toHaveTextContent("Вход на сайт потерян. Войдите заново в новой вкладке, текст здесь сохранится");
+
+    state.isAdmin = true;
+    state.user = { id: "admin" };
+    view.rerender(pageElement());
+    expect(view.queryByRole("alert")).toBeNull();
+    expect(view.getByRole("textbox", { name: "Текст редактора" })).toHaveValue("Несохранённый текст");
+  });
+
+  it("не администратор не может открыть редактор", async () => {
+    state.isAdmin = false;
+    state.user = null;
+    const view = openArticle();
+    await waitFor(() => expect(state.reads).toBe(1));
+    expect(view.queryByRole("button", { name: "Редактировать страницу" })).toBeNull();
   });
 });
