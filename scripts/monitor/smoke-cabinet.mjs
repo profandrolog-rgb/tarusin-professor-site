@@ -58,6 +58,32 @@ const asUser = (tok) => (path, init = {}) => fetch(`${SB}${path}`, {
   signal: AbortSignal.timeout(20000),
 });
 
+const NAVIGATION_ATTEMPTS = 3;
+const NAVIGATION_TIMEOUT_MS = 60000;
+const NAVIGATION_RETRY_PAUSE_MS = 20000;
+const navigationPause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const retryableNavigationError = (e) => e?.name === "TimeoutError" || /Timeout\s+\d+ms\s+exceeded|net::|ERR_[A-Z_]+|NS_ERROR_|ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|NetworkError|Failed to fetch/i.test(String(e?.message || e));
+const requestHostPath = (raw) => {
+  try { const u = new URL(raw); return `${u.host}${u.pathname}`; }
+  catch { return "неизвестный адрес"; }
+};
+async function gotoWithRetry(page, url, unanswered) {
+  for (let attempt = 1; attempt <= NAVIGATION_ATTEMPTS; attempt++) {
+    unanswered.clear();
+    try {
+      await page.goto(url, { waitUntil: "domcontentloaded", timeout: NAVIGATION_TIMEOUT_MS });
+      return attempt;
+    } catch (e) {
+      if (!retryableNavigationError(e)) throw e;
+      if (attempt === NAVIGATION_ATTEMPTS) {
+        const requests = [...new Set(unanswered.values())];
+        throw new Error(`сайт не открылся с серверов GitHub за ${NAVIGATION_ATTEMPTS} попытки; адрес ${requestHostPath(url)}; запросы без ответа: ${requests.length ? requests.join(", ") : "не зафиксированы"}`);
+      }
+      await navigationPause(NAVIGATION_RETRY_PAUSE_MS);
+    }
+  }
+}
+
 let patientId = null;
 let visitId = null;
 let sess = null;
@@ -72,21 +98,27 @@ try {
   page.on("pageerror", (e) => consoleErrors.push(String(e).slice(0, 200)));
   page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text().slice(0, 200)); });
 
-  await page.goto(`${SITE}/`, { waitUntil: "domcontentloaded", timeout: 60000 });
+  const unanswered = new Map();
+  page.on("request", (r) => { if (/^https?:\/\//.test(r.url())) unanswered.set(r, requestHostPath(r.url())); });
+  page.on("response", (r) => unanswered.delete(r.request()));
+  page.on("requestfinished", (r) => unanswered.delete(r));
+
+  const mainAttempts = await gotoWithRetry(page, `${SITE}/`, unanswered);
+  if (mainAttempts > 1) ok("Главная страница", `открылась; попыток: ${mainAttempts}`);
   const keys = await page.evaluate(() => Object.keys(localStorage));
   const storageKey = keys.find((k) => /^sb-.+-auth-token$/.test(k)) || "sb-api2-auth-token";
   await page.evaluate(([k, v]) => localStorage.setItem(k, v), [storageKey, JSON.stringify(sess)]);
 
   const visible = async (path, check, name) => {
     const t0 = Date.now();
-    await page.goto(`${SITE}${path}`, { waitUntil: "domcontentloaded", timeout: 60000 });
+    const attempts = await gotoWithRetry(page, `${SITE}${path}`, unanswered);
     try {
       const detail = await check();
       if (page.url().includes("/auth")) throw new Error("перенаправило на вход");
       const alerts = await page.locator('[role="alert"]').count();
       const toastErr = await page.locator("[data-sonner-toast][data-type='error']").count();
       if (alerts || toastErr) throw new Error(`на странице ошибки: плашек ${alerts}, уведомлений ${toastErr}`);
-      ok(name, `${detail}; ${((Date.now() - t0) / 1000).toFixed(1)} с`);
+      ok(name, `${detail}; ${((Date.now() - t0) / 1000).toFixed(1)} с${attempts > 1 ? `; попыток: ${attempts}` : ""}`);
     } catch (e) {
       fail(name, String(e?.message || e).slice(0, 200));
     }
