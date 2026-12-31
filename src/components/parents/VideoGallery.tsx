@@ -16,7 +16,7 @@ import {
   type VideoRef,
 } from "@/lib/video/videoStorage";
 import { stalledVideoFallback, VIDEO_STALL_MS } from "@/lib/video/stallFallback";
-import { attachStream } from "@/lib/video/hlsPlayer";
+import { attachStream, preloadStreamPlayer } from "@/lib/video/hlsPlayer";
 import { resolvePlayback, STREAM_URL_TTL_MS, type PlaybackSource } from "@/lib/video/streamSource";
 
 interface Props {
@@ -134,7 +134,14 @@ const VideoGallery = ({ caption, entries, options }: Props) => {
     }
   };
 
-  // Поток не запустился за 12 с или оборвался: тот же ролик исходным файлом с того же места.
+  // В галерее есть потоковая версия: модуль потока грузим заранее, но только после шторки
+  // (адрес потока появляется лишь после неё), чтобы нажатие на ролик его не ждало.
+  const hasStream = Object.keys(streams).length > 0;
+  useEffect(() => {
+    if (!locked && hasStream) preloadStreamPlayer();
+  }, [locked, hasStream]);
+
+  // Поток не продвигался 12 с или оборвался: тот же ролик исходным файлом с того же места.
   const failStream = async (index: number, entry: VideoGalleryEntry, position?: number) => {
     const key = mediaKey(entry);
     streamFailed.current.add(key);

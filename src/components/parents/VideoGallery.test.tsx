@@ -22,12 +22,15 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 
 const attachStream = vi.fn((_video: HTMLVideoElement, _url: string, _options: { onFail: (position?: number) => void; startAt?: number }) => vi.fn());
+const preloadStreamPlayer = vi.fn();
 vi.mock("@/lib/video/hlsPlayer", () => ({
+  preloadStreamPlayer: () => preloadStreamPlayer(),
   attachStream: (video: HTMLVideoElement, url: string, options: { onFail: (position?: number) => void }) => attachStream(video, url, options),
 }));
 
 beforeEach(() => {
   attachStream.mockClear();
+  preloadStreamPlayer.mockClear();
   vi.mocked(supabase.functions.invoke).mockClear();
   vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
@@ -177,6 +180,17 @@ describe("VideoGallery — потоковая версия (Yandex Cloud Video)"
     await new Promise((r) => setTimeout(r, 20));
     expect(supabase.functions.invoke).not.toHaveBeenCalled();
     expect(attachStream).not.toHaveBeenCalled();
+    expect(preloadStreamPlayer).not.toHaveBeenCalled();
+  });
+
+  it("после шторки модуль потока грузится заранее, до нажатия на ролик", async () => {
+    vi.mocked(supabase.functions.invoke).mockResolvedValueOnce(stream());
+    render(<VideoGallery caption="Закрытая" entries={[entry("article-videos/s.mp4")]} options={options({ restricted: true })} />);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(preloadStreamPlayer).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Открыть клиническую галерею/i }));
+    await vi.waitFor(() => expect(preloadStreamPlayer).toHaveBeenCalledTimes(1));
+    expect(attachStream).not.toHaveBeenCalled();
   });
 
   it("готовая включённая копия: открытый ролик играет поток в том же плеере", async () => {
@@ -224,6 +238,8 @@ describe("VideoGallery — потоковая версия (Yandex Cloud Video)"
     fireEvent.click(screen.getByRole("button", { name: /Открыть видео 1/i }));
     await screen.findByRole("button", { name: /Закрыть/i });
     expect(attachStream).not.toHaveBeenCalled();
+    // Без потоковой версии модуль потока не нужен и не грузится.
+    expect(preloadStreamPlayer).not.toHaveBeenCalled();
   });
 
   it("закрытие и повторное открытие продолжают поток с прежнего места", async () => {

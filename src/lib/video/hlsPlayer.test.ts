@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const instances: Array<{ handlers: Record<string, (e: string, d: { fatal?: boolean }) => void>; destroy: ReturnType<typeof vi.fn>; loadSource: ReturnType<typeof vi.fn>; attachMedia: ReturnType<typeof vi.fn>; config: unknown }> = [];
+const instances: Array<{ handlers: Record<string, (e: string, d: { fatal?: boolean; frag?: { stats: { loaded: number } } }) => void>; destroy: ReturnType<typeof vi.fn>; loadSource: ReturnType<typeof vi.fn>; attachMedia: ReturnType<typeof vi.fn>; config: unknown }> = [];
 vi.mock("hls.js", () => {
   class FakeHls {
     static isSupported = () => true;
-    static Events = { ERROR: "hlsError" };
-    handlers: Record<string, (e: string, d: { fatal?: boolean }) => void> = {};
+    static Events = { ERROR: "hlsError", MANIFEST_LOADED: "hlsManifestLoaded", LEVEL_LOADED: "hlsLevelLoaded", FRAG_LOADING: "hlsFragLoading", FRAG_LOADED: "hlsFragLoaded" };
+    handlers: Record<string, (e: string, d: { fatal?: boolean; frag?: { stats: { loaded: number } } }) => void> = {};
     destroy = vi.fn();
     loadSource = vi.fn();
     attachMedia = vi.fn();
     constructor(public config: unknown) { instances.push(this as never); }
-    on(event: string, handler: (e: string, d: { fatal?: boolean }) => void) { this.handlers[event] = handler; }
+    on(event: string, handler: (e: string, d: { fatal?: boolean; frag?: { stats: { loaded: number } } }) => void) { this.handlers[event] = handler; }
   }
   return { default: FakeHls };
 });
@@ -51,6 +51,42 @@ describe("потоковая версия в плеере галереи", () =>
     await vi.advanceTimersByTimeAsync(1);
     expect(onFail).toHaveBeenCalledTimes(1);
     expect(instances[0].destroy).toHaveBeenCalled();
+  });
+
+  it("поток продвигается (описание, список кусков): сторож ждёт 12 секунд от последнего шага", async () => {
+    const onFail = vi.fn();
+    attachStream(makeVideo(0), url, { onFail });
+    await flush();
+    await vi.advanceTimersByTimeAsync(10_000);
+    instances[0].handlers.hlsManifestLoaded("hlsManifestLoaded", {});
+    await vi.advanceTimersByTimeAsync(10_000);
+    instances[0].handlers.hlsLevelLoaded("hlsLevelLoaded", {});
+    await vi.advanceTimersByTimeAsync(11_999);
+    expect(onFail).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onFail).toHaveBeenCalledTimes(1);
+  });
+
+  it("медленный кусок: пока байты идут, поток не бросаем; встали на 12 секунд — отказ", async () => {
+    const onFail = vi.fn();
+    attachStream(makeVideo(0), url, { onFail });
+    await flush();
+    const frag = { stats: { loaded: 0 } };
+    instances[0].handlers.hlsFragLoading("hlsFragLoading", { frag });
+    for (let i = 1; i <= 5; i++) {
+      await vi.advanceTimersByTimeAsync(11_000);
+      frag.stats.loaded = i * 40_000;
+    }
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(onFail).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(24_000);
+    expect(onFail).toHaveBeenCalledTimes(1);
+  });
+
+  it("первый кусок берётся в самом лёгком качестве", async () => {
+    attachStream(makeVideo(), url, { onFail: vi.fn() });
+    await flush();
+    expect((instances[0].config as { startLevel: number }).startLevel).toBe(0);
   });
 
   it("поток отвечает: через 12 секунд ничего не меняется", async () => {
