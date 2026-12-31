@@ -26,7 +26,8 @@ import { CSS } from "@dnd-kit/utilities";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { publicStorageUrl } from "@/lib/storageFallback";
+import { handleGalleryPreviewError, publicStorageUrl } from "@/lib/storageFallback";
+import { galleryPreviewUrl } from "@/lib/storageImage";
 import ReactCrop, { type Crop, type PixelCrop, centerCrop, makeAspectCrop } from "react-image-crop";
 import "react-image-crop/dist/ReactCrop.css";
 import {
@@ -65,6 +66,9 @@ const ARTICLE_IMAGES_FOLDER = "article-images";
 const ARTICLE_IMAGES_BUCKET = "disease-media";
 function publicArticleImageUrl(filename: string) {
   return publicStorageUrl(ARTICLE_IMAGES_BUCKET, `${ARTICLE_IMAGES_FOLDER}/${filename}`) || "";
+}
+function publicArticleImagePreviewUrl(filename: string) {
+  return galleryPreviewUrl(publicArticleImageUrl(filename), filename, 200, true);
 }
 
 type ImgType = "surgery" | "ultrasound" | "patient" | "patient-full" | "urology" | "urology-closeup" | "infographic" | "anatomy" | "default";
@@ -1145,10 +1149,12 @@ const PlaceholderGallery = ({
                 title={it.caption || it.filename}
               >
                 <img
-                  src={publicArticleImageUrl(it.filename)}
+                  src={publicArticleImagePreviewUrl(it.filename)}
                   alt={it.caption || it.filename}
                   className="w-full h-full object-cover"
                   loading="lazy"
+                  decoding="async"
+                  onError={(e) => handleGalleryPreviewError(e, publicArticleImageUrl(it.filename))}
                 />
                 <button
                   type="button"

@@ -11,7 +11,8 @@ import {
   withGalleryCols,
 } from "@/lib/markdown/galleryMarkers";
 import type { GalleryKind } from "@/components/gallery/galleryKinds";
-import { publicStorageUrl } from "@/lib/storageFallback";
+import { handleGalleryPreviewError, publicStorageUrl } from "@/lib/storageFallback";
+import { galleryPreviewUrl } from "@/lib/storageImage";
 
 const GalleryEditorDialog = lazy(() => import("@/components/gallery/GalleryEditorDialog"));
 
@@ -60,6 +61,7 @@ const GalleryView = ({ node, updateAttributes, editor, extension, getPos, delete
   const folder = opts.folder || "article-images";
   const ownerSlug = opts.ownerSlug || "gallery";
   const publicUrl = useThumbUrl(bucket, folder);
+  const thumbUrl = (filename: string) => galleryPreviewUrl(publicUrl(filename), filename, 200, true);
 
   const parsed = useMemo(() => extractGalleryCols(parseGalleryFileEntries(filesRaw)), [filesRaw]);
   const entries = parsed.entries;
@@ -133,12 +135,12 @@ const GalleryView = ({ node, updateAttributes, editor, extension, getPos, delete
               {thumbs.map((t, i) => (
                 <div key={i} className="relative">
                   <img
-                    src={publicUrl(t.filename)}
+                    src={thumbUrl(t.filename)}
                     alt={t.caption || ""}
                     loading="lazy"
                     decoding="async"
                     className="w-16 h-16 object-cover rounded border border-slate-200 bg-white"
-                    onError={(e) => { (e.currentTarget as HTMLImageElement).style.opacity = "0.25"; }}
+                    onError={(e) => handleGalleryPreviewError(e, publicUrl(t.filename))}
                     draggable={false}
                   />
                   {i === thumbs.length - 1 && extra > 0 && (

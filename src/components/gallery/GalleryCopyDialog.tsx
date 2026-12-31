@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
-import { publicStorageUrl } from "@/lib/storageFallback";
+import { handleGalleryPreviewError, publicStorageUrl } from "@/lib/storageFallback";
+import { galleryPreviewUrl } from "@/lib/storageImage";
 import { listCopyableGalleries, type CopyableGallery } from "@/lib/gallery/sharedGalleries";
 
 interface Props {
@@ -26,8 +27,9 @@ interface ArticleRow {
   is_published: boolean | null;
 }
 
-const thumbUrl = (filename: string) =>
+const originalUrl = (filename: string) =>
   publicStorageUrl("disease-media", `article-images/${filename}`) || "";
+const thumbUrl = (filename: string) => galleryPreviewUrl(originalUrl(filename), filename, 200, true);
 
 /** «Взять галерею — вставить галерею»: выбор галерей другой страницы для вставки в редактор. */
 export default function GalleryCopyDialog({ open, onOpenChange, currentArticleId, onInsert }: Props) {
@@ -191,6 +193,7 @@ export default function GalleryCopyDialog({ open, onOpenChange, currentArticleId
                               alt=""
                               loading="lazy"
                               decoding="async"
+                              onError={(e) => handleGalleryPreviewError(e, originalUrl(name))}
                               draggable={false}
                               className="h-14 w-14 rounded border bg-white object-cover"
                             />

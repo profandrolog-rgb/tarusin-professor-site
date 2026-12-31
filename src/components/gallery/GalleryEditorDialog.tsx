@@ -14,7 +14,8 @@ import ImageCropDialog from "./ImageCropDialog";
 import { parseCropToken, formatCropToken, cropStyles, DEFAULT_CROP } from "@/lib/gallery/cropSpec";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { publicStorageUrl } from "@/lib/storageFallback";
+import { handleGalleryPreviewError, publicStorageUrl } from "@/lib/storageFallback";
+import { galleryPreviewUrl } from "@/lib/storageImage";
 import {
   DndContext, closestCenter, PointerSensor, KeyboardSensor,
   useSensor, useSensors, type DragEndEvent,
@@ -92,7 +93,7 @@ function safeSlugPart(slug: string): string {
 }
 
 function SortableRow({
-  im, renaming, onKind, onCaption, onCrop, onAnnotate, onRemove, publicUrl,
+  im, renaming, onKind, onCaption, onCrop, onAnnotate, onRemove, publicUrl, thumbUrl, thumbOriginalUrl,
 }: {
   im: GalleryImage;
   renaming: boolean;
@@ -102,6 +103,8 @@ function SortableRow({
   onAnnotate: () => void;
   onRemove: () => void;
   publicUrl: (name: string) => string;
+  thumbUrl: string;
+  thumbOriginalUrl: string;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: im.id });
@@ -126,11 +129,16 @@ function SortableRow({
       </button>
       <div className="w-16 h-16 rounded shrink-0 bg-muted overflow-hidden">
         <img
-          src={publicUrl(im.filename)}
+          src={thumbUrl}
           alt=""
+          loading="lazy"
+          decoding="async"
           className="w-full h-full"
           style={{ objectFit: "cover", objectPosition: `${spec.x}% ${spec.y}%` }}
-          onError={(e) => { (e.currentTarget as HTMLImageElement).style.opacity = "0.3"; }}
+          onError={(e) => {
+            handleGalleryPreviewError(e, thumbOriginalUrl);
+            if (e.currentTarget.dataset.fallbackApplied) e.currentTarget.style.opacity = "0.3";
+          }}
           onLoad={(e) => { e.currentTarget.style.opacity = "1"; }}
         />
       </div>
@@ -487,6 +495,8 @@ export default function GalleryEditorDialog({
                       onAnnotate={() => setAnnotatingFile(im.filename)}
                       onRemove={() => removeImage(im.id)}
                       publicUrl={(name) => (name === im.filename ? previewUrl(im) : publicUrl(name))}
+                      thumbUrl={galleryPreviewUrl(previewUrl(im), im.filename, 200, true)}
+                      thumbOriginalUrl={previewUrl(im)}
                     />
                   ))}
                 </div>

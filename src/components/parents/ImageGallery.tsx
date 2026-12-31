@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import { handleStorageImgError, publicStorageUrl } from "@/lib/storageFallback";
+import { handleGalleryPreviewError, handleStorageImgError, publicStorageUrl } from "@/lib/storageFallback";
+import { galleryPreviewUrl } from "@/lib/storageImage";
 import { AnnotationOverlay, useAnnotationsMap } from "@/components/annotations/AnnotationOverlay";
 import ClinicalCurtain, { getClinicalAcknowledgedCookie } from "@/components/gallery/ClinicalCurtain";
 import { useOptionalAuth } from "@/hooks/useAuth";
@@ -196,14 +197,15 @@ const ImageGallery = ({ caption, files }: Props) => {
                 style={singleCrop ? cropped.frame : undefined}
               >
                 <img
-                  src={publicUrl(single.filename)}
+                  src={galleryPreviewUrl(publicUrl(single.filename), single.filename, 1600)}
                   alt={single.caption || caption || "Фото 1"}
                   loading={locked ? "lazy" : "eager"}
+                  decoding="async"
                   style={imgStyle}
                   draggable={false}
                   onDragStart={noDragStart}
                   onContextMenu={noContextMenu}
-                  onError={handleStorageImgError}
+                  onError={(e) => handleGalleryPreviewError(e, publicUrl(single.filename))}
                 />
                 <AnnotationOverlay
                   doc={annotations[single.filename]}
@@ -247,9 +249,10 @@ const ImageGallery = ({ caption, files }: Props) => {
                   style={crop ? cropped.frame : undefined}
                 >
                   <img
-                    src={publicUrl(it.filename)}
+                    src={galleryPreviewUrl(publicUrl(it.filename), it.filename, 900)}
                     alt={it.caption || caption || `Фото ${i + 1}`}
-                    loading={locked ? "lazy" : "eager"}
+                    loading={locked || i >= 3 ? "lazy" : "eager"}
+                    decoding="async"
                     style={crop ? { maxWidth: "100%", ...cropped.image } : {
                       maxWidth: "100%",
                       width: "100%",
@@ -260,7 +263,7 @@ const ImageGallery = ({ caption, files }: Props) => {
                     draggable={false}
                     onDragStart={noDragStart}
                     onContextMenu={noContextMenu}
-                    onError={handleStorageImgError}
+                    onError={(e) => handleGalleryPreviewError(e, publicUrl(it.filename))}
                   />
                   <AnnotationOverlay doc={annotations[it.filename]} fit="contain" />
                   <span style={watermarkStyle}>tarusin.pro</span>
@@ -275,15 +278,16 @@ const ImageGallery = ({ caption, files }: Props) => {
                     : { aspectRatio: patientFull ? "9 / 16" : "4 / 3", height: patientFull && !cols ? PATIENT_FULL_H : undefined }}
                 >
                   <img
-                    src={publicUrl(it.filename)}
+                    src={galleryPreviewUrl(publicUrl(it.filename), it.filename, 900)}
                     alt={it.caption || caption || `Фото ${i + 1}`}
-                    loading={locked ? "lazy" : "eager"}
+                    loading={locked || i >= 3 ? "lazy" : "eager"}
+                    decoding="async"
                     className={crop ? undefined : "w-full h-full object-cover"}
                     style={crop ? { maxWidth: "100%", ...cropped.image } : { maxWidth: "100%", height: "100%" }}
                     draggable={false}
                     onDragStart={noDragStart}
                     onContextMenu={noContextMenu}
-                    onError={handleStorageImgError}
+                    onError={(e) => handleGalleryPreviewError(e, publicUrl(it.filename))}
                   />
                   <AnnotationOverlay doc={annotations[it.filename]} fit="cover" />
                   <span style={watermarkStyle}>tarusin.pro</span>

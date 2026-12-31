@@ -4,6 +4,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { FALLBACK_BASES, PRIMARY_BASE, swapBase } from "./backendEndpoints";
 import { proxyPublicStorageUrl } from "./installStoragePublicUrlProxy";
+import { storageOriginal } from "./storageImage";
 
 /**
  * Публичная ссылка на файл в бакете. Проксирование выполняется глобально
@@ -29,6 +30,26 @@ export function directStorageUrl(url: string): string | null {
   return null;
 }
 
+
+/**
+ * Ошибка превью: один раз возвращаем оригинал, затем используем прежний
+ * резервный адрес. Флаги не дают onError зациклиться.
+ */
+export function handleGalleryPreviewError(
+  e: React.SyntheticEvent<HTMLImageElement>,
+  originalUrl: string,
+) {
+  const img = e.currentTarget;
+  if (!img.dataset.galleryOriginalApplied) {
+    img.dataset.galleryOriginalApplied = "1";
+    const original = storageOriginal(originalUrl);
+    if (original && img.src !== original) {
+      img.src = original;
+      return;
+    }
+  }
+  handleStorageImgError(e);
+}
 
 /** onError для <img>: пробуем прямой домен Supabase, повторов не делаем. */
 export function handleStorageImgError(e: React.SyntheticEvent<HTMLImageElement>) {
