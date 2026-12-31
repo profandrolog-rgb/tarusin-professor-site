@@ -27,6 +27,8 @@ interface StreamRow {
   upload_url: string | null;
   status: string;
   enabled: boolean;
+  /** Врач выключил показ вручную: автоматически снова не включаем. */
+  manual_off?: boolean;
   file_size: number | null;
   bytes_sent: number;
   duration_seconds: number | null;
@@ -198,13 +200,19 @@ export async function enqueueStreams(
 }
 
 export async function setStreamEnabled(objectKey: string, enabled: boolean): Promise<StreamView | null> {
-  const { data } = await db().from(TABLE).update({ enabled, updated_at: nowIso() }).eq('object_key', objectKey).select('*').maybeSingle();
+  // Ручное выключение запоминается и имеет приоритет над автоматическим включением.
+  const { data } = await db().from(TABLE).update({ enabled, manual_off: !enabled, updated_at: nowIso() }).eq('object_key', objectKey).select('*').maybeSingle();
   return data ? view(data as StreamRow) : null;
 }
 
 export async function retryStream(objectKey: string): Promise<StreamView | null> {
-  const { data } = await db().from(TABLE)
-    .update({ status: 'queued', error: null, failures: 0, attempts: 0, locked_until: null, updated_at: nowIso() })
+  const sb = db();
+  const { data: old } = await sb.from(TABLE).select('video_id,file_size,bytes_sent').eq('object_key', objectKey).eq('status', 'error').maybeSingle();
+  if (!old) return null;
+  // Файл уже передан целиком: повторяем только проверку готовности, без новой передачи.
+  const sent = !!old.video_id && Number(old.file_size) > 0 && Number(old.bytes_sent) >= Number(old.file_size);
+  const { data } = await sb.from(TABLE)
+    .update({ status: sent ? 'processing' : 'queued', error: null, failures: 0, attempts: 0, locked_until: null, updated_at: nowIso() })
     .eq('object_key', objectKey).eq('status', 'error').select('*').maybeSingle();
   if (!data) return null;
   kick(objectKey);
@@ -218,6 +226,33 @@ export async function dropStream(objectKey: string): Promise<void> {
   if (!data) return;
   if (data.video_id) await ycDeleteVideo(String(data.video_id)).catch(() => { /* копия останется в канале */ });
   await sb.from(TABLE).delete().eq('id', data.id);
+}
+
+async function probeManifest(url: string): Promise<number> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
+  await res.body?.cancel();
+  return res.status;
+}
+
+/**
+ * Проверка перед показом зрителям: длительность больше 0 и поток действительно открывается.
+ * Иначе — понятная ошибка, зрители остаются на исходном файле.
+ */
+export async function verifyStream(
+  durationSeconds: number | null,
+  manifest: () => Promise<string | null>,
+  probe: (url: string) => Promise<number> = probeManifest,
+): Promise<void> {
+  if (!(Number(durationSeconds) > 0)) throw new YcVideoError('verify', 'Яндекс не определил длительность ролика', 400);
+  const url = await manifest();
+  const status = url ? await probe(url).catch(() => 0) : 0;
+  // Код 502: сразу после обработки поток может открыться не с первой попытки — проверка повторяется.
+  if (status !== 200) throw new YcVideoError('verify', 'Быстрая версия не открылась при проверке', 502);
+}
+
+/** Включает показ один раз, при готовности; выключенный врачом ролик не трогает. */
+export async function autoEnable(sb: SupabaseClient, id: string): Promise<void> {
+  await sb.from(TABLE).update({ enabled: true, updated_at: nowIso() }).eq('id', id).eq('status', 'ready').eq('manual_off', false);
 }
 
 /** Один шаг очереди. true — работа по ролику не закончена. */
@@ -255,7 +290,9 @@ async function work(sb: SupabaseClient, row: StreamRow, started: number): Promis
   while (timeLeft()) {
     const info = await ycGetVideo(row.video_id as string);
     if (info.status === 'READY') {
+      await verifyStream(info.durationSeconds, () => ycHlsManifest(row.video_id as string));
       await save({ status: 'ready', duration_seconds: info.durationSeconds, error: null });
+      await autoEnable(sb, row.id);
       return { more: false, delayMs: 0 };
     }
     if (info.status === 'ERROR') throw new YcVideoError('processing', info.errorMessage || 'Яндекс не смог обработать файл', 400);

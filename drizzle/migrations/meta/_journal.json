@@ -211,6 +211,13 @@
       "when": 1798712434581,
       "tag": "0029_article_video_streams",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798733633418,
+      "tag": "0030_article_video_streams_manual_off",
+      "breakpoints": true
     }
   ]
 }

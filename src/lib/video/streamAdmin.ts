@@ -33,15 +33,16 @@ function formatDuration(seconds: number): string {
 export function streamStatusLabel(info: StreamInfo | undefined): { text: string; tone: "muted" | "ok" | "error" } | null {
   if (!info) return null;
   if (info.status === "ready") {
-    const duration = info.durationSeconds ? `, ${formatDuration(info.durationSeconds)}` : "";
-    return { text: `Потоковая версия готова${duration}`, tone: "ok" };
+    const duration = info.durationSeconds ? ` (${formatDuration(info.durationSeconds)})` : "";
+    return info.enabled
+      ? { text: `Готово, показывается быстрая версия${duration}`, tone: "ok" }
+      : { text: `Готово, быстрая версия выключена: играет исходный файл${duration}`, tone: "muted" };
   }
   if (info.status === "error") {
-    return { text: `Потоковая версия не подготовлена: ${info.error || "неизвестная ошибка"}`, tone: "error" };
+    return { text: `Ошибка, играет исходный файл: ${info.error || "причина неизвестна"}`, tone: "error" };
   }
-  if (info.status === "processing") return { text: "Готовится потоковая версия: обработка в Яндексе", tone: "muted" };
-  if (info.status === "uploading") return { text: `Готовится потоковая версия: передача в Яндекс ${info.percent}%`, tone: "muted" };
-  return { text: "Готовится потоковая версия: в очереди", tone: "muted" };
+  const sent = info.status === "uploading" ? ` (передано ${info.percent}%)` : "";
+  return { text: `Обрабатывается${sent}, пока играет исходный файл`, tone: "muted" };
 }
 
 async function call(body: Record<string, unknown>): Promise<Record<string, unknown>> {

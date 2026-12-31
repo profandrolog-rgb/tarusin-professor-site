@@ -772,6 +772,7 @@ export type Database = {
           file_size: number | null
           id: string
           locked_until: string | null
+          manual_off: boolean
           object_key: string
           status: string
           title: string
@@ -791,6 +792,7 @@ export type Database = {
           file_size?: number | null
           id?: string
           locked_until?: string | null
+          manual_off?: boolean
           object_key: string
           status?: string
           title?: string
@@ -809,6 +811,7 @@ export type Database = {
           file_size?: number | null
           id?: string
           locked_until?: string | null
+          manual_off?: boolean
           object_key?: string
           status?: string
           title?: string

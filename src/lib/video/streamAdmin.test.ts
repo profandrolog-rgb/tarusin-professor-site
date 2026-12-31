@@ -13,18 +13,20 @@ beforeEach(() => invoke.mockReset());
 
 describe("статусы потоковой версии в редакторе", () => {
   it("у ролика без копии надписи нет", () => expect(streamStatusLabel(undefined)).toBeNull());
-  it("передача показывает проценты", () => {
-    expect(streamStatusLabel(info({ status: "uploading", percent: 37 }))?.text).toBe("Готовится потоковая версия: передача в Яндекс 37%");
+  it("передача и обработка: играет исходный файл", () => {
+    expect(streamStatusLabel(info({ status: "queued" }))?.text).toBe("Обрабатывается, пока играет исходный файл");
+    expect(streamStatusLabel(info({ status: "uploading", percent: 37 }))?.text).toBe("Обрабатывается (передано 37%), пока играет исходный файл");
+    expect(streamStatusLabel(info({ status: "processing", percent: 100 }))?.text).toBe("Обрабатывается, пока играет исходный файл");
   });
-  it("обработка", () => {
-    expect(streamStatusLabel(info({ status: "processing", percent: 100 }))?.text).toBe("Готовится потоковая версия: обработка в Яндексе");
+  it("готово и включено — быстрая версия", () => {
+    expect(streamStatusLabel(info({ status: "ready", enabled: true, durationSeconds: 460 }))).toEqual({ text: "Готово, показывается быстрая версия (7:40)", tone: "ok" });
   });
-  it("готово — с длительностью", () => {
-    expect(streamStatusLabel(info({ status: "ready", durationSeconds: 460 }))).toEqual({ text: "Потоковая версия готова, 7:40", tone: "ok" });
+  it("готово, но выключено врачом — исходный файл", () => {
+    expect(streamStatusLabel(info({ status: "ready", enabled: false }))?.text).toBe("Готово, быстрая версия выключена: играет исходный файл");
   });
   it("ошибка — с причиной", () => {
     expect(streamStatusLabel(info({ status: "error", error: "Яндекс не смог обработать файл" }))).toEqual({
-      text: "Потоковая версия не подготовлена: Яндекс не смог обработать файл", tone: "error",
+      text: "Ошибка, играет исходный файл: Яндекс не смог обработать файл", tone: "error",
     });
   });
   it("обновлять нужно только пока копия готовится", () => {

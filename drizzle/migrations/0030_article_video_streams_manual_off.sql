@@ -1,0 +1,2 @@
+ALTER TABLE public.article_video_streams ADD COLUMN manual_off boolean NOT NULL DEFAULT false;
+COMMENT ON COLUMN public.article_video_streams.manual_off IS 'Врач выключил показ потока вручную: автоматически снова не включать';

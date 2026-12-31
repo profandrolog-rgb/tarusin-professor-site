@@ -303,11 +303,9 @@ function SortableVideo({
                 checked={stream.enabled}
                 disabled={stream.status !== "ready"}
                 onCheckedChange={onStreamToggle}
-                aria-label="Показывать потоковую версию"
+                aria-label="Показывать быструю версию"
               />
-              {stream.enabled && stream.status === "ready"
-                ? "Зрители видят потоковую версию"
-                : "Зрители видят исходный файл"}
+              Быстрая версия
             </label>
           </div>
         )}
@@ -363,7 +361,7 @@ export default function VideoGalleryEditorDialog({
   async function toggleStream(key: string, enabled: boolean) {
     try {
       mergeStreams([await setStreamEnabled(key, enabled)]);
-      toast.success(enabled ? "Зрители видят потоковую версию" : "Зрители видят исходный файл");
+      toast.success(enabled ? "Зрители видят быструю версию" : "Быстрая версия выключена, зрители видят исходный файл");
     } catch (e) {
       toast.error(`Не удалось переключить: ${messageOf(e)}`);
     }
