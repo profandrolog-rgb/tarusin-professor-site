@@ -118,8 +118,8 @@ Deno.serve(async (req) => {
             objectKey: normalizeKey(String(i?.objectKey || '')),
             caption: String(i?.caption ?? '').slice(0, 200),
           }));
-          const ownerSlug = String(body.ownerSlug ?? '').slice(0, 200);
-          return json({ ok: true, streams: await enqueueStreams(ownerSlug, items, body.create === true) });
+          const article = { id: String(body.articleId ?? '').slice(0, 36), slug: String(body.ownerSlug ?? '').slice(0, 200) };
+          return json({ ok: true, streams: await enqueueStreams(article, items, body.create === true) });
         }
         if (operation === 'stream_toggle') {
           if (typeof body.enabled !== 'boolean') return json({ error: 'enabled required' }, 400);

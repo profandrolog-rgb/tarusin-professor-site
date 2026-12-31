@@ -144,19 +144,24 @@ export async function streamStatuses(objectKeys: string[]): Promise<StreamView[]
  * Без create старые ролики не переносятся — только название уже существующей копии.
  */
 export async function enqueueStreams(
-  ownerSlug: string,
+  article: { id: string; slug: string },
   items: Array<{ objectKey: string; caption: string }>,
   create: boolean,
 ): Promise<StreamView[]> {
   const sb = db();
   let articleTitle = '';
-  if (ownerSlug) {
-    const { data } = await sb.from('disease_articles').select('title').eq('slug', ownerSlug).limit(1).maybeSingle();
+  // Название статьи — по её идентификатору, иначе по адресу; служебное имя черновика в название не идёт.
+  if (/^[0-9a-f-]{36}$/i.test(article.id)) {
+    const { data } = await sb.from('disease_articles').select('title').eq('id', article.id).maybeSingle();
+    articleTitle = String(data?.title ?? '');
+  }
+  if (!articleTitle && article.slug) {
+    const { data } = await sb.from('disease_articles').select('title').eq('slug', article.slug).limit(1).maybeSingle();
     articleTitle = String(data?.title ?? '');
   }
   const out: StreamView[] = [];
   for (const item of items) {
-    const title = streamTitle(articleTitle || ownerSlug, item.caption, item.objectKey);
+    const title = streamTitle(articleTitle, item.caption, item.objectKey);
     const { data: found } = await sb.from(TABLE).select('*').eq('object_key', item.objectKey).maybeSingle();
     let row = found as StreamRow | null;
     if (row) {

@@ -38,18 +38,18 @@ describe("статусы потоковой версии в редакторе",
 describe("запросы редактора", () => {
   it("сохранение галереи не ставит старые ролики в очередь: create=false", async () => {
     invoke.mockResolvedValue({ data: { ok: true, streams: [] }, error: null });
-    await syncStreams("kriptorhizm", [{ objectKey: "article-videos/old.mp4", caption: "Этап" }], false);
+    await syncStreams({ articleId: "id-1", ownerSlug: "inline-id-1" }, [{ objectKey: "article-videos/old.mp4", caption: "Этап" }], false);
     expect(invoke).toHaveBeenCalledWith("article-video-signurl", {
-      body: { operation: "stream_enqueue", ownerSlug: "kriptorhizm", items: [{ objectKey: "article-videos/old.mp4", caption: "Этап" }], create: false },
+      body: { operation: "stream_enqueue", articleId: "id-1", ownerSlug: "inline-id-1", items: [{ objectKey: "article-videos/old.mp4", caption: "Этап" }], create: false },
     });
   });
   it("полные https-ссылки и пустой список на сервер не уходят", async () => {
-    expect(await syncStreams("s", [{ objectKey: "https://example.test/v.mp4", caption: "" }], true)).toEqual([]);
+    expect(await syncStreams({ ownerSlug: "s" }, [{ objectKey: "https://example.test/v.mp4", caption: "" }], true)).toEqual([]);
     expect(await fetchStreamStatuses(["https://example.test/v.mp4"])).toEqual([]);
     expect(invoke).not.toHaveBeenCalled();
   });
   it("ошибка сервера доходит до редактора текстом", async () => {
     invoke.mockResolvedValue({ data: { error: "Исходный файл не найден в хранилище" }, error: null });
-    await expect(syncStreams("s", [{ objectKey: "article-videos/x.mp4", caption: "" }], true)).rejects.toThrow("Исходный файл не найден");
+    await expect(syncStreams({ ownerSlug: "s" }, [{ objectKey: "article-videos/x.mp4", caption: "" }], true)).rejects.toThrow("Исходный файл не найден");
   });
 });

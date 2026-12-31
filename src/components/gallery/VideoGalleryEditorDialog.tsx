@@ -434,7 +434,7 @@ export default function VideoGalleryEditorDialog({
         }]);
         toast.success(`Загружено: ${name}`);
         // Потоковая версия готовится сама; до готовности зрители смотрят исходный файл.
-        void syncStreams(ownerSlug, [{ objectKey: ref.key, caption: caption.trim() }], true)
+        void syncStreams({ articleId, ownerSlug }, [{ objectKey: ref.key, caption: caption.trim() }], true)
           .then(mergeStreams)
           .catch((e: unknown) => toast.warning(`${name}: потоковая версия не поставлена в очередь (${messageOf(e)})`));
       } catch (e) {
@@ -487,7 +487,7 @@ export default function VideoGalleryEditorDialog({
     });
     // Название копии в канале Яндекса: статья + подпись ролика (или галереи). Новые копии здесь не создаются.
     const named = items.filter((i) => streams[i.key]).map((i) => ({ objectKey: i.key, caption: i.caption.trim() || caption.trim() }));
-    if (named.length) void syncStreams(ownerSlug, named, false).catch(() => { /* название — не причина отказа */ });
+    if (named.length) void syncStreams({ articleId, ownerSlug }, named, false).catch(() => { /* название — не причина отказа */ });
     // Удаляем файлы из облака только после сохранённого списка.
     const drop = pendingRemovals.filter((r) => !items.some((i) => i.key === r.key));
     setPendingRemovals([]);

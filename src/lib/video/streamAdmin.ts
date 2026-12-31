@@ -64,13 +64,13 @@ export async function fetchStreamStatuses(objectKeys: string[]): Promise<StreamI
  * Без create обновляется лишь название уже существующей копии; старые ролики не переносятся.
  */
 export async function syncStreams(
-  ownerSlug: string,
+  article: { articleId?: string; ownerSlug: string },
   items: Array<{ objectKey: string; caption: string }>,
   create: boolean,
 ): Promise<StreamInfo[]> {
   const list = items.filter((i) => i.objectKey.startsWith("article-videos/"));
   if (!list.length) return [];
-  return ((await call({ operation: "stream_enqueue", ownerSlug, items: list, create })).streams ?? []) as StreamInfo[];
+  return ((await call({ operation: "stream_enqueue", articleId: article.articleId ?? "", ownerSlug: article.ownerSlug, items: list, create })).streams ?? []) as StreamInfo[];
 }
 
 export async function setStreamEnabled(objectKey: string, enabled: boolean): Promise<StreamInfo> {
