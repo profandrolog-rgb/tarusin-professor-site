@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -61,6 +62,7 @@ function chooseVideo() {
 }
 
 beforeEach(() => {
+  vi.clearAllMocks();
   mocks.upload.mockReset();
   mocks.sync.mockReset().mockReturnValue(new Promise(() => {}));
   mocks.fetchStatuses.mockReset().mockReturnValue(new Promise(() => {}));
@@ -120,5 +122,18 @@ describe("Защита несохранённой видеогалереи", () 
     expect(screen.queryByRole("alertdialog")).toBeNull();
     resolveUpload({ cloud: "yandex", key: "article-videos/new.mp4" });
     await screen.findByText("new.mp4", { exact: true });
+  });
+});
+
+describe("Ошибка входа при загрузке", () => {
+  it("после повторного 401 ролики и подпись остаются в окне", async () => {
+    const message = "Вход на сайт потерян. Войдите заново в новой вкладке и нажмите загрузку ещё раз";
+    mocks.upload.mockRejectedValue(new Error(message));
+    setup();
+    chooseVideo();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(`new.mp4: ${message}`));
+    expect(screen.getByText("existing.mp4", { exact: true })).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Исходная подпись")).toBeInTheDocument();
+    expect(screen.queryByText("new.mp4", { exact: true })).toBeNull();
   });
 });

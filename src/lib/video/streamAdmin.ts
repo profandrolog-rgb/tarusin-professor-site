@@ -45,11 +45,68 @@ export function streamStatusLabel(info: StreamInfo | undefined): { text: string;
   return { text: `Обрабатывается${sent}, пока играет исходный файл`, tone: "muted" };
 }
 
-async function call(body: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const { data, error } = await supabase.functions.invoke("article-video-signurl", { body });
-  if (error) throw new Error(error.message || "Сервер не ответил");
+export const ARTICLE_VIDEO_AUTH_LOST_MESSAGE = "Вход на сайт потерян. Войдите заново в новой вкладке и нажмите загрузку ещё раз";
+
+type ArticleVideoFunctionError = {
+  status?: number;
+  context?: Response;
+};
+
+type ArticleVideoFunctionData = {
+  ok?: boolean;
+  url?: string;
+  objectKey?: string;
+  error?: string;
+  [key: string]: unknown;
+};
+
+function functionStatus(error: unknown): number | null {
+  const e = error as ArticleVideoFunctionError | null;
+  const status = e?.context?.status ?? e?.status;
+  return typeof status === "number" ? status : null;
+}
+
+async function functionReason(error: unknown): Promise<string> {
+  const response = (error as ArticleVideoFunctionError | null)?.context;
+  if (!response) return "";
+  try {
+    const payload = await response.clone().json() as { error?: unknown; message?: unknown; msg?: unknown };
+    const reason = payload?.error ?? payload?.message ?? payload?.msg;
+    return typeof reason === "string" ? reason : "";
+  } catch {
+    return "";
+  }
+}
+
+/** Единый вызов функции видео: при 401 один раз обновляет сессию и повторяет запрос. */
+export async function invokeArticleVideoFunction(body: Record<string, unknown>): Promise<ArticleVideoFunctionData> {
+  const request = () => supabase.functions.invoke("article-video-signurl", { body });
+  let result = await request();
+  if (functionStatus(result.error) === 401) {
+    try {
+      await supabase.auth.refreshSession();
+    } catch {
+      // Повтор всё равно нужен: соседняя вкладка могла уже обновить вход.
+    }
+    result = await request();
+  }
+  if (result.error) {
+    const status = functionStatus(result.error);
+    if (status === 401) throw new Error(ARTICLE_VIDEO_AUTH_LOST_MESSAGE);
+    if (status === 403) throw new Error("Нет прав на загрузку видео");
+    const reason = await functionReason(result.error);
+    if (status === null || status >= 500) {
+      throw new Error(`Сервер не ответил, попробуйте ещё раз${reason ? `: ${reason}` : ""}`);
+    }
+    throw new Error(reason || "Не удалось выполнить запрос к серверу");
+  }
+  return (result.data ?? {}) as ArticleVideoFunctionData;
+}
+
+async function call(body: Record<string, unknown>): Promise<ArticleVideoFunctionData> {
+  const data = await invokeArticleVideoFunction(body);
   if (!data?.ok) throw new Error(String(data?.error || "Сервер не ответил"));
-  return data as Record<string, unknown>;
+  return data;
 }
 
 const yandexKeys = (keys: string[]) => [...new Set(keys.filter((k) => k.startsWith("article-videos/")))];

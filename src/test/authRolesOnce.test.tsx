@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
-const { authEvents, roleQuery } = vi.hoisted(() => ({
+const { authEvents, roleQuery, signOut } = vi.hoisted(() => ({
   authEvents: { cb: null as null | ((event: string, session: unknown) => void) },
   roleQuery: { count: 0 },
+  signOut: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -14,7 +15,7 @@ vi.mock("@/integrations/supabase/client", () => ({
         return { data: { subscription: { unsubscribe: () => {} } } };
       },
       getSession: async () => ({ data: { session: null } }),
-      signOut: async () => {},
+      signOut,
     },
     from: (table: string) => {
       if (table !== "user_roles") throw new Error(`unexpected table: ${table}`);
@@ -79,6 +80,7 @@ async function mount() {
 }
 
 beforeEach(() => {
+  signOut.mockReset();
   sessionStorage.clear();
   roleQuery.count = 0;
   authEvents.cb = null;
@@ -132,5 +134,18 @@ describe("загрузка ролей: один запрос на вход", () 
     await emit("SIGNED_OUT", null);
     await emit("INITIAL_SESSION", sessionOf("u2"));
     expect(roleQuery.count).toBe(2);
+  });
+});
+
+describe("выход", () => {
+  it("завершает вход только на этом устройстве", async () => {
+    function SignOutProbe() {
+      const auth = useOptionalAuth();
+      return <button onClick={() => void auth?.signOut()}>Выйти</button>;
+    }
+    render(<AuthProvider><SignOutProbe /></AuthProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Выйти" }));
+    await act(async () => { await Promise.resolve(); });
+    expect(signOut).toHaveBeenCalledWith({ scope: "local" });
   });
 });

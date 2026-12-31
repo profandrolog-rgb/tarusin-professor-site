@@ -1,11 +1,11 @@
 // Загрузка и воспроизведение видео статей: выбор облака, presigned-ссылки, обложки.
 // Яндекс Object Storage — presigned-ссылки.
 
-import { supabase } from "@/integrations/supabase/client";
 import { runtimeBackendBase } from "@/lib/backendEndpoints";
 import { directMediaBase } from "@/lib/cascadeRoutes";
 import { uploadWithProgress } from "@/lib/research/uploadToYc";
 import { uploadPoster } from "@/lib/video/posters";
+import { invokeArticleVideoFunction } from "@/lib/video/streamAdmin";
 
 export type VideoCloud = "yandex";
 
@@ -55,10 +55,7 @@ export async function uploadArticleVideo(params: {
   if (!option.ready) throw new Error(`${option.label}: ${option.hint}`);
 
   if (cloud === "yandex") {
-    const { data, error } = await supabase.functions.invoke("article-video-signurl", {
-      body: { operation: "put", filename: videoFileName(file.name) },
-    });
-    if (error) throw new Error(error.message || "Не удалось получить ссылку на загрузку");
+    const data = await invokeArticleVideoFunction({ operation: "put", filename: videoFileName(file.name) });
     if (!data?.url) throw new Error(data?.error || "Сервер не вернул ссылку на загрузку");
     await uploadWithProgress(data.url, file, onProgress);
     return { cloud: "yandex", key: String(data.objectKey) };
@@ -87,10 +84,7 @@ export function isYandexDirectUrl(url: string): boolean {
  */
 export async function signDirectVideo(ref: VideoRef): Promise<string> {
   if (ref.cloud !== "yandex") throw new Error("Прямая ссылка есть только у видео в Яндекс Облаке");
-  const { data, error } = await supabase.functions.invoke("article-video-signurl", {
-    body: { operation: "get", objectKey: ref.key },
-  });
-  if (error) throw new Error(error.message || "Не удалось получить ссылку на видео");
+  const data = await invokeArticleVideoFunction({ operation: "get", objectKey: ref.key });
   if (!data?.url || !isYandexDirectUrl(String(data.url))) throw new Error(data?.error || "Сервер не вернул ссылку на видео");
   return String(data.url);
 }
@@ -110,10 +104,7 @@ export async function resolveVideoSrc(ref: VideoRef): Promise<string> {
 /** Удаляет видео из облака (кнопка в редакторе галереи). */
 export async function deleteArticleVideo(ref: VideoRef): Promise<void> {
   if (ref.cloud === "yandex") {
-    const { data, error } = await supabase.functions.invoke("article-video-signurl", {
-      body: { operation: "delete", objectKey: ref.key },
-    });
-    if (error) throw new Error(error.message || "Не удалось удалить видео");
+    const data = await invokeArticleVideoFunction({ operation: "delete", objectKey: ref.key });
     if (!data?.url) throw new Error(data?.error || "Сервер не вернул ссылку на удаление");
     const res = await fetch(data.url, { method: "DELETE" });
     if (!res.ok && res.status !== 404) throw new Error(`delete failed: ${res.status}`);
